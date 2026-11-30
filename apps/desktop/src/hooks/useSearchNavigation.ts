@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { TimelineGroup } from "../timelineModel";
 import { findHitElement, paintSearchHighlights, searchHits, type SearchHit } from "../sessionSearch";
 
@@ -79,7 +79,7 @@ export function useSearchNavigation(options: SearchNavigationOptions) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollRequest]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = scrollRef.current;
     if (!enabled || !root) return;
     const element = current ? findHitElement(root, current) : null;

@@ -953,12 +953,21 @@ export function TimelineEntries(props: {
             {() => live.earlier.map((group) => renderGroup(group))}
                     </CompletedProcess>
                   )}
-                {settled
-                  ? output.map(renderOutputGroup)
-                  : (
-                      live?.recent ??
-                      turn.groups.slice(turn.userMessageId ? 1 : 0)
-                    ).map((group) => renderGroup(group))}
+                {props.expandGroups
+                  ? turn.groups
+                      .slice(turn.userMessageId ? 1 : 0)
+                      .map((group) => {
+                        const outputIndex = output.indexOf(group);
+                        return outputIndex >= 0
+                          ? renderOutputGroup(group, outputIndex)
+                          : renderGroup(group);
+                      })
+                  : settled
+                    ? output.map(renderOutputGroup)
+                    : (
+                        live?.recent ??
+                        turn.groups.slice(turn.userMessageId ? 1 : 0)
+                      ).map((group) => renderGroup(group))}
           {planNode}
           {changes}
               </>
