@@ -173,7 +173,10 @@ fn schema_and_runtime_require_observed_targets_and_bounded_pages() {
         input::schema()["allOf"][0]["then"]["required"],
         json!(["observationId"])
     );
-    assert!(crate::default_router().get("app_automation").is_some());
+    assert_eq!(
+        crate::default_router().get("app_automation").is_some(),
+        cfg!(target_os = "macos")
+    );
 }
 
 #[tokio::test]

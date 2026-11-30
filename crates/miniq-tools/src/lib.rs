@@ -163,7 +163,7 @@ pub fn default_router() -> ToolRouter {
         std::sync::Arc::new(BrowserAutomationTool::default()),
         #[cfg(feature = "desktop")]
         std::sync::Arc::new(ComputerUseTool::default()),
-        #[cfg(feature = "desktop")]
+        #[cfg(all(feature = "desktop", target_os = "macos"))]
         std::sync::Arc::new(AppAutomationTool::default()),
         std::sync::Arc::new(GenerateImageTool),
         std::sync::Arc::new(EditImageTool),

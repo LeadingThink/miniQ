@@ -4,6 +4,11 @@
 must continue while a different application is in front, without moving the system
 pointer. This is a separate guarantee from the foreground `computer_use` tool.
 
+The tool is registered only in macOS desktop builds. Windows and Linux builds do not
+advertise it to models because they have no application-scoped backend. Web tasks on
+those platforms continue to use miniQ's embedded `browser_automation` WebView, while
+foreground desktop interaction uses `computer_use` when that capability is available.
+
 The native acceptance fixture is synthetic and cannot send mail. It contains a
 subject field, multiline body, secure field, button counter, and attachment chooser.
 A second process displays an unrelated foreground window. The test reads the

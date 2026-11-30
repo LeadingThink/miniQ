@@ -17,9 +17,9 @@ static COLLAPSED_ANCHOR: Mutex<Option<Point>> = Mutex::new(None);
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
+    #[default]
     Hidden,
     Dots,
-    #[default]
     Pet,
 }
 
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn prefs_and_command_security() {
-        assert_eq!(Prefs::default().mode, Mode::Pet);
+        assert_eq!(Prefs::default().mode, Mode::Hidden);
         assert_eq!(
             serde_json::from_str::<Prefs>(r#"{"mode":"hidden"}"#)
                 .unwrap()

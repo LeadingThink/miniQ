@@ -27,12 +27,14 @@ async fn gemini4_preserves_platform_catalog_and_numeric_tool_arguments() {
         .map(|tool| tool.name.clone())
         .collect::<Vec<_>>();
     assert!(names.iter().any(|name| name == "browser_automation"));
-    for tool in ["computer_use", "app_automation"] {
-        assert_eq!(
-            names.iter().any(|name| name == tool),
-            cfg!(feature = "desktop")
-        );
-    }
+    assert_eq!(
+        names.iter().any(|name| name == "computer_use"),
+        cfg!(feature = "desktop")
+    );
+    assert_eq!(
+        names.iter().any(|name| name == "app_automation"),
+        cfg!(all(feature = "desktop", target_os = "macos"))
+    );
 
     let fixture = Fixture::start().await;
     let deltas = fixture

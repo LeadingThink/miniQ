@@ -5,7 +5,7 @@ export interface CompanionPrefs {
   mode: CompanionMode;
   position?: { x: number; y: number } | null;
 }
-export const DEFAULT_COMPANION_PREFS: CompanionPrefs = { mode: "pet", position: null };
+export const DEFAULT_COMPANION_PREFS: CompanionPrefs = { mode: "hidden", position: null };
 export const COMPANION_PREFS_EVENT = "companion:prefs";
 
 export function parseCompanionPrefs(value: unknown): CompanionPrefs {
