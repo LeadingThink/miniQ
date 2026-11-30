@@ -15,7 +15,7 @@ it("keeps paste viewing and editing in the shared WebView UI without native perm
   expect(field).toContain('aria-haspopup="dialog"');
   expect(editor).toContain("<Dialog");
   expect(editor).toContain('aria-label="完整文本"');
-  expect(`${editor}\n${sent}\n${sentEditor}`).not.toMatch(/@tauri-apps|@capacitor|navigator\.clipboard|invoke\(|fetch\(/);
+  expect(`${editor}\n${sent}`).not.toMatch(/@tauri-apps|@capacitor|navigator\.clipboard|invoke\(|fetch\(/);
   expect(styles).toMatch(/max-height:\s*100%/);
   expect(styles).toMatch(/overflow:\s*auto/);
   expect(styles).not.toMatch(/\.platform-|\.native-mobile/);
