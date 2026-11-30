@@ -8,7 +8,7 @@
 use async_trait::async_trait;
 use miniq_agent::{AgentError, ToolExecutionMode, ToolExecutor};
 use miniq_models::{ProviderConfig, ToolCallRequest, ToolSpec};
-use miniq_protocol::{ApprovalStatus, Event, RiskLevel, SessionStatus, ToolCallStatus};
+use miniq_protocol::{ApprovalStatus, Event, RiskLevel, SessionStatus, ToolCall, ToolCallStatus};
 use miniq_tools::{ToolContext, ToolRouter};
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
@@ -290,12 +290,28 @@ impl SessionToolExecutor {
         Ok(proceed)
     }
 
+    fn persist_pending_call(&self, call: &ToolCallRequest) -> Result<ToolCall, AgentError> {
+        self.state
+            .store
+            .create_tool_call(
+                &self.session_id,
+                &call.name,
+                &crate::security::redacted(call.arguments.clone()),
+                self.owner_agent_id(),
+                ToolCallStatus::Pending,
+            )
+            .map_err(|error| {
+                AgentError::Provider(miniq_models::ProviderError::Config(error.to_string()))
+            })
+    }
+
     async fn run_tool_call(
         &self,
         call: &ToolCallRequest,
         tool_call_id: &str,
         created_at: &str,
         approved_readable_file: Option<std::path::PathBuf>,
+        run_user_hooks: bool,
     ) -> Result<Value, AgentError> {
         let _ = self
             .state
@@ -311,10 +327,12 @@ impl SessionToolExecutor {
         });
 
         // User preToolUse hooks may veto the call (exit 2).
-        if let Some(reason) = self.pre_tool_use_hooks(call).await {
-            let output = json!({"error": format!("Blocked by preToolUse hook: {reason}")});
-            self.finish(tool_call_id, ToolCallStatus::Failed, &output);
-            return Ok(output);
+        if run_user_hooks {
+            if let Some(reason) = self.pre_tool_use_hooks(call).await {
+                let output = json!({"error": format!("Blocked by preToolUse hook: {reason}")});
+                self.finish(tool_call_id, ToolCallStatus::Failed, &output);
+                return Ok(output);
+            }
         }
 
         // ask_user is interactive: handled here, not by the router.
@@ -369,7 +387,9 @@ impl SessionToolExecutor {
                     output["checkpointIds"] = json!(checkpoint_ids);
                 }
                 hooks::after_success(self, call, &output);
-                self.post_tool_use_hooks(call, &mut output).await;
+                if run_user_hooks {
+                    self.post_tool_use_hooks(call, &mut output).await;
+                }
                 self.finish(
                     tool_call_id,
                     Self::tool_result_status(call, &output),
@@ -380,7 +400,9 @@ impl SessionToolExecutor {
             Err(e) => {
                 // Tool errors are surfaced to the model, not fatal to the turn.
                 let mut output = json!({"error": e.to_string()});
-                self.post_tool_use_hooks(call, &mut output).await;
+                if run_user_hooks {
+                    self.post_tool_use_hooks(call, &mut output).await;
+                }
                 self.finish(tool_call_id, ToolCallStatus::Failed, &output);
                 Ok(output)
             }
@@ -533,6 +555,13 @@ impl ToolExecutor for SessionToolExecutor {
         execution::mode(name, &call.arguments, self.router.origin(name))
     }
 
+    fn prepare_streaming_read(
+        &self,
+        call: &ToolCallRequest,
+    ) -> Option<futures_util::future::BoxFuture<'_, Result<Value, AgentError>>> {
+        self.prepare_repository_read(call)
+    }
+
     fn call_fingerprint(&self, call: &ToolCallRequest) -> String {
         let resolved = self.resolve_registered_call(call);
         let call = resolved.as_ref().unwrap_or(call);
@@ -569,19 +598,7 @@ impl ToolExecutor for SessionToolExecutor {
                         "requestedTool": error.requested_tool,
                     }
                 });
-                let tool_call = self
-                    .state
-                    .store
-                    .create_tool_call(
-                        &self.session_id,
-                        &call.name,
-                        &crate::security::redacted(call.arguments.clone()),
-                        self.owner_agent_id(),
-                        ToolCallStatus::Pending,
-                    )
-                    .map_err(|e| {
-                        AgentError::Provider(miniq_models::ProviderError::Config(e.to_string()))
-                    })?;
+                let tool_call = self.persist_pending_call(call)?;
                 self.audit(
                     "native_tool_adaptation_failed",
                     json!({"toolCallId": tool_call.id, "requestedTool": call.name, "code": error.code}),
@@ -604,19 +621,7 @@ impl ToolExecutor for SessionToolExecutor {
             .unwrap_or(call);
 
         // 1. Persist every attempted call, including provider-invented names.
-        let tool_call = self
-            .state
-            .store
-            .create_tool_call(
-                &self.session_id,
-                &call.name,
-                &crate::security::redacted(call.arguments.clone()),
-                self.owner_agent_id(),
-                ToolCallStatus::Pending,
-            )
-            .map_err(|e| {
-                AgentError::Provider(miniq_models::ProviderError::Config(e.to_string()))
-            })?;
+        let tool_call = self.persist_pending_call(call)?;
         if let Some(adapted) = &adapted {
             self.audit(
                 "native_tool_adapted",
@@ -793,6 +798,7 @@ impl ToolExecutor for SessionToolExecutor {
             &tool_call.id,
             &tool_call.created_at,
             approved_readable_file,
+            true,
         )
         .await
     }

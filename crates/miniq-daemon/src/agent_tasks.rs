@@ -474,6 +474,7 @@ impl DaemonAgentBridge {
                 &self.state,
                 crate::turn_context::TurnContextInput {
                     workspace_path: &workspace,
+                    model: request.model.as_deref(),
                     roots: &roots,
                     skills_block: "",
                     goal: None,

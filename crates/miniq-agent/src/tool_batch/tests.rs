@@ -102,7 +102,16 @@ async fn run_batch(
         checkpoint: Some(saved.clone()),
         ..RunLimits::default()
     };
-    let result = execute(executor, calls, &mut state, &limits, &executor.cancel).await;
+    let result = execute(
+        executor,
+        calls,
+        &mut state,
+        &limits,
+        &executor.cancel,
+        &tokio::sync::mpsc::channel(1).0,
+        (Vec::new(), false),
+    )
+    .await;
     (state, saved, result)
 }
 
@@ -262,6 +271,8 @@ async fn parallel_admission_is_durable_before_any_member_or_refill_runs() {
             ..Default::default()
         },
         &executor.cancel,
+        &tokio::sync::mpsc::channel(1).0,
+        (Vec::new(), false),
     )
     .await
     .unwrap();
@@ -298,6 +309,8 @@ async fn failed_parallel_admission_does_not_dispatch_any_side_effect() {
             ..Default::default()
         },
         &executor.cancel,
+        &tokio::sync::mpsc::channel(1).0,
+        (Vec::new(), false),
     )
     .await;
     assert!(matches!(result, Err(AgentError::Checkpoint(_))));
@@ -332,6 +345,8 @@ async fn interrupted_admission_restores_confirmed_results_without_replaying_old_
             ..Default::default()
         },
         &executor.cancel,
+        &tokio::sync::mpsc::channel(1).0,
+        (Vec::new(), false),
     )
     .await;
     assert!(matches!(result, Err(AgentError::Checkpoint(_))));

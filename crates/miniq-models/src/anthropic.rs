@@ -46,8 +46,17 @@ impl AnthropicProvider {
             "stream": true,
         });
         crate::reasoning::apply_reasoning(&mut body, &self.config, ApiProtocol::AnthropicMessages);
+        let claude_task = request.trace.purpose == crate::ModelCallPurpose::Task
+            && crate::is_claude_model(&self.config.model);
+        if claude_task
+            && self.config.reasoning_effort.is_none()
+            && request.temperature.is_none()
+            && crate::reasoning::supports_claude_adaptive_thinking(&self.config.model)
+        {
+            body["thinking"] = json!({"type": "adaptive"});
+        }
         if !system.is_empty() {
-            body["system"] = Value::String(system);
+            body["system"] = system_blocks(system, claude_task);
         }
         if let Some(temperature) = request.temperature {
             body["temperature"] = json!(temperature);
@@ -87,6 +96,21 @@ impl AnthropicProvider {
     pub(crate) fn media_uploader(&self) -> Option<Arc<dyn crate::ProviderMediaUploader>> {
         None
     }
+}
+
+fn system_blocks(system: String, cache_prefix: bool) -> Value {
+    if cache_prefix {
+        if let Some((base, context)) = system.split_once(crate::SYSTEM_CONTEXT_SECTION_PREFIX) {
+            if !base.is_empty() {
+                // Dynamic project and session data stay outside the cache breakpoint.
+                return json!([
+                    {"type": "text", "text": base, "cache_control": {"type": "ephemeral"}},
+                    {"type": "text", "text": format!("{}{context}", crate::SYSTEM_CONTEXT_SECTION_PREFIX)}
+                ]);
+            }
+        }
+    }
+    Value::String(system)
 }
 
 /// Anthropic requires every tool input schema to be an object and rejects
@@ -372,11 +396,11 @@ fn object_mut(value: &mut Value) -> &mut Map<String, Value> {
 }
 
 fn append_string(value: &mut Value, field: &str, delta: &str) {
-    let entry = object_mut(value)
+    if let Value::String(current) = object_mut(value)
         .entry(field)
-        .or_insert_with(|| Value::String(String::new()));
-    if let Some(current) = entry.as_str() {
-        *entry = Value::String(format!("{current}{delta}"));
+        .or_insert_with(|| Value::String(String::new()))
+    {
+        current.push_str(delta);
     }
 }
 
@@ -444,6 +468,10 @@ impl EventDecoder for AnthropicDecoder {
 
 #[async_trait]
 impl ModelProvider for AnthropicProvider {
+    fn prefers_streaming_tools(&self) -> bool {
+        crate::is_claude_model(&self.config.model)
+    }
+
     async fn execution_info(
         &self,
         max_output_tokens: Option<u32>,

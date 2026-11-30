@@ -190,6 +190,10 @@ impl ModelProvider for ObservedProvider {
         self.inner.capabilities().await
     }
 
+    fn prefers_streaming_tools(&self) -> bool {
+        self.inner.prefers_streaming_tools()
+    }
+
     fn describe(&self) -> String {
         self.inner.describe()
     }

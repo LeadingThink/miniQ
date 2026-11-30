@@ -397,6 +397,11 @@ pub trait ModelProvider: Send + Sync {
         ModelCapabilities::default()
     }
 
+    /// Allow the agent to overlap eligible read-only tools with model output.
+    fn prefers_streaming_tools(&self) -> bool {
+        false
+    }
+
     /// Human-readable provider identity for logs and settings.
     fn describe(&self) -> String;
 }

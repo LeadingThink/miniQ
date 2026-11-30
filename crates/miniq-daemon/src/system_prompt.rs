@@ -4,6 +4,7 @@
 use miniq_models::{ChatMessage, ChatRole};
 
 pub(crate) const SYSTEM_PROMPT: &str = include_str!("../prompts/system-prompt.md");
+pub(crate) const CLAUDE_SYSTEM_PROMPT: &str = include_str!("../prompts/claude-system-prompt.md");
 const RETIRED_POLICY_HEADER: &str = "miniQ execution policy: independent work first";
 
 /// A resumed child receives the current prompt without losing its task evidence.

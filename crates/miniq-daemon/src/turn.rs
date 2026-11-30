@@ -448,6 +448,7 @@ async fn execute_turn(
         state,
         crate::turn_context::TurnContextInput {
             workspace_path: &workspace_path,
+            model: config.as_ref().map(|config| config.model.as_str()),
             roots: &root_labels,
             skills_block: &skills_block,
             goal: goal_block.as_deref(),

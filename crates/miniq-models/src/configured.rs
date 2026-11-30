@@ -278,10 +278,11 @@ fn cap_model_context(model: &str, mut capabilities: ModelCapabilities) -> ModelC
 }
 
 pub fn infer_protocol(model: &str) -> ApiProtocol {
+    if crate::is_claude_model(model) {
+        return ApiProtocol::AnthropicMessages;
+    }
     let model = model.to_ascii_lowercase();
-    if model.starts_with("claude-") {
-        ApiProtocol::AnthropicMessages
-    } else if model.starts_with("gpt-")
+    if model.starts_with("gpt-")
         || model.starts_with("o1")
         || model.starts_with("o3")
         || model.starts_with("o4")
@@ -406,6 +407,10 @@ impl ModelProvider for ConfiguredProvider {
 
     async fn capabilities(&self) -> ModelCapabilities {
         self.model_capabilities().await
+    }
+
+    fn prefers_streaming_tools(&self) -> bool {
+        self.anthropic.prefers_streaming_tools()
     }
 
     fn describe(&self) -> String {

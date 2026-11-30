@@ -182,6 +182,7 @@ async fn compact_locked(
         state,
         crate::turn_context::TurnContextInput {
             workspace_path: &workspace_path,
+            model: config.as_ref().map(|config| config.model.as_str()),
             roots: &roots,
             skills_block: &skills_block,
             goal: None,
@@ -285,10 +286,15 @@ pub(super) async fn context_usage(state: &AppState, raw: Option<Value>) -> Resul
     let skills = state.skills.discover(Some(&workspace_path));
     let skills_block = miniq_skills::available_skills_block(&skills);
     let previous_sections = crate::turn_context::previous(state, &input.session_id);
+    let config = state
+        .provider_config_for_session(&input.session_id, None)
+        .ok()
+        .flatten();
     let context_state = crate::turn_context::build(
         state,
         crate::turn_context::TurnContextInput {
             workspace_path: &workspace_path,
+            model: config.as_ref().map(|config| config.model.as_str()),
             roots: &roots,
             skills_block: &skills_block,
             goal: None,
@@ -306,10 +312,6 @@ pub(super) async fn context_usage(state: &AppState, raw: Option<Value>) -> Resul
         &messages,
         snapshot,
     );
-    let config = state
-        .provider_config_for_session(&input.session_id, None)
-        .ok()
-        .flatten();
     // Count the tools a real request would send, not an empty tool list: the
     // tool schemas are a large part of every request.
     let tools = crate::executor::session_tool_specs(state, config.as_ref());

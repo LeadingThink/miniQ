@@ -1,8 +1,93 @@
 //! Independent built-in tools run in parallel. Stateful calls remain barriers.
 
-use miniq_agent::ToolExecutionMode;
+use futures_util::future::BoxFuture;
+use miniq_agent::{AgentError, ToolExecutionMode};
+use miniq_models::ToolCallRequest;
+use miniq_protocol::RiskLevel;
 use miniq_tools::ToolOrigin;
-use serde_json::Value;
+use serde_json::{json, Value};
+
+use super::{plan, SessionToolExecutor};
+
+impl SessionToolExecutor {
+    pub(super) fn prepare_repository_read(
+        &self,
+        call: &ToolCallRequest,
+    ) -> Option<BoxFuture<'_, Result<Value, AgentError>>> {
+        use crate::hooks::HookEvent;
+
+        // Git commands, extension tools and read-only shell calls can have
+        // side effects. Only canonical, built-in filesystem reads qualify.
+        if !matches!(
+            call.name.as_str(),
+            "file_read" | "file_list" | "file_glob" | "file_grep"
+        ) || !matches!(self.router.origin(&call.name), Some(ToolOrigin::Builtin))
+            || !call.arguments.is_object()
+        {
+            return None;
+        }
+        let path = match call.arguments.get("path") {
+            Some(Value::String(path)) => path.as_str(),
+            None if call.name != "file_read" => ".",
+            Some(Value::Null) if matches!(call.name.as_str(), "file_glob" | "file_grep") => ".",
+            _ => return None,
+        };
+        // Relative paths cannot use external-file approvals or the full-access
+        // absolute-path shortcut. Require the primary workspace and avoid
+        // blocking reads of special files such as FIFOs.
+        if std::path::Path::new(path).is_absolute() {
+            return None;
+        }
+        let root = dunce::canonicalize(&self.ctx.workspace).ok()?;
+        let target = self.ctx.resolve_path(path).ok()?;
+        let expected_type = if call.name == "file_read" {
+            target.is_file()
+        } else {
+            target.is_dir()
+        };
+        if !target.starts_with(root) || !expected_type {
+            return None;
+        }
+        let risk = self
+            .router
+            .evaluate(&self.ctx, &call.name, &call.arguments)
+            .ok()?;
+        if risk.level != RiskLevel::Low
+            || self.effective_set_rejection(call).is_some()
+            || (self.ctx.plan_mode() && !plan::plan_mode_allows(call, risk.level))
+        {
+            return None;
+        }
+        {
+            let settings = self.state.settings.lock().unwrap();
+            let name = Some(call.name.as_str());
+            if settings.features.hooks.enabled()
+                && settings.hooks.iter().any(|hook| {
+                    hook.applies_to(HookEvent::PreToolUse, name)
+                        || hook.applies_to(HookEvent::PostToolUse, name)
+                })
+            {
+                return None;
+            }
+        }
+
+        let call = call.clone();
+        Some(Box::pin(async move {
+            if self.cancel.is_cancelled() {
+                return Err(AgentError::Cancelled);
+            }
+            let row = self.persist_pending_call(&call)?;
+            self.audit(
+                "tool_call",
+                json!({"toolCallId": row.id, "tool": call.name, "risk": risk.level.as_str()}),
+            );
+            // Hook eligibility is fixed at admission. Do not launch a hook
+            // whose configuration was added during this read.
+            self.run_tool_call(&call, &row.id, &row.created_at, None, false)
+                .await
+        }))
+    }
+}
 
 pub(super) fn mode(name: &str, arguments: &Value, origin: Option<ToolOrigin>) -> ToolExecutionMode {
     if !matches!(origin, Some(ToolOrigin::Builtin)) {

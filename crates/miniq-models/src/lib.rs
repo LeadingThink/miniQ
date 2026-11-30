@@ -41,9 +41,12 @@ pub use provider::{
     ModelProvider, OutputTokenUsage, ProviderConfig, ProviderContext, ProviderError,
     ToolCallRequest, ToolSpec, WorkingMemory,
 };
-pub use reasoning::reasoning_efforts;
+pub use reasoning::{is_claude_model, reasoning_efforts};
 pub use request_body::ModelFirstRequest;
 pub use responses::ResponsesProvider;
+
+/// Separates the stable base prompt from the turn-specific context sections.
+pub const SYSTEM_CONTEXT_SECTION_PREFIX: &str = "\n\n<context section=\"";
 
 pub mod mock;
 

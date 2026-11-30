@@ -8,6 +8,10 @@ fn infers_native_protocols_for_well_known_model_families() {
         infer_protocol("claude-sonnet-4.6"),
         ApiProtocol::AnthropicMessages
     );
+    assert_eq!(
+        infer_protocol("anthropic/claude-opus-5-5"),
+        ApiProtocol::AnthropicMessages
+    );
     assert_eq!(infer_protocol("gpt-5.6-sol"), ApiProtocol::Responses);
     assert_eq!(infer_protocol("o4-mini"), ApiProtocol::Responses);
     assert_eq!(

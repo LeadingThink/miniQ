@@ -146,7 +146,11 @@ impl Fixture {
             expected.map(|value| json!(value)).as_ref()
         );
         assert_eq!(body["stream"], true);
-        assert!(body.get("thinking").is_none());
+        if protocol == ApiProtocol::AnthropicMessages {
+            assert_eq!(body["thinking"], json!({"type":"adaptive"}));
+        } else {
+            assert!(body.get("thinking").is_none());
+        }
         assert!(body.get("output_config").is_none());
         if expected.is_none() {
             for key in ["max_tokens", "max_output_tokens", "max_completion_tokens"] {

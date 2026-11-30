@@ -40,6 +40,45 @@ fn no_tools_explicitly_disables_native_tool_use_without_disabling_normal_tools()
 }
 
 #[test]
+fn claude_tasks_cache_only_stable_context_and_enable_supported_thinking() {
+    let mut adapter = provider();
+    adapter.config.model = "anthropic/claude-opus-5-5".into();
+    let prefix = crate::SYSTEM_CONTEXT_SECTION_PREFIX;
+    let mut completion = request(vec![
+        ChatMessage::system(format!("Stable base{prefix}runtime\">\nworkspace info")),
+        ChatMessage::user("Find the call site"),
+    ]);
+    let body = adapter.build_body(&completion);
+    assert_eq!(body["thinking"], json!({"type":"adaptive"}));
+    assert!(body.get("output_config").is_none());
+    assert_eq!(
+        body["system"],
+        json!([
+            {"type":"text", "text":"Stable base", "cache_control":{"type":"ephemeral"}},
+            {"type":"text", "text":format!("{prefix}runtime\">\nworkspace info")}
+        ])
+    );
+    adapter.config.reasoning_effort = Some(miniq_protocol::ReasoningEffort::Low);
+    assert_eq!(
+        adapter.build_body(&completion)["output_config"]["effort"],
+        "low"
+    );
+    adapter.config.reasoning_effort = None;
+    completion.trace.purpose = crate::ModelCallPurpose::Compaction;
+    let body = adapter.build_body(&completion);
+    assert!(body.get("thinking").is_none());
+    assert!(body["system"].is_string());
+
+    completion.trace.purpose = crate::ModelCallPurpose::Task;
+    adapter.config.model = "claude-opus-4-5".into();
+    assert!(adapter.build_body(&completion).get("thinking").is_none());
+    adapter.config.model = "deepseek-v4-pro".into();
+    let body = adapter.build_body(&completion);
+    assert!(body.get("thinking").is_none());
+    assert!(body["system"].is_string());
+}
+
+#[test]
 fn refusal_retains_diagnostics_and_is_not_an_empty_completion_retry() {
     let mut decoder = AnthropicDecoder::default();
     let event = decode(

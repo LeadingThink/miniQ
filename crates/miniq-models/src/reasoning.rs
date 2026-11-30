@@ -15,6 +15,34 @@ pub(crate) fn family_name(model: &str) -> String {
         .replace('.', "-")
 }
 
+pub fn is_claude_model(model: &str) -> bool {
+    family_name(model).starts_with("claude-")
+}
+
+const ADAPTIVE_EFFORT_FAMILIES: &[&str] = &[
+    "claude-opus-5",
+    "claude-opus-4-7",
+    "claude-opus-4-8",
+    "claude-sonnet-5",
+    "claude-fable-5",
+    "claude-mythos-5",
+];
+
+fn has_new_claude_efforts(name: &str) -> bool {
+    ADAPTIVE_EFFORT_FAMILIES
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
+fn has_claude_46_efforts(name: &str) -> bool {
+    name.starts_with("claude-opus-4-6") || name.starts_with("claude-sonnet-4-6")
+}
+
+pub(crate) fn supports_claude_adaptive_thinking(model: &str) -> bool {
+    let name = family_name(model);
+    has_new_claude_efforts(&name) || has_claude_46_efforts(&name)
+}
+
 pub fn reasoning_efforts(model: &str, protocol: ApiProtocol) -> Vec<ReasoningEffort> {
     use ReasoningEffort::*;
     let name = family_name(model);
@@ -66,19 +94,9 @@ pub fn reasoning_efforts(model: &str, protocol: ApiProtocol) -> Vec<ReasoningEff
             }
         }
         ApiProtocol::AnthropicMessages => {
-            if [
-                "claude-opus-5",
-                "claude-opus-4-7",
-                "claude-opus-4-8",
-                "claude-sonnet-5",
-                "claude-fable-5",
-                "claude-mythos-5",
-            ]
-            .iter()
-            .any(|prefix| name.starts_with(prefix))
-            {
+            if has_new_claude_efforts(&name) {
                 vec![Low, Medium, High, Xhigh, Max]
-            } else if name.starts_with("claude-opus-4-6") || name.starts_with("claude-sonnet-4-6") {
+            } else if has_claude_46_efforts(&name) {
                 vec![Low, Medium, High, Max]
             } else if name.starts_with("claude-opus-4-5") {
                 vec![Low, Medium, High]

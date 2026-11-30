@@ -75,11 +75,17 @@ async fn batch(
         checkpoint: Some(store.clone()),
         ..RunLimits::default()
     };
-    assert!(
-        crate::tool_batch::execute(&executor, &calls, &mut state, &limits, &cancel)
-            .await
-            .is_err()
-    );
+    assert!(crate::tool_batch::execute(
+        &executor,
+        &calls,
+        &mut state,
+        &limits,
+        &cancel,
+        &tokio::sync::mpsc::channel(1).0,
+        (Vec::new(), false)
+    )
+    .await
+    .is_err());
     let executed = executor.calls.into_inner().unwrap();
     (state, store, executed)
 }
@@ -209,6 +215,8 @@ async fn persistence_failure_prevents_dispatching_side_effects() {
             ..RunLimits::default()
         },
         &cancel,
+        &tokio::sync::mpsc::channel(1).0,
+        (Vec::new(), false),
     )
     .await;
     assert!(matches!(result, Err(AgentError::Checkpoint(_))));

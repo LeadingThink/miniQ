@@ -24,6 +24,7 @@ const MEMORY_TARGET_BUDGET: usize = 1_024;
 /// Everything one turn needs to describe its own context.
 pub struct TurnContextInput<'a> {
     pub workspace_path: &'a Path,
+    pub model: Option<&'a str>,
     /// Ordered authorized roots: primary workspace first, then additional ones.
     pub roots: &'a [String],
     pub skills_block: &'a str,
@@ -40,7 +41,12 @@ pub fn build(state: &AppState, input: TurnContextInput<'_>) -> ContextState {
     let settings = instruction_settings(state);
     let mut context = ContextState::new();
 
-    context.set(SectionId::Core, crate::system_prompt::SYSTEM_PROMPT);
+    let core = if input.model.is_some_and(miniq_models::is_claude_model) {
+        crate::system_prompt::CLAUDE_SYSTEM_PROMPT
+    } else {
+        crate::system_prompt::SYSTEM_PROMPT
+    };
+    context.set(SectionId::Core, core);
     context.set(
         SectionId::Runtime,
         crate::turn::runtime_context(input.workspace_path),
@@ -222,6 +228,7 @@ mod tests {
     fn input<'a>(workspace: &'a Path, roots: &'a [String]) -> TurnContextInput<'a> {
         TurnContextInput {
             workspace_path: workspace,
+            model: None,
             roots,
             skills_block: "",
             goal: None,
@@ -245,6 +252,29 @@ mod tests {
         assert!(rendered.contains("section=\"project_instructions\""));
         assert_eq!(context.sources().len(), 1);
         assert!(context.sources()[0].path.ends_with("AGENTS.md"));
+    }
+
+    #[test]
+    fn claude_selects_its_own_prompt_and_preserves_project_instructions() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("AGENTS.md"), "Use pnpm.").unwrap();
+        let state = state();
+        let mut request = input(temp.path(), &[]);
+        request.model = Some("anthropic/claude-opus-5-5");
+        let context = build(&state, request);
+        assert!(context
+            .render()
+            .starts_with(crate::system_prompt::CLAUDE_SYSTEM_PROMPT));
+        assert_eq!(
+            context.get(SectionId::ProjectInstructions).unwrap().body(),
+            "Use pnpm."
+        );
+
+        let mut request = input(temp.path(), &[]);
+        request.model = Some("gpt-6.1-sol");
+        assert!(build(&state, request)
+            .render()
+            .starts_with(crate::system_prompt::SYSTEM_PROMPT));
     }
 
     #[test]

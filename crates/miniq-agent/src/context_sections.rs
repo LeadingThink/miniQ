@@ -7,6 +7,8 @@
 
 use std::collections::BTreeMap;
 
+use miniq_models::SYSTEM_CONTEXT_SECTION_PREFIX as SECTION_PREFIX;
+
 /// Stable identity of one model-visible context section.
 ///
 /// Declaration order is the render order, so `BTreeMap` iteration emits the
@@ -132,7 +134,7 @@ impl Section {
             String::new()
         };
         format!(
-            "\n\n<context section=\"{}\">\n{notice}{}\n</context>",
+            "{SECTION_PREFIX}{}\">\n{notice}{}\n</context>",
             id.as_str(),
             self.body
         )
@@ -236,7 +238,7 @@ impl ContextState {
                 SectionId::parse(&entry.id).is_some_and(|id| self.sections.contains_key(&id));
             if !still_present && !entry.hash.is_empty() {
                 output.push_str(&format!(
-                    "\n\n<context section=\"{}\" state=\"removed\">\nThe previously provided {} context no longer applies.\n</context>",
+                    "{SECTION_PREFIX}{}\" state=\"removed\">\nThe previously provided {} context no longer applies.\n</context>",
                     entry.id, entry.id
                 ));
             }

@@ -184,3 +184,79 @@ async fn always_allow_tool_persists_a_rule_that_skips_later_prompts() {
     .unwrap();
     assert_eq!(third.await.unwrap().unwrap()["rejected"], true);
 }
+
+#[tokio::test]
+async fn streaming_repository_reads_require_builtin_workspace_access_without_hooks() {
+    use crate::hooks::{HookConfig, HookEvent};
+
+    let directory = tempfile::tempdir().unwrap();
+    let workspace_path = directory.path().join("repo");
+    std::fs::create_dir(&workspace_path).unwrap();
+    std::fs::write(workspace_path.join("note.txt"), "inside").unwrap();
+    let outside = directory.path().join("outside.txt");
+    std::fs::write(&outside, "outside").unwrap();
+    let store = miniq_memory::Store::open_in_memory().unwrap();
+    let workspace = store
+        .create_workspace(workspace_path.to_str().unwrap(), "repo")
+        .unwrap();
+    let session = store
+        .create_session(&workspace.id, "streaming reads")
+        .unwrap();
+    let state = AppState::new(
+        store,
+        "test".into(),
+        std::sync::Arc::new(miniq_models::mock::MockProvider::text("unused")),
+    );
+    let executor = SessionToolExecutor {
+        router: state.router.clone(),
+        state: state.clone(),
+        session_id: session.id,
+        ctx: ToolContext::new(workspace_path).with_external_paths_allowed(true),
+        cancel: CancellationToken::new(),
+        permission_policy: PermissionPolicy::Inherit,
+        review_plan: Default::default(),
+    };
+    let call = |name: &str, arguments| ToolCallRequest {
+        id: name.into(),
+        name: name.into(),
+        arguments,
+    };
+    let read = call("file_read", json!({"path":"note.txt"}));
+    let output = executor
+        .prepare_streaming_read(&read)
+        .unwrap()
+        .await
+        .unwrap();
+    assert_eq!(output["content"], "inside");
+    for blocked in [
+        call("file_read", json!({"path":outside})),
+        call("file_read", json!({"path":"../outside.txt"})),
+        call(
+            "file_write",
+            json!({"path":"note.txt", "content":"changed"}),
+        ),
+        call("shell_run", json!({"command":"ls"})),
+        call("git_status", json!({})),
+        call("unknown_tool", json!({})),
+    ] {
+        assert!(
+            executor.prepare_streaming_read(&blocked).is_none(),
+            "{}",
+            blocked.name
+        );
+    }
+    for event in [HookEvent::PreToolUse, HookEvent::PostToolUse] {
+        {
+            let mut settings = state.settings.lock().unwrap();
+            settings.features.hooks = crate::features::FeatureStage::On;
+            settings.hooks = vec![HookConfig {
+                event: event.as_str().into(),
+                matcher: Some("file_read".into()),
+                command: "exit 2".into(),
+                timeout_secs: None,
+                enabled: None,
+            }];
+        }
+        assert!(executor.prepare_streaming_read(&read).is_none());
+    }
+}

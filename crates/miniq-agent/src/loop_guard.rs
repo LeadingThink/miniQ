@@ -44,6 +44,12 @@ pub(crate) struct LoopGuard {
 }
 
 impl LoopGuard {
+    /// Near the repetition limit, wait for the full batch fingerprint before
+    /// admitting any call. Even a read must not bypass a Warn/Stop verdict.
+    pub(crate) fn allows_early_execution(&self, limit: usize) -> bool {
+        self.calls.is_empty() || self.identical_rounds + 1 < limit.max(1)
+    }
+
     pub(crate) fn check(&mut self, calls: &str, limit: usize) -> Verdict {
         let limit = limit.max(1);
         if calls != self.calls || self.identical_rounds + 1 < limit {

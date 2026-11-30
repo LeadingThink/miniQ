@@ -258,6 +258,16 @@ impl ToolExecutor for ImageHistoryExecutor<'_> {
         }
     }
 
+    fn prepare_streaming_read(
+        &self,
+        call: &ToolCallRequest,
+    ) -> Option<futures_util::future::BoxFuture<'_, Result<Value, AgentError>>> {
+        if self.enabled && call.name == TOOL_NAME {
+            return None;
+        }
+        self.inner.prepare_streaming_read(call)
+    }
+
     fn call_fingerprint(&self, call: &ToolCallRequest) -> String {
         self.inner.call_fingerprint(call)
     }

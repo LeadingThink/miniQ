@@ -3,7 +3,10 @@ use miniq_models::{ChatMessage, ToolCallRequest};
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
-use crate::{checkpoint::RunState, AgentError, RunLimits, ToolExecutionMode, ToolExecutor};
+use crate::{
+    checkpoint::RunState, AgentError, AgentEvent, InterimKind, RunLimits, ToolExecutionMode,
+    ToolExecutor,
+};
 
 // Bound open files, document workers, and other local resources even when a
 // model emits a very large batch. Serial calls remain ordering barriers.
@@ -21,13 +24,17 @@ pub(crate) fn unfinished(call: &ToolCallRequest, dispatched: bool) -> ChatMessag
     }).to_string())
 }
 
-fn complete(executor: &dyn ToolExecutor, call: &ToolCallRequest, result: Value) -> ChatMessage {
+pub(super) fn complete(
+    executor: &dyn ToolExecutor,
+    call: &ToolCallRequest,
+    result: Value,
+) -> ChatMessage {
     let mut message = ChatMessage::tool_result(call.id.clone(), result.to_string());
     message.images = executor.result_images(call, &result);
     message
 }
 
-fn failed(call: &ToolCallRequest, error: AgentError) -> ChatMessage {
+pub(super) fn failed(call: &ToolCallRequest, error: AgentError) -> ChatMessage {
     ChatMessage::tool_result(
         call.id.clone(),
         json!({
@@ -45,13 +52,28 @@ pub(crate) async fn execute(
     state: &mut RunState,
     limits: &RunLimits,
     cancel: &CancellationToken,
+    events: &tokio::sync::mpsc::Sender<AgentEvent>,
+    early: (Vec<ChatMessage>, bool),
 ) -> Result<(), AgentError> {
+    let (early_results, early_cancelled) = early;
     let base = state.history.len();
+    let mut index = early_results.len();
+    state.history.extend(early_results);
     state
         .history
-        .extend(calls.iter().map(|call| unfinished(call, false)));
-    let mut index = 0;
-    let mut unsaved_result = false;
+        .extend(calls[index..].iter().map(|call| unfinished(call, false)));
+    // Persist the whole pairing, including any results already obtained, before
+    // the rest of the batch can start. Later admissions still save individually.
+    state
+        .commit_interim(limits, events, InterimKind::Commentary)
+        .await?;
+    let mut unsaved_result = index > 0;
+    if early_cancelled || cancel.is_cancelled() {
+        if unsaved_result {
+            state.save(limits, false).await?;
+        }
+        return Err(AgentError::Cancelled);
+    }
     while index < calls.len() {
         if cancel.is_cancelled() {
             if unsaved_result {

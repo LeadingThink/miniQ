@@ -19,6 +19,7 @@ mod loop_guard;
 mod missing_images;
 mod response_language;
 mod retry;
+mod streaming_reads;
 mod tool_batch;
 mod tool_history;
 mod visual_history;
@@ -185,6 +186,16 @@ pub trait ToolExecutor: Send + Sync {
     /// calls start only after it finishes. Unknown/mutating tools stay serial.
     fn execution_mode(&self, _call: &ToolCallRequest) -> ToolExecutionMode {
         ToolExecutionMode::Sequential
+    }
+
+    /// Prepare an already-authorized, side-effect-free repository read. `None`
+    /// closes early dispatch for the response. Preparation itself must not
+    /// dispatch anything, and the future must never seek approval or run hooks.
+    fn prepare_streaming_read(
+        &self,
+        _call: &ToolCallRequest,
+    ) -> Option<futures_util::future::BoxFuture<'_, Result<Value, AgentError>>> {
+        None
     }
 
     /// Stable semantic identity used by repeated-call protection. Executors
@@ -456,7 +467,7 @@ async fn run_turn_inner(
 
         let mut retries = retry::ModelRetries::new(limits.max_model_retries);
         let mut placeholder_recovery_used = false;
-        let (text, tool_calls, provider_context) = loop {
+        let (text, tool_calls, provider_context, early_results) = loop {
             if !state.reasoning.is_empty() {
                 state.reasoning.clear();
                 let _ = events
@@ -566,13 +577,26 @@ async fn run_turn_inner(
             // before a tool call. Hold it until the turn type is known.
             let mut deferred_placeholder = String::new();
             let mut stream_error = None;
+            let mut stream_finished = false;
+            let mut early = streaming_reads::StreamingReads::new(
+                provider.prefers_streaming_tools()
+                    && retries.attempts == 0
+                    && loop_guard.allows_early_execution(limits.repeated_tool_batch_limit),
+            );
 
             loop {
                 let delta = tokio::select! {
-                    _ = cancel.cancelled() => return Err(AgentError::Cancelled),
+                    biased;
+                    _ = cancel.cancelled() => break,
+                    _ = early.progress(), if early.has_pending() => continue,
                     delta = stream.next() => delta,
                 };
-                let Some(delta) = delta else { break };
+                let Some(delta) = delta else {
+                    if early.admitted() {
+                        stream_error = Some(ProviderError::IncompleteStream);
+                    }
+                    break;
+                };
                 let delta = match delta {
                     Ok(delta) => delta,
                     Err(error) => {
@@ -625,14 +649,18 @@ async fn run_turn_inner(
                     }
                     ChatDelta::ToolCall(call) => {
                         deferred_placeholder.clear();
+                        early.offer(executor, &call);
                         tool_calls.push(call);
                     }
                     ChatDelta::Context(context) => provider_context = Some(context),
                     ChatDelta::ResponseInfo(_) => {}
-                    ChatDelta::Finished => break,
+                    ChatDelta::Finished => {
+                        stream_finished = true;
+                        break;
+                    }
                 }
             }
-
+            drop(stream);
             tracing::info!(
                 step = steps,
                 elapsed_ms = request_started.elapsed().as_millis() as u64,
@@ -642,7 +670,14 @@ async fn run_turn_inner(
                 tool_calls = tool_calls.len(),
                 "model response stream finished"
             );
+            let early_results = early.finish(executor, &tool_calls).await;
+            if !stream_finished && cancel.is_cancelled() {
+                return Err(AgentError::Cancelled);
+            }
             if let Some(error) = stream_error {
+                if cancel.is_cancelled() || early_results.1 {
+                    return Err(AgentError::Cancelled);
+                }
                 if text.is_empty()
                     && tool_calls.is_empty()
                     && provider_context.is_none()
@@ -666,8 +701,8 @@ async fn run_turn_inner(
                         continue;
                     }
                 }
-                // This response has not dispatched any tools yet. Retrying it
-                // keeps completed earlier steps and discards only this attempt.
+                // Only tentative reads may have run. Discard their results and
+                // use the normal batch path on retry so changed call order is respected.
                 if retries.wait(&error, steps, &events, &cancel).await? {
                     if state.streamed_text != committed_text {
                         state.streamed_text = committed_text;
@@ -735,7 +770,7 @@ async fn run_turn_inner(
                 )
                 .into());
             }
-            break (text, tool_calls, provider_context);
+            break (text, tool_calls, provider_context, early_results);
         };
 
         if tool_calls.is_empty() {
@@ -844,19 +879,16 @@ async fn run_turn_inner(
             tool_calls = tool_calls.len(),
             "tool batch started"
         );
-        // Record unstarted result placeholders before committing the commentary.
-        // This keeps replay valid even if the daemon exits before dispatch.
-        let base = state.history.len();
-        state.history.extend(
-            tool_calls
-                .iter()
-                .map(|call| tool_batch::unfinished(call, false)),
-        );
-        state
-            .commit_interim(limits, &events, InterimKind::Commentary)
-            .await?;
-        state.history.truncate(base);
-        tool_batch::execute(executor, &tool_calls, state, limits, &cancel).await?;
+        tool_batch::execute(
+            executor,
+            &tool_calls,
+            state,
+            limits,
+            &cancel,
+            &events,
+            early_results,
+        )
+        .await?;
         completion_check.tools_executed = true;
         tracing::info!(
             step = steps,
