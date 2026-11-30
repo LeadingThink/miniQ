@@ -119,6 +119,7 @@ async fn tool_list_reports_toolset() {
             "agent_result",
             "agent_run",
             "agent_wait",
+            #[cfg(all(feature = "desktop", target_os = "macos"))]
             "app_automation",
             "apply_patch",
             "ask_user",
