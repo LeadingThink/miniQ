@@ -73,12 +73,23 @@ fn case_only_directory_renames_invalidate_warm_exact_reads() {
     let store = SkillStore::new(data.path(), Vec::new());
     assert_eq!(store.read(None, "alpha").unwrap().body, "first body");
     assert_eq!(store.discover(None).len(), 1);
+    let indexed_root = store.user_root();
     let before = counts(&store);
     std::fs::rename(root.join("alpha"), root.join("Alpha")).unwrap();
+    store
+        .cache
+        .lock()
+        .unwrap()
+        .simulate_unchanged_root_metadata(indexed_root);
     assert!(store.read(None, "alpha").is_err());
     assert_eq!(counts(&store), before);
     assert!(store.discover(None).is_empty());
     std::fs::rename(root.join("Alpha"), root.join("alpha")).unwrap();
+    store
+        .cache
+        .lock()
+        .unwrap()
+        .simulate_unchanged_root_metadata(indexed_root);
     assert_eq!(store.read(None, "alpha").unwrap().body, "first body");
     assert_eq!(store.discover(None).len(), 1);
 }

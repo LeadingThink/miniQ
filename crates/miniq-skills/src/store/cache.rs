@@ -71,6 +71,8 @@ struct CachedRoot {
     directories: Arc<Vec<PathBuf>>,
 }
 
+struct DirectoryCaseChanged;
+
 pub(super) struct SkillCache {
     pub bundled: HashMap<String, Arc<ParsedSkill>>,
     files: HashMap<PathBuf, CachedFile>,
@@ -111,7 +113,7 @@ impl SkillCache {
         self.files.remove(&root.join(name).join("SKILL.md"));
     }
 
-    pub fn directories(&mut self, root: &Path) -> Arc<Vec<PathBuf>> {
+    fn directories(&mut self, root: &Path) -> Arc<Vec<PathBuf>> {
         let Ok(metadata) = std::fs::metadata(root) else {
             self.roots.remove(root);
             return Arc::default();
@@ -161,18 +163,50 @@ impl SkillCache {
     }
 
     pub fn load(&mut self, dir: &Path) -> Option<Arc<ParsedSkill>> {
+        self.load_candidate(dir).ok().flatten()
+    }
+
+    pub fn discover_root(&mut self, root: &Path) -> Vec<(PathBuf, Arc<ParsedSkill>)> {
+        let directories = self.directories(root);
+        let mut skills = Vec::new();
+        for dir in directories.iter() {
+            match self.load_candidate(dir) {
+                Ok(Some(parsed)) => skills.push((dir.clone(), parsed)),
+                Ok(None) => {}
+                Err(DirectoryCaseChanged) => {
+                    // On Windows a case-only rename can leave the parent metadata
+                    // unchanged. Refresh the index when a child proves it is stale.
+                    self.roots.remove(root);
+                    return self
+                        .directories(root)
+                        .iter()
+                        .filter_map(|dir| self.load(dir).map(|parsed| (dir.clone(), parsed)))
+                        .collect();
+                }
+            }
+        }
+        skills
+    }
+
+    fn load_candidate(
+        &mut self,
+        dir: &Path,
+    ) -> Result<Option<Arc<ParsedSkill>>, DirectoryCaseChanged> {
         let path = dir.join("SKILL.md");
         // Preserve the store's prohibition on symlinked skill directories.
         // Check the actual spelling before cache lookup: on case-insensitive
         // filesystems a case-only directory rename leaves SKILL.md unchanged.
-        let valid_directory = std::fs::symlink_metadata(dir)
+        let canonical = std::fs::symlink_metadata(dir)
             .ok()
             .filter(Metadata::is_dir)
-            .and_then(|_| std::fs::canonicalize(dir).ok())
-            .is_some_and(|canonical| canonical.file_name() == dir.file_name());
-        if !valid_directory {
+            .and_then(|_| std::fs::canonicalize(dir).ok());
+        let Some(canonical) = canonical else {
             self.files.remove(&path);
-            return None;
+            return Ok(None);
+        };
+        if canonical.file_name() != dir.file_name() {
+            self.files.remove(&path);
+            return Err(DirectoryCaseChanged);
         }
         let Some(fingerprint) = std::fs::metadata(&path)
             .ok()
@@ -180,13 +214,13 @@ impl SkillCache {
             .map(Fingerprint::of)
         else {
             self.files.remove(&path);
-            return None;
+            return Ok(None);
         };
         self.clock = self.clock.wrapping_add(1);
         if let Some(cached) = self.files.get_mut(&path) {
             if cached.fingerprint == fingerprint && cached.loaded_at.elapsed() < REVALIDATE_AFTER {
                 cached.last_used = self.clock;
-                return cached.parsed.clone();
+                return Ok(cached.parsed.clone());
             }
         }
         #[cfg(test)]
@@ -219,7 +253,13 @@ impl SkillCache {
                 self.files.remove(&oldest);
             }
         }
-        parsed
+        Ok(parsed)
+    }
+
+    #[cfg(test)]
+    pub fn simulate_unchanged_root_metadata(&mut self, root: &Path) {
+        self.roots.get_mut(root).unwrap().fingerprint =
+            Fingerprint::of(std::fs::metadata(root).unwrap());
     }
 
     #[cfg(test)]

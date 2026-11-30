@@ -154,11 +154,9 @@ impl SkillStore {
             }
         }
         for (root, source) in self.roots(workspace) {
-            for dir in cache.directories(&root).iter() {
-                if let Some(parsed) = cache.load(dir) {
-                    let skill = skill_from_parsed(&parsed, source, Some(dir.clone()), &disabled);
-                    by_name.insert(skill.meta.name.clone(), skill);
-                }
+            for (dir, parsed) in cache.discover_root(&root) {
+                let skill = skill_from_parsed(&parsed, source, Some(dir), &disabled);
+                by_name.insert(skill.meta.name.clone(), skill);
             }
         }
 
