@@ -42,6 +42,7 @@ import { TurnActivityTail } from "./TurnActivityTail";
 import { CompletedProcess } from "./CompletedProcess";
 import { ToolSegment } from "./ToolSegment";
 import { CopyButton } from "./CopyButton";
+import { ImageCopyButton } from "./ImageCopyButton";
 import { SpeakButton } from "./SpeakButton";
 import { useVoiceCapabilities } from "../voiceCapabilities";
 import { MessageTime, ConversationTimeSeparator } from "./MessageTime";
@@ -67,6 +68,7 @@ import { TimelineTurnFrame } from "./TimelineTurnFrame";
 import { TurnChangesCard } from "./TurnChangesCard";
 import { replyFileArtifacts } from "../replyFiles";
 import { resolveWorkspacePath } from "../localFiles";
+import { fileTypeInfo } from "../fileTypes";
 import { turnHasFileWrites } from "../turnChanges";
 import { ConfirmDialog } from "./ui/Dialog";
 import { SessionReviewPanel } from "./SessionReviewDialog";
@@ -275,6 +277,9 @@ export function TimelineEntries(props: {
       props.onError("找不到这条回复对应的用户消息");
       return;
     }
+    await regenerateUserMessage(userMessage);
+  };
+  const regenerateUserMessage = async (userMessage: Message) => {
     await requestRewrite({
       kind: "regenerate",
       message: userMessage,
@@ -289,6 +294,7 @@ export function TimelineEntries(props: {
     cancelEditing,
     saveMessage,
     regenerateMessage,
+    regenerateUserMessage,
   });
   live.current = {
     props,
@@ -296,6 +302,7 @@ export function TimelineEntries(props: {
     cancelEditing,
     saveMessage,
     regenerateMessage,
+    regenerateUserMessage,
   };
   const bridge = useMemo(
     () => ({
@@ -311,6 +318,8 @@ export function TimelineEntries(props: {
     saveMessage: (message: Message) => live.current.saveMessage(message),
       regenerateMessage: (message: Message) =>
         live.current.regenerateMessage(message),
+      regenerateUserMessage: (message: Message) =>
+        live.current.regenerateUserMessage(message),
     fork: (messageId: string) => {
       setForkingMessageId(messageId);
         return Promise.resolve(live.current.props.onFork?.(messageId)).finally(
@@ -426,7 +435,11 @@ export function TimelineEntries(props: {
       );
       if (path) artifactPaths.add(path);
     }
-    const renderGroup = (item: TimelineGroup) => {
+    const renderGroup = (
+      item: TimelineGroup,
+      artifactReply?: { userMessage: Message; latest: boolean },
+      replyImage?: Extract<TimelineGroup, { kind: "artifact" }>["artifact"],
+    ) => {
       const finalReply =
         item.kind === "message" &&
         item.message.role === "assistant" &&
@@ -648,12 +661,19 @@ export function TimelineEntries(props: {
                   <div className="message-footer">
                 <MessageTime at={item.message.createdAt} />
                 <div className="message-actions">
-                  <CopyButton
-                    className="msg-copy"
-                    label="复制消息"
-                    content={item.message.content}
-                    onError={bridge.reportError}
-                  />
+                  {replyImage && !item.message.content.trim() ? (
+                    <ImageCopyButton
+                      path={resolveWorkspacePath(replyImage.path, props.workspacePath)}
+                      onError={bridge.reportError}
+                    />
+                  ) : (
+                    <CopyButton
+                      className="msg-copy"
+                      label="复制消息"
+                      content={item.message.content}
+                      onError={bridge.reportError}
+                    />
+                  )}
                       {!props.compact &&
                         props.client &&
                         item.message.sessionId &&
@@ -763,6 +783,35 @@ export function TimelineEntries(props: {
               onOpenFile={bridge.openFile}
               onError={bridge.reportError}
             />
+            {artifactReply && (
+              <div className="message-footer artifact-reply-footer">
+                <MessageTime at={item.artifact.createdAt} />
+                <div className="message-actions">
+                  {fileTypeInfo(item.artifact.path, item.artifact.kind).type === "image" && (
+                    <ImageCopyButton
+                      path={resolveWorkspacePath(item.artifact.path, props.workspacePath)}
+                      onError={bridge.reportError}
+                    />
+                  )}
+                  {!props.compact && hasRewrite && (
+                    <button
+                      type="button"
+                      className="msg-action"
+                      title="重新生成"
+                      aria-label="重新生成"
+                      disabled={saving || (props.busy && !artifactReply.latest)}
+                      onClick={() =>
+                        void bridge.regenerateUserMessage(
+                          artifactReply.userMessage,
+                        )
+                      }
+                    >
+                      <RefreshCw size={15} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
             <ToolSegment
@@ -786,6 +835,38 @@ export function TimelineEntries(props: {
       const isLast = turn === lastTurn;
       const settled = turnSettled(turn, isLast, props.busy);
       const { process, output } = completedTurnContent(turn);
+      const hasFinalAssistant = output.some(
+        (candidate) =>
+          candidate.kind === "message" &&
+          candidate.message.role === "assistant" &&
+          candidate.message.assistantKind !== "interim",
+      );
+      const userGroup = turn.groups[0];
+      const renderOutputGroup = (group: TimelineGroup, index: number) => {
+        const artifactReply =
+          settled &&
+          !hasFinalAssistant &&
+          group.kind === "artifact" &&
+          index === output.length - 1 &&
+          userGroup?.kind === "message" &&
+          userGroup.message.role === "user"
+            ? { userMessage: userGroup.message, latest: isLast }
+            : undefined;
+        const replyImage =
+          group.kind === "message" &&
+          group.message.role === "assistant" &&
+          !group.message.content.trim()
+            ? output
+                .slice(0, index)
+                .reverse()
+                .find(
+                  (candidate): candidate is Extract<TimelineGroup, { kind: "artifact" }> =>
+                    candidate.kind === "artifact" &&
+                    fileTypeInfo(candidate.artifact.path, candidate.artifact.kind).type === "image",
+                )?.artifact
+            : undefined;
+        return renderGroup(group, artifactReply, replyImage);
+      };
       // Folded work whose records stay on the daemon until the fold opens.
       const processKey = props.expandGroups
         ? undefined
@@ -845,13 +926,13 @@ export function TimelineEntries(props: {
                 >
                   {() => (
                     <>
-              {process.map(renderGroup)}
+              {process.map((group) => renderGroup(group))}
               {planNode}
               {changes}
                     </>
                   )}
           </CompletedProcess>
-          {output.map(renderGroup)}
+          {output.map(renderOutputGroup)}
               </>
             ) : (
               <>
@@ -869,12 +950,15 @@ export function TimelineEntries(props: {
                       onLocated={finishLocate}
                       recordKeys={searchRecordKeys(live.earlier)}
                     >
-            {() => live.earlier.map(renderGroup)}
+            {() => live.earlier.map((group) => renderGroup(group))}
                     </CompletedProcess>
                   )}
-                {(
-                  live?.recent ?? turn.groups.slice(turn.userMessageId ? 1 : 0)
-                ).map(renderGroup)}
+                {settled
+                  ? output.map(renderOutputGroup)
+                  : (
+                      live?.recent ??
+                      turn.groups.slice(turn.userMessageId ? 1 : 0)
+                    ).map((group) => renderGroup(group))}
           {planNode}
           {changes}
               </>

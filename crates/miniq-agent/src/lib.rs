@@ -689,17 +689,19 @@ async fn run_turn_inner(
                 )
                 .await;
             }
+            let delivered_media = has_delivered_media(&state.appended);
             if text.is_empty()
                 && tool_calls.is_empty()
                 && provider_context.is_none()
                 && state.reasoning.is_empty()
+                && !delivered_media
                 && retries
                     .wait(&ProviderError::EmptyResponse, steps, &events, &cancel)
                     .await?
             {
                 continue;
             }
-            if tool_calls.is_empty() && text.trim().is_empty() {
+            if tool_calls.is_empty() && text.trim().is_empty() && !delivered_media {
                 return Err(ProviderError::InvalidResponse(format!(
                     "provider returned an empty completion after {} attempts",
                     retries.attempts + 1
@@ -868,6 +870,30 @@ async fn run_turn_inner(
     }
 }
 
+fn has_delivered_media(messages: &[ChatMessage]) -> bool {
+    let media_call_ids = messages
+        .iter()
+        .flat_map(|message| &message.tool_calls)
+        .filter(|call| matches!(call.name.as_str(), "generate_image" | "edit_image"))
+        .map(|call| call.id.as_str())
+        .collect::<std::collections::HashSet<_>>();
+    messages.iter().any(|message| {
+        message
+            .tool_call_id
+            .as_deref()
+            .is_some_and(|id| media_call_ids.contains(id))
+            && serde_json::from_str::<Value>(&message.content)
+                .ok()
+                .and_then(|output| {
+                    output
+                        .get("path")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
+                .is_some_and(|path| !path.trim().is_empty())
+    })
+}
+
 #[cfg(test)]
 mod observation_tests;
 
@@ -903,6 +929,26 @@ mod tests {
 
         async fn execute(&self, call: &ToolCallRequest) -> Result<Value, AgentError> {
             Ok(serde_json::json!({ "completed": call.id }))
+        }
+    }
+
+    struct ImageExecutor;
+
+    #[async_trait]
+    impl ToolExecutor for ImageExecutor {
+        fn specs(&self) -> Vec<ToolSpec> {
+            vec![ToolSpec {
+                name: "generate_image".to_string(),
+                description: "Generate an image".to_string(),
+                parameters: serde_json::json!({ "type": "object" }),
+            }]
+        }
+
+        async fn execute(&self, _call: &ToolCallRequest) -> Result<Value, AgentError> {
+            Ok(serde_json::json!({
+                "kind": "image",
+                "path": "D:\\test\\generated.png"
+            }))
         }
     }
 
@@ -963,6 +1009,52 @@ mod tests {
         assert!(outcome.appended[1]
             .content
             .contains("children still running"));
+    }
+
+    #[tokio::test]
+    async fn accepts_generated_image_when_provider_finishes_without_text() {
+        let provider = MockProvider::new(vec![
+            vec![ChatDelta::ToolCall(ToolCallRequest {
+                id: "image-call".into(),
+                name: "generate_image".into(),
+                arguments: serde_json::json!({ "prompt": "miniQ" }),
+            })],
+            vec![ChatDelta::Finished],
+        ]);
+        let (events, _receiver) = tokio::sync::mpsc::channel(16);
+
+        let outcome = run_turn(
+            &provider,
+            &ImageExecutor,
+            Vec::new(),
+            events,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+
+        assert!(outcome.final_text.is_empty());
+        assert!(has_delivered_media(&outcome.appended));
+    }
+
+    #[test]
+    fn rejects_image_results_without_a_delivered_path() {
+        let mut call = ChatMessage::assistant("");
+        call.tool_calls.push(ToolCallRequest {
+            id: "image-call".into(),
+            name: "generate_image".into(),
+            arguments: serde_json::json!({ "prompt": "miniQ" }),
+        });
+
+        for result in [
+            serde_json::json!({ "error": "generation failed" }),
+            serde_json::json!({ "path": "  " }),
+        ] {
+            assert!(!has_delivered_media(&[
+                call.clone(),
+                ChatMessage::tool_result("image-call", result.to_string()),
+            ]));
+        }
     }
 
     struct FallibleProvider {

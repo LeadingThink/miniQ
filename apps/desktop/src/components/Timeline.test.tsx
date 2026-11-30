@@ -166,6 +166,113 @@ describe("Timeline execution flow", () => {
     });
   });
 
+  it("shows working reply actions for an image-only response", async () => {
+    const onRewrite = vi.fn().mockResolvedValue(true);
+    render(
+      <Timeline
+        messages={[{
+          id: "user-image-only",
+          sessionId: "session-1",
+          role: "user",
+          content: "生成图片",
+          createdAt: "2026-09-08T00:00:00Z",
+        }]}
+        toolCalls={[]}
+        approvals={[]}
+        questions={[]}
+        plan={[]}
+        artifacts={[{
+          id: "artifact-image-only",
+          sessionId: "session-1",
+          path: "/work/generated.png",
+          kind: "image",
+          title: "generated.png",
+          createdAt: "2026-09-08T00:00:01Z",
+        }]}
+        queue={[]}
+        streamingText=""
+        turnProgress={null}
+        busy={false}
+        onResolveApproval={noop}
+        onResolveQuestion={noop}
+        onRollback={noop}
+        onOpenFile={noop}
+        onOpenUrl={noop}
+        onSteerQueued={asyncNoop}
+        onRemoveQueued={asyncNoop}
+        onUpdateQueued={asyncNoop}
+        onRewrite={onRewrite}
+        onError={noop}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "复制图片" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重新生成" }));
+
+    await waitFor(() => expect(onRewrite).toHaveBeenCalledWith(
+      "user-image-only",
+      "生成图片",
+      undefined,
+    ));
+  });
+
+  it("offers image copy for an empty assistant reply with an image artifact", () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { write },
+    });
+    render(
+      <Timeline
+        messages={[
+          {
+            id: "user-image-copy",
+            sessionId: "session-1",
+            role: "user",
+            content: "生成图片",
+            createdAt: "2026-09-08T00:00:00Z",
+          },
+          {
+            id: "assistant-image-copy",
+            sessionId: "session-1",
+            role: "assistant",
+            content: "",
+            createdAt: "2026-09-08T00:00:02Z",
+          },
+        ]}
+        toolCalls={[]}
+        approvals={[]}
+        questions={[]}
+        plan={[]}
+        artifacts={[{
+          id: "artifact-image-copy",
+          sessionId: "session-1",
+          path: "/work/generated.png",
+          kind: "image",
+          title: "generated.png",
+          createdAt: "2026-09-08T00:00:01Z",
+        }]}
+        queue={[]}
+        streamingText=""
+        turnProgress={null}
+        busy={false}
+        onResolveApproval={noop}
+        onResolveQuestion={noop}
+        onRollback={noop}
+        onOpenFile={noop}
+        onOpenUrl={noop}
+        onSteerQueued={asyncNoop}
+        onRemoveQueued={asyncNoop}
+        onUpdateQueued={asyncNoop}
+        onRewrite={async () => true}
+        onError={noop}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "复制图片" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "复制消息" })).toHaveLength(1);
+  });
+
   it("renders copy controls after complete user and assistant content", () => {
     const html = renderTimeline({
       messages: [

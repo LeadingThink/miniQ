@@ -17,6 +17,7 @@ export function CopyButton({
   disabled?: boolean;
 }) {
   const [state, setState] = useState<"idle" | "copied" | "error">("idle");
+  const copyDisabled = disabled || content.trim().length === 0;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const mounted = useRef(true);
   useEffect(() => {
@@ -33,9 +34,9 @@ export function CopyButton({
       <button
         type="button"
         className={`${className} ${state}`}
-        title={disabled ? "没有可复制的文字" : status}
+        title={copyDisabled ? "没有可复制的文字" : status}
         aria-label={status}
-        disabled={disabled}
+        disabled={copyDisabled}
         onClick={() => {
           void (async () => {
             try {
