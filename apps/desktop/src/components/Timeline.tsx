@@ -59,11 +59,14 @@ import { PendingApprovalBar } from "./PendingApprovalBar";
 import { TimelineQuote } from "./TimelineQuote";
 import { AgentStatusIndicator, type AgentSummary } from "./AgentSummary";
 import { TurnFailureNotice } from "./TurnFailureNotice";
+import type { ComposerSlashCommand } from "../composerSlash";
 
 export interface TimelineProps {
   workspacePaths?: readonly string[];
   client?: RpcClient;
   sessionId?: string;
+  workspaceId?: string;
+  slashCommands?: ComposerSlashCommand[];
   loading?: boolean;
   historyCursor?: HistoryCursor | null;
   loadingOlder?: boolean;
@@ -103,6 +106,7 @@ export interface TimelineProps {
     messageId: string,
     content: string,
     attachments?: string[],
+    asGoal?: boolean,
   ) => Promise<boolean>;
   onFork?: (anchorMessageId: string) => Promise<boolean>;
   /** Stop the running turn so an edit or regenerate can replace it. */
@@ -600,6 +604,8 @@ export function Timeline(props: TimelineProps) {
             onOpenAttachment={props.onOpenAttachment}
           onOpenUrl={props.onOpenUrl}
           onRewrite={props.onRewrite}
+          workspaceId={props.workspaceId}
+          slashCommands={props.slashCommands}
           onFork={props.onFork}
           onStopTurn={props.onStopTurn}
           workspacePath={props.workspacePath}

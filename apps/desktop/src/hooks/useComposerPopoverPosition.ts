@@ -5,7 +5,7 @@ import {
   type RefObject,
 } from "react";
 
-/** Positions a body portal relative to the input's `.composer-card`. */
+/** Positions a body portal relative to its composer or editor host. */
 export function useComposerPopoverPosition(
   inputRef: RefObject<HTMLElement | null>,
 ): CSSProperties {
@@ -15,7 +15,9 @@ export function useComposerPopoverPosition(
   useLayoutEffect(() => {
     let frame: number | null = null;
     const place = () => {
-      const composer = inputRef.current?.closest(".composer-card");
+      const composer = inputRef.current?.closest(
+        ".composer-card, [data-slash-host]",
+      );
       if (!composer) return;
       const bounds = composer.getBoundingClientRect();
       const viewport = window.visualViewport;
@@ -70,7 +72,9 @@ export function useComposerPopoverPosition(
       typeof ResizeObserver === "undefined"
         ? null
         : new ResizeObserver(() => schedule());
-    const composer = inputRef.current?.closest(".composer-card");
+    const composer = inputRef.current?.closest(
+      ".composer-card, [data-slash-host]",
+    );
     if (composer) observer?.observe(composer);
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, true);

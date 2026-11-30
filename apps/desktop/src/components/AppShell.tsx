@@ -296,6 +296,8 @@ function SessionPage({
           <Timeline
             client={app.client}
             sessionId={app.catalog.currentSessionId!}
+            workspaceId={app.catalog.currentWorkspace?.id}
+            slashCommands={slashCommands}
             loading={app.feed.loading}
             historyCursor={app.feed.nextCursor}
             loadingOlder={app.actions.loadingOlder}

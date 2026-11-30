@@ -388,11 +388,19 @@ function useTurnActions(
   );
 
   const rewriteMessage = useCallback(
-    async (messageId: string, content: string, attachments: string[] = []) => {
+    async (messageId: string, content: string, attachments: string[] = [], asGoal = false) => {
       if (!catalog.currentSessionId) return false;
       if (!await ensureProviderConfigured()) return false;
       setError(null);
       try {
+        if (asGoal) {
+          await client.call("session.goal.update", {
+            sessionId: catalog.currentSessionId,
+            goal: content,
+            status: "active",
+            tokenBudget: null,
+          });
+        }
         await client.call("session.rewriteMessage", {
           sessionId: catalog.currentSessionId,
           messageId,

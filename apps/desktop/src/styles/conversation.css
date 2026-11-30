@@ -811,6 +811,52 @@
   margin-bottom: 8px;
 }
 
+.message-edit-attachment {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.message-edit-attachment > .attach-remove {
+  flex: none;
+  align-self: center;
+  margin-left: 2px;
+}
+
+.message-edit-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.message-edit-controls .composer-plus {
+  z-index: 2;
+}
+
+.message-edit-controls .composer-plus-trigger {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--control-bg);
+  color: var(--text-mid);
+  cursor: pointer;
+}
+
+.message-edit-controls .composer-plus-trigger:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.message-edit-controls .composer-plus-trigger.open {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
 .message-attachment-image {
   display: block;
   width: 180px;

@@ -8,10 +8,17 @@ import type { RpcClient } from "../rpc";
 import { Timeline } from "./Timeline";
 import { QueueBar } from "./QueueBar";
 
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: dialog.open }));
+
 const noop = () => undefined;
 const asyncNoop = async () => undefined;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  dialog.open.mockReset();
+  delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+});
 
 function renderTimeline(options: {
   messages?: Message[];
@@ -334,6 +341,180 @@ describe("Timeline execution flow", () => {
       "user-edit",
       "修改后的内容",
       ["C:\\work\\context.txt"],
+    ));
+  });
+
+  it("removes an attachment while editing a sent message", async () => {
+    const onRewrite = vi.fn().mockResolvedValue(true);
+    render(
+      <Timeline
+        messages={[{
+          id: "user-remove-attachment",
+          sessionId: "session-1",
+          role: "user",
+          content: "保留正文",
+          attachments: [{ path: "C:\\work\\context.txt", name: "context.txt" }],
+          createdAt: "2026-09-08T00:00:00Z",
+        }]}
+        toolCalls={[]}
+        approvals={[]}
+        questions={[]}
+        plan={[]}
+        artifacts={[]}
+        queue={[]}
+        streamingText=""
+        turnProgress={null}
+        busy={false}
+        onResolveApproval={noop}
+        onResolveQuestion={noop}
+        onRollback={noop}
+        onOpenFile={noop}
+        onOpenUrl={noop}
+        onSteerQueued={asyncNoop}
+        onRemoveQueued={asyncNoop}
+        onUpdateQueued={asyncNoop}
+        onRewrite={onRewrite}
+        onError={noop}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+    fireEvent.click(screen.getByRole("button", { name: "移除附件 context.txt" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "移除附件 context.txt" })).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "发送修改" }));
+
+    await waitFor(() => expect(onRewrite).toHaveBeenCalledWith(
+      "user-remove-attachment",
+      "保留正文",
+      [],
+    ));
+  });
+
+  it("sends an attachment-only message after editing", async () => {
+    const onRewrite = vi.fn().mockResolvedValue(true);
+    render(
+      <Timeline
+        messages={[{
+          id: "user-attachment-only",
+          sessionId: "session-1",
+          role: "user",
+          content: "删除这段正文",
+          attachments: [{ path: "C:\\work\\context.txt", name: "context.txt" }],
+          createdAt: "2026-09-08T00:00:00Z",
+        }]}
+        toolCalls={[]}
+        approvals={[]}
+        questions={[]}
+        plan={[]}
+        artifacts={[]}
+        queue={[]}
+        streamingText=""
+        turnProgress={null}
+        busy={false}
+        onResolveApproval={noop}
+        onResolveQuestion={noop}
+        onRollback={noop}
+        onOpenFile={noop}
+        onOpenUrl={noop}
+        onSteerQueued={asyncNoop}
+        onRemoveQueued={asyncNoop}
+        onUpdateQueued={asyncNoop}
+        onRewrite={onRewrite}
+        onError={noop}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "修改消息内容" }), {
+      target: { value: "" },
+    });
+    const send = screen.getByRole("button", { name: "发送修改" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+
+    await waitFor(() => expect(onRewrite).toHaveBeenCalledWith(
+      "user-attachment-only",
+      "",
+      ["C:\\work\\context.txt"],
+    ));
+  });
+
+  it("offers attachments, goals, and commands while editing a sent message", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { configurable: true, value: {} });
+    dialog.open.mockResolvedValueOnce("C:\\work\\added.png");
+    const onRewrite = vi.fn().mockResolvedValue(true);
+    render(
+      <Timeline
+        client={{ call: vi.fn().mockResolvedValue([]) } as unknown as RpcClient}
+        sessionId="session-1"
+        workspaceId="workspace-1"
+        slashCommands={[{
+          id: "review",
+          name: "审查修改",
+          description: "审查当前修改",
+          group: "工作流",
+          insertText: "请审查当前修改",
+        }]}
+        messages={[{
+          id: "user-edit-tools",
+          sessionId: "session-1",
+          role: "user",
+          content: "原内容",
+          createdAt: "2026-09-08T00:00:00Z",
+        }]}
+        toolCalls={[]}
+        approvals={[]}
+        questions={[]}
+        plan={[]}
+        artifacts={[]}
+        queue={[]}
+        streamingText=""
+        turnProgress={null}
+        busy={false}
+        onResolveApproval={noop}
+        onResolveQuestion={noop}
+        onRollback={noop}
+        onOpenFile={noop}
+        onOpenUrl={noop}
+        onSteerQueued={asyncNoop}
+        onRemoveQueued={asyncNoop}
+        onUpdateQueued={asyncNoop}
+        onRewrite={onRewrite}
+        onError={noop}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+    const more = screen.getByRole("button", { name: "更多输入方式" });
+    fireEvent.click(more);
+    expect(screen.getByRole("button", { name: "附加文件" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "目标" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "命令与技能" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "附加文件" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "移除附件 added.png" })).toBeTruthy());
+
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("button", { name: "命令与技能" }));
+    const editor = screen.getByRole("textbox", { name: "修改消息内容" }) as HTMLTextAreaElement;
+    expect(editor.value).toBe("原内容");
+    await waitFor(() => {
+      expect(editor.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("listbox", { name: "斜杠菜单" })).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByRole("textbox", { name: "修改消息内容" }), { target: { value: "修改后的目标" } });
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("button", { name: "目标" }));
+    fireEvent.click(screen.getByRole("button", { name: "发送修改" }));
+
+    await waitFor(() => expect(onRewrite).toHaveBeenCalledWith(
+      "user-edit-tools",
+      "修改后的目标",
+      ["C:\\work\\added.png"],
+      true,
     ));
   });
 

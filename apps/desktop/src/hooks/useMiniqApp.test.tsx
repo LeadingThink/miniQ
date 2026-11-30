@@ -362,6 +362,49 @@ it("activates a goal before sending its message", async () => {
   expect(goalCall).toBeLessThan(sendCall);
 });
 
+it("activates a goal before rewriting its message", async () => {
+  const original = fake.call.getMockImplementation()!;
+  fake.call.mockImplementation(async (method, params) => {
+    if (method === "session.goal.update" || method === "session.rewriteMessage") return {};
+    return original(method, params);
+  });
+  const hook = renderHook(useMiniqApp);
+  await waitFor(() => expect(hook.result.current.connection.connectionEpoch).toBe(1));
+  await act(async () => { await hook.result.current.actions.openSession("a"); });
+
+  await act(async () => {
+    expect(await hook.result.current.actions.rewriteMessage(
+      "message-1",
+      "更新后的目标",
+      ["/workspace/brief.md"],
+      true,
+    )).toBe(true);
+  });
+
+  expect(fake.call).toHaveBeenCalledWith("session.goal.update", {
+    sessionId: "a",
+    goal: "更新后的目标",
+    status: "active",
+    tokenBudget: null,
+  });
+  expect(fake.call).toHaveBeenCalledWith("session.rewriteMessage", {
+    sessionId: "a",
+    messageId: "message-1",
+    message: {
+      role: "user",
+      content: "更新后的目标",
+      attachments: ["/workspace/brief.md"],
+    },
+  });
+  const goalCall = fake.call.mock.invocationCallOrder[
+    fake.call.mock.calls.findIndex(([method]) => method === "session.goal.update")
+  ];
+  const rewriteCall = fake.call.mock.invocationCallOrder[
+    fake.call.mock.calls.findIndex(([method]) => method === "session.rewriteMessage")
+  ];
+  expect(goalCall).toBeLessThan(rewriteCall);
+});
+
 it("keeps the draft and sends no message when creating its model configuration fails", async () => {
   const original = fake.call.getMockImplementation()!;
   fake.call.mockImplementation((method, params) => {

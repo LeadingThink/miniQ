@@ -23,6 +23,7 @@ import {
 import type {
   AnchoredTurnTiming,
   Message,
+  MessageAttachment,
   ProcessSummary,
   Question,
   SessionGoal,
@@ -48,6 +49,7 @@ import { timelineGroupKey, timelineTurnPlanEnds } from "../timelineTiming";
 import { compareTimestamps } from "../timelineModel";
 import { foldRecords, useProcessRecords } from "../processRecords";
 import { errorMessage } from "../errorMessage";
+import { canSendComposer } from "../composerInput";
 import {
   completedTurnContent,
   groupTimelineTurns,
@@ -72,12 +74,15 @@ import { InterimReply } from "./InterimReply";
 import { SentMessageContent } from "./SentMessageContent";
 import { SentMessageEditor } from "./SentMessageEditor";
 import { MarkdownLocalFilesContext } from "../markdownPolicy";
+import type { ComposerSlashCommand } from "../composerSlash";
 
 /** An edit or regenerate that waits for the user to confirm stopping the run. */
 interface PendingRewrite {
   kind: "edit" | "regenerate";
   message: Message;
   content: string;
+  attachments?: string[];
+  asGoal?: boolean;
 }
 
 /** Lets the conversation mount a windowed-out turn before revealing a record. */
@@ -147,6 +152,8 @@ export function TimelineEntries(props: {
   onStopTurn?: TimelineProps["onStopTurn"];
   workspacePath?: string | null;
   workspacePaths?: readonly string[];
+  workspaceId?: string;
+  slashCommands?: ComposerSlashCommand[];
   /** The scrolling transcript; enables windowing of long conversations. */
   scrollRef?: RefObject<HTMLDivElement | null>;
   windowHandle?: RefObject<TimelineWindowHandle | null>;
@@ -170,6 +177,8 @@ export function TimelineEntries(props: {
     recordKey: string;
   } | null>(null);
   const [draft, setDraft] = useState("");
+  const [editingAttachments, setEditingAttachments] = useState<MessageAttachment[]>([]);
+  const [editingAsGoal, setEditingAsGoal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [forkingMessageId, setForkingMessageId] = useState<string | null>(null);
   const turnPlanEnds = useMemo(
@@ -203,25 +212,27 @@ export function TimelineEntries(props: {
   const startEditing = (message: Message) => {
     setEditingMessageId(message.id);
     setDraft(message.content);
+    setEditingAttachments(message.attachments ?? []);
+    setEditingAsGoal(false);
   };
   const cancelEditing = () => {
     setEditingMessageId(null);
     setDraft("");
+    setEditingAttachments([]);
+    setEditingAsGoal(false);
   };
   // Rewriting while a turn runs first stops it; the daemon waits for the
   // stopped turn to release the session before replacing history.
   const rewrite = async (
-    { kind, message, content }: PendingRewrite,
+    { kind, message, content, attachments, asGoal }: PendingRewrite,
     stopFirst: boolean,
   ) => {
     setSaving(true);
     try {
       if (stopFirst) await props.onStopTurn?.();
-      const sent = await props.onRewrite?.(
-        message.id,
-        content,
-        message.attachments?.map((attachment) => attachment.path),
-      );
+      const sent = asGoal
+        ? await props.onRewrite?.(message.id, content, attachments, true)
+        : await props.onRewrite?.(message.id, content, attachments);
       if (sent && kind === "edit") cancelEditing();
     } catch (cause) {
       props.onError(
@@ -237,8 +248,17 @@ export function TimelineEntries(props: {
   };
   const saveMessage = async (message: Message) => {
     const content = draft.trim();
-    if (!content || saving) return;
-    await requestRewrite({ kind: "edit", message, content });
+    const attachments = message.attachments === undefined && editingAttachments.length === 0
+      ? undefined
+      : editingAttachments.map((attachment) => attachment.path);
+    if (!canSendComposer(content, attachments ?? []) || saving) return;
+    await requestRewrite({
+      kind: "edit",
+      message,
+      content,
+      attachments,
+      asGoal: editingAsGoal || undefined,
+    });
   };
   const regenerateMessage = async (message: Message) => {
     const messageIndex = props.messages.findIndex(
@@ -259,6 +279,7 @@ export function TimelineEntries(props: {
       kind: "regenerate",
       message: userMessage,
       content: userMessage.content,
+      attachments: userMessage.attachments?.map((attachment) => attachment.path),
     });
   };
 
@@ -448,7 +469,7 @@ export function TimelineEntries(props: {
               data-history-anchor={`message:${item.message.id}`}
             >
               <div className="bubble user">
-                    {item.message.attachments &&
+                    {editingMessageId !== item.message.id && item.message.attachments &&
                       item.message.attachments.length > 0 && (
                         <div className="message-attachments">
                           {item.message.attachments.map((attachment) => (
@@ -466,7 +487,31 @@ export function TimelineEntries(props: {
                   <SentMessageEditor
                     key={item.message.id}
                     content={item.message.content}
+                    attachments={editingAttachments}
+                    client={props.client}
+                    sessionId={sessionId}
+                    workspaceId={props.workspaceId}
+                    slashCommands={props.slashCommands}
+                    goalMode={editingAsGoal}
+                    allowGoal
                     onChange={setDraft}
+                    onAddAttachments={(paths) =>
+                      setEditingAttachments((attachments) => {
+                        const existing = new Set(attachments.map((attachment) => attachment.path));
+                        return [...attachments, ...paths.filter((path) => !existing.has(path)).map((path) => ({
+                          path,
+                          name: path.split(/[\\/]/).pop() || path,
+                        }))];
+                      })
+                    }
+                    onRemoveAttachment={(path) =>
+                      setEditingAttachments((attachments) =>
+                        attachments.filter((attachment) => attachment.path !== path),
+                      )
+                    }
+                    onOpenAttachment={props.onOpenAttachment ?? props.onOpenFile}
+                    onToggleGoal={() => setEditingAsGoal((value) => !value)}
+                    onError={props.onError}
                     onKeyDown={(event) => {
                       if (event.key === "Escape") bridge.cancelEditing();
                       if (
@@ -497,7 +542,10 @@ export function TimelineEntries(props: {
                         className="msg-action"
                         title="发送修改"
                         aria-label="发送修改"
-                        disabled={!draft.trim() || saving}
+                        disabled={!canSendComposer(
+                          draft,
+                          editingAttachments.map((attachment) => attachment.path),
+                        ) || saving}
                             onClick={() =>
                               void bridge.saveMessage(item.message)
                             }
@@ -844,6 +892,8 @@ export function TimelineEntries(props: {
     props.compact,
     props.client,
     editingMessageId,
+    editingAttachments,
+    editingAsGoal,
     draft,
     saving,
     forkingMessageId,

@@ -31,6 +31,7 @@ export function useComposerSlash(props: {
 }) {
   const id = useId();
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [manuallyOpen, setManuallyOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState(false);
@@ -41,7 +42,7 @@ export function useComposerSlash(props: {
   useEffect(() => {
     setDismissed(null);
   }, [scopeKey, props.draft]);
-  const active = draftQuery !== null && dismissed !== dismissalKey;
+  const active = (draftQuery !== null || manuallyOpen) && dismissed !== dismissalKey;
   const skills = useSlashSkills(props.client, active, props.workspaceId);
   const roots = useMemo(
     () =>
@@ -138,10 +139,11 @@ export function useComposerSlash(props: {
         return;
       if (
         !props.inputRef.current
-          ?.closest(".composer-card")
+          ?.closest(".composer-card, [data-slash-host]")
           ?.contains(event.target as Node)
       )
         setDismissed(dismissalKey);
+        setManuallyOpen(false);
     };
     document.addEventListener("pointerdown", closeOutside);
     return () => document.removeEventListener("pointerdown", closeOutside);
@@ -162,6 +164,7 @@ export function useComposerSlash(props: {
     pendingRef.current = true;
     setPending(true);
     try {
+      setManuallyOpen(false);
       await props.onPick(command);
     } finally {
       pendingRef.current = false;
@@ -178,7 +181,10 @@ export function useComposerSlash(props: {
     if (event.key === "Escape") {
       event.preventDefault();
       if (parent) back();
-      else setDismissed(dismissalKey);
+      else {
+        setDismissed(dismissalKey);
+        setManuallyOpen(false);
+      }
       return true;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -207,6 +213,10 @@ export function useComposerSlash(props: {
   };
   return {
     pending,
+    openMenu: () => {
+      setDismissed(null);
+      setManuallyOpen(true);
+    },
     onKeyDown,
     menu: active ? (
       <SlashMenu

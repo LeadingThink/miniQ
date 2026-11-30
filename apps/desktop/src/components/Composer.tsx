@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { ArrowUp, Folder, LoaderCircle, Paperclip, Plus, Slash, Square, Target } from "lucide-react";
+import { ArrowUp, Folder, LoaderCircle, Square } from "lucide-react";
 import { ApprovalModeSelect } from "./ApprovalModeSelect";
 import {
   COMPOSER_PLACEHOLDER,
@@ -53,6 +53,7 @@ import { AttachmentPreview } from "./AttachmentPreview";
 import { RemotePathDialog } from "./RemotePathDialog";
 import { ComposerRemotePicker } from "./ComposerRemotePicker";
 import { ComposerUploadList } from "./ComposerUploadList";
+import { ComposerPlusMenu } from "./ComposerPlusMenu";
 import type { ComposerUploadSelection } from "../composerUploads";
 import { useComposerUploads } from "../hooks/useComposerUploads";
 import type { RemoteUploadScope } from "../remoteTransfer";
@@ -227,31 +228,6 @@ export function ComposerCard(props: {
   const voiceDraftRef = useRef("");
   const [voicePreview, setVoicePreview] = useState<VoicePreview | null>(null);
   const voiceCapabilities = useSpeechInput(props.client);
-  // Secondary inputs live behind "+". The panel stays mounted so an active
-  // voice recording keeps its state, and it is forced open while voice is live.
-  const [plusOpen, setPlusOpen] = useState(false);
-  const plusRef = useRef<HTMLDivElement>(null);
-  const plusButtonRef = useRef<HTMLButtonElement>(null);
-  const plusPanelId = useId();
-  // Keep the mic beside send on every form factor so dictation stays a first-level action.
-  const plusVisible = plusOpen;
-  useEffect(() => {
-    if (!plusOpen) return;
-    const closeOutside = (event: PointerEvent) => {
-      if (!plusRef.current?.contains(event.target as Node)) setPlusOpen(false);
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setPlusOpen(false);
-      plusButtonRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [plusOpen]);
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; sendRequest.current?.abort(); sendRequest.current = null; };
@@ -843,77 +819,23 @@ export function ComposerCard(props: {
         />
       </div>
       <div className="composer-row">
-        <div className="composer-plus" ref={plusRef}>
-          <button
-            ref={plusButtonRef}
-            type="button"
-            className={`composer-plus-trigger${plusVisible ? " open" : ""}`}
-            aria-label="更多输入方式"
-            title="附件、目标与命令"
-            aria-haspopup="true"
-            aria-expanded={plusVisible}
-            aria-controls={plusPanelId}
-            onClick={() => setPlusOpen((open) => !open)}
-          >
-            <Plus size={16} aria-hidden="true" />
-          </button>
-          <div
-            id={plusPanelId}
-            className="composer-plus-panel"
-            role="group"
-            aria-label="更多输入方式"
-            hidden={!plusVisible}
-          >
-            {canAttach && (
-              <button
-                type="button"
-                className="composer-plus-item"
-                title={remoteHost ? "附加远程文件" : "附加文件(也可直接拖入窗口)"}
-                aria-label={remoteHost ? "附加远程文件" : "附加文件"}
-                disabled={sending || slash.pending}
-                onClick={() => {
-                  setPlusOpen(false);
-                  void pickFiles();
-                }}
-              >
-                <Paperclip size={15} aria-hidden="true" />
-                <span>{remoteHost ? "附加远程文件" : "附加文件"}</span>
-              </button>
-            )}
-            {props.allowGoal && (
-              <button
-                type="button"
-                className={`composer-plus-item composer-goal-btn${goalMode ? " active" : ""}`}
-                aria-pressed={goalMode}
-                onClick={() => {
-                  setGoalMode((active) => !active);
-                  setPlusOpen(false);
-                  requestAnimationFrame(() => focusTextarea(activeTextarea(fieldRef.current)));
-                }}
-                title={goalMode ? "取消设为目标" : "将下一条消息设为目标"}
-              >
-                <Target size={15} aria-hidden="true" />
-                <span>目标</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="composer-plus-item"
-              title="命令与技能"
-              disabled={sending || slash.pending}
-              onClick={() => {
-                setPlusOpen(false);
-                const next = draft.startsWith("/") ? draft : `/${draft}`;
-                setDraft(next);
-                requestAnimationFrame(() => focusTextarea(activeTextarea(fieldRef.current), 1));
-              }}
-            >
-              <Slash size={15} aria-hidden="true" />
-              <span>命令与技能</span>
-            </button>
-
-          </div>
-        </div>
+        <ComposerPlusMenu
+          canAttach={canAttach}
+          remoteAttachment={Boolean(remoteHost)}
+          goalMode={goalMode}
+          allowGoal={props.allowGoal}
+          disabled={sending || slash.pending}
+          onAttach={() => void pickFiles()}
+          onToggleGoal={() => {
+            setGoalMode((active) => !active);
+            requestAnimationFrame(() => focusTextarea(activeTextarea(fieldRef.current)));
+          }}
+          onCommands={() => {
+            const next = draft.startsWith("/") ? draft : `/${draft}`;
+            setDraft(next);
+            requestAnimationFrame(() => focusTextarea(activeTextarea(fieldRef.current), 1));
+          }}
+        />
         {props.chip && (
           <span className="chip" title={props.chip}>
             <Folder aria-hidden="true" />

@@ -89,7 +89,12 @@ function view(props: {
   busy: boolean;
   messages: Message[];
   toolCalls?: ToolCall[];
-  onRewrite?: () => Promise<boolean>;
+  onRewrite?: (
+    messageId: string,
+    content: string,
+    attachments?: string[],
+    asGoal?: boolean,
+  ) => Promise<boolean>;
   onStopTurn?: () => Promise<void>;
   onOpenAttachment?: (target: LocalFileTarget) => void;
 }) {
@@ -189,6 +194,41 @@ it("confirms, stops the running turn, then rewrites an edited message", async ()
   fireEvent.click(screen.getByRole("button", { name: "停止并继续" }));
   await waitFor(() => expect(order).toEqual(["stop", "rewrite"]));
   expect(onRewrite).toHaveBeenCalledWith("u1", "new question", undefined);
+});
+
+it("keeps removed attachments out of a confirmed edit while a turn is active", async () => {
+  const onStopTurn = vi.fn(async () => undefined);
+  const onRewrite = vi.fn(async () => true);
+  const messages = plainMessages.map((message) => message.id === "u1" ? {
+    ...message,
+    attachments: [{ path: "/work/context.txt", name: "context.txt" }],
+  } : message);
+  render(view({ busy: true, messages, onRewrite, onStopTurn }));
+
+  fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+  fireEvent.click(screen.getByRole("button", { name: "移除附件 context.txt" }));
+  fireEvent.click(screen.getByRole("button", { name: "发送修改" }));
+  fireEvent.click(screen.getByRole("button", { name: "停止并继续" }));
+
+  await waitFor(() => expect(onRewrite).toHaveBeenCalledWith("u1", "user u1", []));
+  expect(onStopTurn).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the goal choice in a confirmed edit while a turn is active", async () => {
+  const onStopTurn = vi.fn(async () => undefined);
+  const onRewrite = vi.fn(async () => true);
+  render(view({ busy: true, messages: plainMessages, onRewrite, onStopTurn }));
+
+  fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+  fireEvent.click(screen.getByRole("button", { name: "更多输入方式" }));
+  fireEvent.click(screen.getByRole("button", { name: "目标" }));
+  fireEvent.click(screen.getByRole("button", { name: "发送修改" }));
+  fireEvent.click(screen.getByRole("button", { name: "停止并继续" }));
+
+  await waitFor(() =>
+    expect(onRewrite).toHaveBeenCalledWith("u1", "user u1", undefined, true),
+  );
+  expect(onStopTurn).toHaveBeenCalledTimes(1);
 });
 
 it("cancelling the confirmation neither stops nor rewrites", () => {
