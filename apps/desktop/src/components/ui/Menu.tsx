@@ -19,6 +19,7 @@ export interface MenuProps {
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
   onClose: () => void;
+  initialFocus?: "first" | "selected";
   /** Native overlays send one action which also dismisses their host view. */
   closeOnSelect?: boolean;
   label: string;
@@ -53,8 +54,12 @@ export function Menu(props: MenuProps) {
 
   useEffect(() => {
     // Browsers cannot focus items while the positioning pass hides the menu.
-    if (open && positioned) menuItems(menu.current)[0]?.focus({ preventScroll: true });
-  }, [open, positioned]);
+    if (!open || !positioned) return;
+    const selected = props.initialFocus === "selected"
+      ? menu.current?.querySelector<HTMLElement>(`${menuItemSelector}[aria-checked='true']`)
+      : null;
+    (selected ?? menuItems(menu.current)[0])?.focus({ preventScroll: true });
+  }, [open, positioned, props.initialFocus]);
 
   useEffect(() => {
     if (!open) return;

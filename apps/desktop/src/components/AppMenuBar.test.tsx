@@ -118,8 +118,6 @@ it("navigates platform choices with the keyboard and closes on Escape and outsid
   fireEvent.keyDown(trigger, { key: "ArrowDown" });
   const cloud = screen.getByRole("menuitemradio", { name: /在问/ });
   const local = screen.getByRole("menuitemradio", { name: /miniQ/ });
-  expect(document.activeElement).toBe(cloud);
-  fireEvent.keyDown(cloud, { key: "ArrowDown" });
   expect(document.activeElement).toBe(local);
   fireEvent.keyDown(local, { key: "ArrowDown" });
   expect(document.activeElement).toBe(cloud);
@@ -133,6 +131,18 @@ it("navigates platform choices with the keyboard and closes on Escape and outsid
   fireEvent.click(trigger);
   fireEvent.mouseDown(document.body);
   expect(screen.queryByRole("menu", { name: "选择平台" })).toBeNull();
+});
+
+it("moves the platform highlight with the pointer without changing the selection", () => {
+  render(<AppMenuBar app={controller()} platform="miniq" />);
+  fireEvent.click(screen.getByRole("button", { name: "miniQ" }));
+  const site = screen.getByRole("menuitemradio", { name: /在问/ });
+  const local = screen.getByRole("menuitemradio", { name: /miniQ/ });
+  expect(document.activeElement).toBe(local);
+  fireEvent.mouseEnter(site);
+  expect(document.activeElement).toBe(site);
+  expect(local.getAttribute("aria-checked")).toBe("true");
+  expect(site.getAttribute("aria-checked")).toBe("false");
 });
 
 it("runs menu commands once through the shared bus and closes the dropdown", async () => {

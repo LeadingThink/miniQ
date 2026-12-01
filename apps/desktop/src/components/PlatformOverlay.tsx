@@ -31,7 +31,7 @@ export default function PlatformOverlay() {
       left: snapshot.anchor.left, top: snapshot.anchor.top,
       width: snapshot.anchor.width, height: snapshot.anchor.height,
     }} onMouseDown={close} />
-    <Menu key={snapshot.requestId} open anchorRef={anchor} onClose={close} closeOnSelect={false} label="选择平台" className="platform-switcher-menu">
+    <Menu key={snapshot.requestId} open anchorRef={anchor} onClose={close} closeOnSelect={false} initialFocus="selected" label="选择平台" className="platform-switcher-menu">
       <PlatformMenu platform={snapshot.platform} onSelect={send} />
       {error && <p role="alert" className="platform-overlay-error">无法切换：{error}</p>}
     </Menu>

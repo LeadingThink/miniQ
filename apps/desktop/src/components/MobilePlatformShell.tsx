@@ -56,7 +56,7 @@ export function MobilePlatformShell({ children }: { children: ReactNode }) {
             : site.loading ? <p role="status">正在加载在问主站…</p> : null}
       </div>
     </main>
-    <Menu open={menuOpen && !modal} anchorRef={anchor} onClose={() => setMenuOpen(false)} label="选择平台" className="platform-switcher-menu">
+    <Menu open={menuOpen && !modal} anchorRef={anchor} onClose={() => setMenuOpen(false)} initialFocus="selected" label="选择平台" className="platform-switcher-menu">
       <PlatformMenu platform={platform} onSelect={selectPlatform} />
     </Menu>
   </div></MobilePlatformContext>;

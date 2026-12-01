@@ -51,11 +51,22 @@ it("supports keyboard navigation, Escape, outside click and trigger dismissal", 
   expect(signalPlatformOverlayAction).toHaveBeenCalledTimes(3);
 });
 
+it("moves the overlay highlight with the pointer without changing the selection", () => {
+  render(<PlatformOverlay />);
+  const site = screen.getByRole("menuitemradio", { name: "在问" });
+  const local = screen.getByRole("menuitemradio", { name: "miniQ" });
+  expect(document.activeElement).toBe(site);
+  fireEvent.mouseEnter(local);
+  expect(document.activeElement).toBe(local);
+  expect(site.getAttribute("aria-checked")).toBe("true");
+  expect(local.getAttribute("aria-checked")).toBe("false");
+});
+
 it("refreshes selection and focuses the menu on every reopening", () => {
   render(<PlatformOverlay />);
   fireEvent.keyDown(screen.getByRole("menuitemradio", { name: "在问" }), { key: "ArrowDown" });
   act(() => window.__MINIQ_SET_PLATFORM__?.({ ...window.__MINIQ_PLATFORM__!, requestId: "second", platform: "miniq" }));
   expect(screen.getByRole("menuitemradio", { name: "miniQ" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("menuitemradio", { name: "在问" }).getAttribute("aria-checked")).toBe("false");
-  expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "在问" }));
+  expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "miniQ" }));
 });

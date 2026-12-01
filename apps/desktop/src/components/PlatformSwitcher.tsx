@@ -68,7 +68,7 @@ export function PlatformSwitcher({ platform, onPlatformChange }: {
       <ChevronDown size={15} aria-hidden="true" />
     </button>
     {error && <span className="platform-switcher-error" role="alert">{error}</span>}
-    <Menu open={open && !native} anchorRef={trigger} onClose={close} label="选择平台" className="platform-switcher-menu">
+    <Menu open={open && !native} anchorRef={trigger} onClose={close} initialFocus="selected" label="选择平台" className="platform-switcher-menu">
       <PlatformMenu platform={platform} onSelect={select} />
     </Menu>
   </div>;
