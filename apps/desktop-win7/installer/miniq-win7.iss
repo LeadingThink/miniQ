@@ -17,7 +17,9 @@ OutputBaseFilename=miniq-legacy-win7-setup
 Compression=lzma
 SolidCompression=yes
 PrivilegesRequired=lowest
-ArchitecturesInstallIn64BitMode=x64
+MinVersion=6.1sp1
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\{#AppExeName}
 

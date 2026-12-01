@@ -24,25 +24,26 @@ This is the isolated Windows 7 desktop host. It is intentionally not a member of
 
 Build/check/test commands below are instructions only and were **not executed in this change**. This implementation has not been compiled for the Win7 target or tested on a physical Win7 machine; neither Win7 compatibility nor installer readiness is established.
 
-From `apps/desktop-win7`, use the Win7-specific Rust target only after provisioning the toolchain and resolving the incomplete lockfile:
+From `apps/desktop-win7`, install the pinned nightly with `rust-src` and build the standard library for the Win7 target:
 
 ```text
-cargo check --target x86_64-win7-windows-msvc
-cargo test --target x86_64-win7-windows-msvc
+rustup toolchain install nightly-2026-11-29 --profile minimal --component rust-src
+cargo +nightly-2026-11-29 check --locked -Z build-std --target x86_64-win7-windows-msvc
+cargo +nightly-2026-11-29 test --locked -Z build-std --target x86_64-win7-windows-msvc
 ```
 
-This crate has its own lockfile and workspace boundary. Do not run these commands from the repository root. The lockfile root dependency list now matches the manifest, but the existing lockfile has no `sha2` package record for the declared `0.10` requirement. No version, transitive dependency record, or checksum has been invented; dependency resolution remains required before a reproducible build can be claimed.
+This crate has its own lockfile and workspace boundary. Do not run these commands from the repository root.
 
 ## Build an installer
 
-On a Windows build machine with the Win7 Rust target, the MSVC linker, and Inno Setup 6 installed:
+On a Windows build machine with the Win7 Rust target, the MSVC linker, and Inno Setup 6.4.3 installed:
 
 ```powershell
 cd apps/desktop-win7
 .\installer\build-win7.ps1
 ```
 
-The script is intended to build the Win7 host and daemon, stage both executables together, and produce `installer/dist/miniq-legacy-win7-setup.exe`. It was **not executed in this change**, and no resulting installer is claimed as verified. The exact binaries and installer must be validated on Windows 7 SP1 before distribution. The installer intentionally contains no embedded browser, WebView2, or modern Tauri runtime.
+The script is intended to build the Win7 host and daemon, stage both executables together, and produce `dist/miniq-legacy-win7-setup.exe`. It was **not executed in this change**, and no resulting installer is claimed as verified. The exact binaries and installer must be validated on Windows 7 SP1 before distribution. The installer intentionally contains no embedded browser, WebView2, or modern Tauri runtime.
 
 ## Deliberate limitations
 

@@ -1,0 +1,93 @@
+name: Build and Release miniQ Legacy
+
+on:
+  push:
+    branches: [win7]
+    tags: ['win7-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      WIN7_TOOLCHAIN: nightly-2026-11-29
+      WIN7_TARGET: x86_64-win7-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content apps/desktop-win7/Cargo.toml -Raw), '(?m)^version = "(\d+\.\d+\.\d+)"').Groups[1].Value
+          if (!$version) { throw 'Win7 version missing from Cargo.toml' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "win7-v$version") {
+            throw "Tag does not match the Win7 version $version"
+          }
+          if (!(Select-String -Quiet -SimpleMatch "#define AppVersion `"$version`"" apps/desktop-win7/installer/miniq-win7.iss)) {
+            throw 'Inno Setup version does not match Cargo.toml'
+          }
+      - name: Install Rust toolchain for Win7
+        run: rustup toolchain install $env:WIN7_TOOLCHAIN --profile minimal --component rust-src
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/desktop-win7 -> target
+          shared-key: win7-msvc-nightly-2026-11-29
+          cache-on-failure: true
+      - name: Install Inno Setup 6.4.3
+        shell: pwsh
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP 'innosetup-6.4.3.exe'
+          $innoDir = Join-Path $env:RUNNER_TEMP 'inno-win7'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_4_3/innosetup-6.4.3.exe' -OutFile $download
+          if ((Get-FileHash $download -Algorithm SHA256).Hash -ne 'f3c42116542c4cc57263c5ba6c4feabfc49fe771f2f98a79d2f7628b8762723b') {
+            throw 'Unexpected Inno Setup checksum'
+          }
+          $installation = Start-Process $download -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$innoDir`"" -Wait -PassThru
+          if ($installation.ExitCode -ne 0) { throw "Inno Setup installation failed: $($installation.ExitCode)" }
+          "WIN7_ISCC=$(Join-Path $innoDir 'ISCC.exe')" >> $env:GITHUB_ENV
+      - name: Test Win7 client on the Windows runner
+        working-directory: apps/desktop-win7
+        run: cargo +$env:WIN7_TOOLCHAIN test --locked -Z build-std --target $env:WIN7_TARGET
+      - name: Build Win7 installer
+        working-directory: apps/desktop-win7
+        run: ./installer/build-win7.ps1 -Toolchain $env:WIN7_TOOLCHAIN -Target $env:WIN7_TARGET -InnoSetup $env:WIN7_ISCC
+      - name: Check packaged binaries and record installer checksum
+        working-directory: apps/desktop-win7
+        shell: pwsh
+        run: |
+          & ./release/miniq-daemon.exe --version
+          if ($LASTEXITCODE -ne 0) { throw 'Daemon version check failed' }
+          & ./release/miniq-desktop-win7.exe --check-runtime
+          if ($LASTEXITCODE -ne 0) { throw 'Client runtime check failed' }
+          $installer = Get-Item dist/miniq-legacy-win7-setup.exe
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($installer.Name)" | Set-Content -Encoding ascii "$($installer.FullName).sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: miniq-legacy-win7-x64
+          path: apps/desktop-win7/dist/miniq-legacy-win7-setup.exe*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: miniq-legacy-win7-x64
+      - name: Publish Win7 preview to the download repository
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          sha256sum --check miniq-legacy-win7-setup.exe.sha256
+          gh release create "$RELEASE_TAG" miniq-legacy-win7-setup.exe miniq-legacy-win7-setup.exe.sha256 \
+            --repo LeadingThink/miniQ-releases --target main --prerelease --latest=false \
+            --title "miniQ Legacy ${RELEASE_TAG#win7-v} for Windows 7 x64" \
+            --notes "用于 Windows 7 SP1 x64 的预览版。已在 GitHub Actions 的现代 Windows 环境编译和验证打包，尚未在 Windows 7 SP1 实机认证。源码提交：$SOURCE_SHA。"
