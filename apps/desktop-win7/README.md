@@ -14,6 +14,9 @@ This is the isolated Windows 7 desktop host. It is intentionally not a member of
 
 - Local daemon lifecycle through `miniq-local`, with an isolated connection record and token-authenticated loopback WebSocket JSON-RPC. Endpoint `Debug` output redacts the token; the connection URL still contains it and must not be logged.
 - Native chat UI: refresh/select sessions (`session.list`), open sessions (`session.open`), page older messages (`session.history`), create a workspace/session (`workspace.open`, `session.create`), and send text (`session.sendMessage`). Daemon events update message/streaming status. These source paths are not proof of end-to-end operation on Win7.
+- Native model settings: API URL, password-masked API key, protocol, editable model ID and optional catalog query. An unconfigured first launch opens settings automatically. Blank keys preserve a saved key only for the same address; clearing a key is explicit. Settings use the daemon's existing persistence, not a second configuration file.
+- Saving changes the global provider and, when settings were opened from a session, updates that session's model/protocol. Other historical session selections are not overwritten. The header reads the active session's actual effective model; model catalog access is not an inference connection test.
+- Refreshed native layout includes a welcome guide, Chinese role names, system-DPI-scaled main-window spacing, Segoe UI, minimum size and high-contrast system colors. Release-mode GUI launches and daemon spawning do not create a console window; debug builds retain console diagnostics. Release builds use the GUI subsystem, so command-line stdout/stderr diagnostics are not guaranteed to be visible.
 - Native system tray: restore the chat window, open the data directory, and exit. Closing the main window hides it when the tray is available.
 - Native file preview: UTF-8 text up to 8 MiB in a read-only Win32 EDIT control; oversized or incompletely loaded text is rejected rather than silently truncated. HTML is shown as source text only, not rendered or executed.
 - Image preview: PNG/JPEG/GIF/BMP decoded with GDI+ and scaled to the window. GIF is a static first-frame preview, not animation. Actual decoding depends on the system runtime and has not been validated on Win7.
@@ -22,7 +25,7 @@ This is the isolated Windows 7 desktop host. It is intentionally not a member of
 
 ## Build
 
-Build/check/test commands below are instructions only and were **not executed in this change**. This implementation has not been compiled for the Win7 target or tested on a physical Win7 machine; neither Win7 compatibility nor installer readiness is established.
+The commands below target Windows 7 specifically. Development type checks and focused tests can also run on the installed host toolchain, but those do not establish Win7 compatibility. This UI change has not been built for the Win7 target or tested on a physical Win7 machine; installer readiness remains unverified.
 
 From `apps/desktop-win7`, install the pinned nightly with `rust-src` and build the standard library for the Win7 target:
 
@@ -66,7 +69,8 @@ Final acceptance still requires installing the rebuilt package on clean Windows 
 
 - No embedded browser or CEF provisioning/selection path exists. Native preview is not a browser substitute.
 - Authorization/approval and question/answer UI are missing. Events only display a waiting status; this client cannot approve requests or submit answers.
-- Model/provider configuration UI is missing. Chat depends on a daemon that is already configured appropriately.
+- Model settings are a single global provider, not a multi-provider account manager. Models can be entered manually when catalog access is unavailable. Invalid credentials or unsupported inference APIs are reported when the provider is actually used.
+- Chat remains plain text rather than rich Markdown/message bubbles. Settings use a fixed-size native form; per-monitor DPI changes and full dark-mode styling are not implemented.
 - Screenshot and input helpers are not RPC-integrated, and toast notifications are not provided.
 - No signed automatic update flow exists. Update helpers only describe a manifest/staging path, verify SHA-256, and launch a local installer; SHA-256 is an integrity hash, **not a digital signature** or publisher authentication. No integrated download/verification/automatic-upgrade UI is provided.
 - Win7 target compilation, physical-device testing, graphics/input permissions, daemon/dependency compatibility, and installer acceptance remain unverified. No Win7 acceptance suite is claimed to have passed.

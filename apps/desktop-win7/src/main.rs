@@ -1,3 +1,5 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use miniq_desktop_win7::{daemon, data_directory, PRODUCT_ID, PRODUCT_NAME};
 
 #[tokio::main]
@@ -71,6 +73,16 @@ async fn run(host: &daemon::DaemonHost) -> Result<(), String> {
     Ok(())
 }
 
+fn print_help() {
+    println!("miniQ Legacy for Windows 7");
+    println!();
+    println!("Usage: miniq-desktop-win7.exe [start|--check-runtime|--stop|--help]");
+    println!("  start              启动本地 miniQ daemon 并等待退出");
+    println!("  --check-runtime    检查 Win7 宿主和 daemon 是否已安装");
+    println!("  --stop             停止当前 Win7 数据目录对应的 daemon");
+    println!("Environment: MINIQ_WIN7_DAEMON_PATH, MINIQ_WIN7_DATA_DIR");
+}
+
 #[cfg(test)]
 mod tests {
     use super::finish_shutdown;
@@ -88,14 +100,4 @@ mod tests {
         assert_eq!(finish_shutdown(Err("UI failed".into()), Ok(())), Err("UI failed".into()));
         assert_eq!(finish_shutdown(Ok(()), Ok(())), Ok(()));
     }
-}
-
-fn print_help() {
-    println!("miniQ Legacy for Windows 7");
-    println!();
-    println!("Usage: miniq-desktop-win7.exe [start|--check-runtime|--stop|--help]");
-    println!("  start              启动本地 miniQ daemon 并等待退出");
-    println!("  --check-runtime    检查 Win7 宿主和 daemon 是否已安装");
-    println!("  --stop             停止当前 Win7 数据目录对应的 daemon");
-    println!("Environment: MINIQ_WIN7_DAEMON_PATH, MINIQ_WIN7_DATA_DIR");
 }

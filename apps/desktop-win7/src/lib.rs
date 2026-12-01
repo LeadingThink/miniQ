@@ -1,12 +1,13 @@
 //! Isolated Windows 7 desktop host contracts.
 
+pub mod chat;
 pub mod connection;
 pub mod controller;
 pub mod daemon;
-pub mod chat;
 pub mod input;
-pub mod preview;
+pub mod model_settings;
 pub mod platform;
+pub mod preview;
 pub mod rpc;
 pub mod tray;
 pub mod ui;
@@ -20,8 +21,7 @@ pub fn data_directory() -> std::path::PathBuf {
     std::env::var_os("MINIQ_WIN7_DATA_DIR")
         .map(std::path::PathBuf::from)
         .or_else(|| {
-            std::env::var_os("LOCALAPPDATA")
-                .map(|base| std::path::PathBuf::from(base).join(DATA_DIRECTORY_NAME))
+            std::env::var_os("LOCALAPPDATA").map(|base| std::path::PathBuf::from(base).join(DATA_DIRECTORY_NAME))
         })
         .unwrap_or_else(|| std::path::PathBuf::from(DATA_DIRECTORY_NAME))
 }
