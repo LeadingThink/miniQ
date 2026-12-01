@@ -1,0 +1,176 @@
+#[path = "dialogs.rs"]
+mod dialogs;
+#[path = "image.rs"]
+mod image;
+
+pub use dialogs::choose_directory;
+use super::{kind, read_text, PreviewKind};
+use image::Image;
+use std::{path::Path, ptr::{null, null_mut}};
+use windows_sys::Win32::{
+    Foundation::{GetLastError, SetLastError, HWND, LPARAM, LRESULT, WPARAM},
+    Graphics::Gdi::{
+        BeginPaint, DrawTextW, EndPaint, FillRect, GetStockObject, GetSysColorBrush,
+        InvalidateRect, COLOR_WINDOW, DEFAULT_GUI_FONT, DT_CENTER, DT_NOPREFIX,
+        DT_SINGLELINE, DT_VCENTER,
+    },
+    System::LibraryLoader::GetModuleHandleW,
+    UI::{Controls::EM_SETLIMITTEXT, Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
+};
+
+const MAX_TEXT_BYTES: usize = 8 * 1024 * 1024;
+const EDIT_ID: usize = 1;
+
+struct Window {
+    edit: HWND,
+    image: Option<Image>,
+    owned: bool,
+    edit_failed: bool,
+}
+
+pub(super) fn wide(text: &str) -> Vec<u16> { text.encode_utf16().chain(Some(0)).collect() }
+
+/// Call on the main UI thread. Preview windows use its existing message loop.
+pub fn open_dialog(owner: HWND) -> Result<(), String> {
+    let Some(path) = dialogs::choose_file(owner)? else { return Ok(()); };
+    match kind(&path) {
+        PreviewKind::Text => {
+            let text = read_text(&path, MAX_TEXT_BYTES)?;
+            if text.contains('\0') { return Err("文本包含 NUL，原生 EDIT 无法无损显示".into()); }
+            // EDIT requires CRLF. Normalize lone CR/LF without doubling existing CRLF.
+            let text = text.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n");
+            create_window(owner, &path, Some(&text), None)
+        }
+        PreviewKind::Image => create_window(owner, &path, None, Some(Image::load(&path)?)),
+        PreviewKind::Pdf => crate::tray::open_target(owner, &path),
+        PreviewKind::Unsupported => Err("不支持此文件类型；HTML 仅支持源码预览".into()),
+    }
+}
+
+unsafe fn register_class() -> Result<Vec<u16>, String> {
+    let name = wide("miniQ.Win7.NativePreview");
+    let instance = GetModuleHandleW(null());
+    if instance.is_null() { return Err("无法获取预览窗口模块".into()); }
+    let mut existing = WNDCLASSW::default();
+    if GetClassInfoW(instance, name.as_ptr(), &mut existing) != 0 { return Ok(name); }
+    let class = WNDCLASSW {
+        style: CS_HREDRAW | CS_VREDRAW, lpfnWndProc: Some(procedure), hInstance: instance,
+        hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+        hbrBackground: GetSysColorBrush(COLOR_WINDOW), lpszClassName: name.as_ptr(),
+        ..Default::default()
+    };
+    if RegisterClassW(&class) == 0 { return Err(format!("注册预览窗口失败：{}", GetLastError())); }
+    Ok(name)
+}
+
+fn create_window(owner: HWND, path: &Path, text: Option<&str>, image: Option<Image>) -> Result<(), String> {
+    let mut state = Box::new(Window { edit: null_mut(), image, owned: false, edit_failed: false });
+    let mut title: Vec<u16> = {
+        use std::os::windows::ffi::OsStrExt;
+        path.as_os_str().encode_wide().collect()
+    };
+    title.extend(wide(if text.is_some() { " — miniQ 源码 / 文本（只读）" } else { " — miniQ 图片（GIF 显示首帧）" }));
+    unsafe {
+        let class = register_class()?;
+        let pointer = &mut *state as *mut Window;
+        let hwnd = CreateWindowExW(0, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+            CW_USEDEFAULT, CW_USEDEFAULT, 900, 680, owner, null_mut(), GetModuleHandleW(null()),
+            pointer.cast());
+        if hwnd.is_null() { return Err(format!("创建预览窗口失败：{}", GetLastError())); }
+        // Until setup succeeds the local Box owns state. WM_NCDESTROY only detaches it.
+        if let Some(text) = text {
+            if let Err(error) = create_editor(hwnd, pointer, text) {
+                DestroyWindow(hwnd);
+                return Err(error);
+            }
+        }
+        state.owned = true;
+        // No message-dispatching call between ownership transfer and into_raw.
+        let _ = Box::into_raw(state);
+        ShowWindow(hwnd, SW_SHOWNORMAL);
+    }
+    Ok(())
+}
+
+unsafe fn create_editor(hwnd: HWND, state: *mut Window, text: &str) -> Result<(), String> {
+    let edit = CreateWindowExW(WS_EX_CLIENTEDGE, wide("EDIT").as_ptr(), null(),
+        WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | WS_HSCROLL
+            | ES_MULTILINE as u32 | ES_READONLY as u32 | ES_AUTOVSCROLL as u32 | ES_AUTOHSCROLL as u32,
+        0, 0, 0, 0, hwnd, EDIT_ID as _, GetModuleHandleW(null()), null());
+    if edit.is_null() { return Err(format!("创建只读文本控件失败：{}", GetLastError())); }
+    (*state).edit = edit;
+    SendMessageW(edit, WM_SETFONT, GetStockObject(DEFAULT_GUI_FONT) as usize, 0);
+    SendMessageW(edit, EM_SETLIMITTEXT, 0x7fff_fffe, 0);
+    let buffer = wide(text);
+    let loaded = SetWindowTextW(edit, buffer.as_ptr());
+    if loaded == 0 || (*state).edit_failed || GetWindowTextLengthW(edit) as usize != buffer.len() - 1 {
+        return Err("原生 EDIT 无法完整载入此文本（最多 8 MiB UTF-8）；未显示截断内容".into());
+    }
+    layout(hwnd, edit);
+    Ok(())
+}
+
+unsafe fn layout(hwnd: HWND, edit: HWND) {
+    if edit.is_null() { return; }
+    let mut rect = std::mem::zeroed();
+    if GetClientRect(hwnd, &mut rect) != 0 {
+        MoveWindow(edit, 0, 0, (rect.right - rect.left).max(0), (rect.bottom - rect.top).max(0), 1);
+    }
+}
+
+unsafe fn paint(hwnd: HWND, pointer: *const Window) {
+    let mut paint = std::mem::zeroed();
+    let dc = BeginPaint(hwnd, &mut paint);
+    if !dc.is_null() {
+        let mut area = std::mem::zeroed();
+        GetClientRect(hwnd, &mut area);
+        FillRect(dc, &area, GetSysColorBrush(COLOR_WINDOW));
+        if let Some(image) = &(*pointer).image {
+            if !image.draw(dc, &area) {
+                let error = wide("图片绘制失败，无法显示预览");
+                DrawTextW(dc, error.as_ptr(), (error.len() - 1) as i32, &mut area,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            }
+        }
+    }
+    EndPaint(hwnd, &paint);
+}
+
+unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if message == WM_NCCREATE {
+        let create = &*(lparam as *const CREATESTRUCTW);
+        SetLastError(0);
+        let previous = SetWindowLongPtrW(hwnd, GWLP_USERDATA, create.lpCreateParams as isize);
+        return if previous == 0 && GetLastError() != 0 { 0 } else { 1 };
+    }
+    let pointer = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Window;
+    if message == WM_NCDESTROY {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        if !pointer.is_null() && (*pointer).owned { drop(Box::from_raw(pointer)); }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+    if pointer.is_null() { return DefWindowProcW(hwnd, message, wparam, lparam); }
+    // Copy handles before reentrant Win32 calls; never hold &mut Window across dispatch.
+    match message {
+        WM_SIZE => {
+            let edit = (*pointer).edit;
+            layout(hwnd, edit);
+            InvalidateRect(hwnd, null(), 0);
+            0
+        }
+        WM_SETFOCUS => {
+            let edit = (*pointer).edit;
+            if !edit.is_null() { SetFocus(edit); }
+            0
+        }
+        WM_COMMAND if wparam & 0xffff == EDIT_ID => {
+            let notification = (wparam >> 16) as u32;
+            if notification == EN_ERRSPACE || notification == EN_MAXTEXT { (*pointer).edit_failed = true; }
+            0
+        }
+        WM_PAINT => { paint(hwnd, pointer); 0 }
+        WM_CLOSE => { DestroyWindow(hwnd); 0 }
+        // Closing a preview must never post WM_QUIT to the shared UI loop.
+        _ => DefWindowProcW(hwnd, message, wparam, lparam),
+    }
+}
