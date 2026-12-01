@@ -52,6 +52,16 @@ same-file = "1"
 
 tempfile = "3"
 
+# Set the bundled daemon's activation policy before handling desktop automation.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSResponder",
+    "NSRunningApplication",
+] }
+
 [dev-dependencies]
 rusqlite = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

@@ -15,7 +15,26 @@ fn main() -> anyhow::Result<()> {
             dir.display()
         )
     })?;
+    #[cfg(target_os = "macos")]
+    suppress_dock_icon();
+
     run_with_instance_lock(instance, run(dir))
+}
+
+/// Keep AppKit's registration of the bundled daemon out of the Dock when
+/// desktop automation constructs window-bound events.
+#[cfg(target_os = "macos")]
+fn suppress_dock_icon() {
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+    let main_thread =
+        objc2::MainThreadMarker::new().expect("daemon entrypoint runs on the main thread");
+    objc2::rc::autoreleasepool(|_| {
+        if !NSApplication::sharedApplication(main_thread)
+            .setActivationPolicy(NSApplicationActivationPolicy::Accessory)
+        {
+            eprintln!("miniq-daemon: could not hide the Dock icon");
+        }
+    });
 }
 
 fn run_with_instance_lock(
