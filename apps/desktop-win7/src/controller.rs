@@ -56,7 +56,7 @@ impl Drop for Bridge {
 }
 
 pub fn start(client: RpcClient, runtime: &Handle) -> Bridge {
-    let (commands, mut receive) = async_channel::unbounded_channel();
+    let (commands, mut receive) = async_channel::unbounded_channel::<Command>();
     let (notify, notices) = mpsc::channel();
     let task = runtime.spawn(async move {
         let client = Arc::new(client);
