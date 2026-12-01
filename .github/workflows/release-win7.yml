@@ -15,8 +15,14 @@ jobs:
     env:
       WIN7_TOOLCHAIN: nightly-2026-11-29
       WIN7_TARGET: x86_64-win7-windows-msvc
+      CARGO_TARGET_X86_64_WIN7_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static'
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test Win7 packaging contracts and PE validator
+        run: node --test apps/desktop-win7/installer/*.node-test.mjs
       - name: Validate release version
         shell: pwsh
         run: |
@@ -35,7 +41,7 @@ jobs:
           workspaces: |
             . -> target
             apps/desktop-win7 -> target
-          shared-key: win7-msvc-nightly-2026-11-29
+          shared-key: win7-msvc-static-crt-nightly-2026-11-29
           cache-on-failure: true
       - name: Install Inno Setup 6.4.3
         shell: pwsh

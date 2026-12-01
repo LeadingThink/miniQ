@@ -36,7 +36,7 @@ This crate has its own lockfile and workspace boundary. Do not run these command
 
 ## Build an installer
 
-On a Windows build machine with the Win7 Rust target, the MSVC linker, and Inno Setup 6.4.3 installed:
+On a Windows build machine with the Win7 Rust target, the MSVC linker, Node.js 22 or newer, and Inno Setup 6.4.3 installed:
 
 ```powershell
 cd apps/desktop-win7
@@ -44,6 +44,23 @@ cd apps/desktop-win7
 ```
 
 The script is intended to build the Win7 host and daemon, stage both executables together, and produce `dist/miniq-legacy-win7-setup.exe`. It was **not executed in this change**, and no resulting installer is claimed as verified. The exact binaries and installer must be validated on Windows 7 SP1 before distribution. The installer intentionally contains no embedded browser, WebView2, or modern Tauri runtime.
+
+### Runtime and installer safeguards
+
+- A missing `VCRUNTIME140.dll` error occurs before Rust application code can start. The Win7 packaging script now applies `-C target-feature=+crt-static` to **both** executable builds and their rebuilt standard library/native dependencies, rather than relying on a VC Redistributable already present on the build runner.
+- The setting is scoped to the Win7 target and restored after the script finishes, including failure paths. Global `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` overrides are rejected rather than silently bypassing the policy. Other platform builds are not changed.
+- Before staging or running Inno Setup, a Node.js PE validator examines both binaries' ordinary and delay-load DLL imports. External VC/UCRT imports cause packaging to fail. This checks direct imports, not arbitrary DLLs loaded at runtime, all Win7 API availability, or transitive system dependencies.
+- CI runs the same packaging-contract/PE-parser tests and uses static CRT for the Win7 Rust tests. A modern runner's successful launch alone is not proof of clean Win7 compatibility.
+- The optional installer documentation action explicitly opens the bundled Markdown in Windows Notepad. It no longer uses the `isreadme` action, which depends on a `.md` association not normally present on Win7.
+- An already downloaded installer is not repaired by these source changes: new verified binaries must be built and packaged. Do not download individual runtime DLLs from third-party DLL sites.
+
+Run the non-compiling packaging regression tests from `apps/desktop-win7`:
+
+```text
+node --test installer/check-pe-runtime.node-test.mjs installer/packaging.node-test.mjs
+```
+
+Final acceptance still requires installing the rebuilt package on clean Windows 7 SP1 x64 without a preinstalled VC Redistributable, starting both processes, testing SQLite and HTTPS model requests, and checking exit/uninstall behavior. No such acceptance is claimed here.
 
 ## Deliberate limitations
 

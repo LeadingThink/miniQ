@@ -26,7 +26,7 @@ UninstallDisplayIcon={app}\{#AppExeName}
 [Files]
 Source: "..\release\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\release\miniq-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\README.md"; DestDir: "{app}"; Flags: isreadme
+Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\miniQ Legacy"; Filename: "{app}\{#AppExeName}"; Parameters: "start"
@@ -37,6 +37,7 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Parameters: "--check-runtime"; Description: "检查 miniQ Legacy 运行环境"; Flags: postinstall skipifsilent
+Filename: "{sys}\notepad.exe"; Parameters: """{app}\README.md"""; Description: "查看 miniQ Legacy 使用说明"; Flags: postinstall skipifsilent unchecked
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\miniq-win7\logs"
