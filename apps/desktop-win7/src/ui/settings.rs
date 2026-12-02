@@ -23,7 +23,7 @@ use windows_sys::Win32::{
 
 #[path = "settings_controls.rs"]
 mod settings_controls;
-use settings_controls::create_controls;
+use settings_controls::{create_controls, refresh_enabled};
 
 const BASE: usize = 2001;
 const MODEL: usize = 2002;
@@ -34,6 +34,7 @@ const SAVE: usize = 2006;
 const CLEAR: usize = 2007;
 const STATUS: usize = 2008;
 const RETRY: usize = 2009;
+const KEY_STATUS: usize = 2010;
 const TIMER: usize = 17;
 
 thread_local! {
@@ -206,7 +207,7 @@ pub(crate) unsafe fn show(
         CW_USEDEFAULT,
         CW_USEDEFAULT,
         620,
-        500,
+        560,
         owner,
         null_mut(),
         instance,
@@ -238,15 +239,6 @@ pub(crate) unsafe fn route(message: &MSG) -> bool {
 
 unsafe fn clear_checked(state: &State) -> bool {
     SendMessageW(control(state, CLEAR), BM_GETCHECK, 0, 0) == BST_CHECKED as isize
-}
-unsafe fn refresh_enabled(state: &State) {
-    let editable = state.loaded && !state.loading && !state.saving;
-    for id in [BASE, MODEL, KEY, PROTOCOL, CLEAR] {
-        EnableWindow(control(state, id), editable as i32);
-    }
-    EnableWindow(control(state, SAVE), (editable && state.catalog.is_none()) as i32);
-    EnableWindow(control(state, LOAD_MODELS), (editable && state.catalog.is_none()) as i32);
-    EnableWindow(control(state, RETRY), (!state.loading && !state.saving && state.catalog.is_none()) as i32);
 }
 unsafe fn apply_settings(state: &State) {
     set_text(control(state, BASE), &state.settings.base_url);

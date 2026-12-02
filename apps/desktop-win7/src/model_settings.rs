@@ -230,6 +230,21 @@ mod tests {
     }
 
     #[test]
+    fn same_address_model_change_preserves_saved_key_without_serializing_it() {
+        let saved = ModelSettings {
+            base_url: "https://api.test/v1".into(),
+            model: "old-model".into(),
+            has_api_key: true,
+            ..Default::default()
+        };
+        let draft = ModelSettings { model: "new-model".into(), ..saved.clone() };
+        let params = draft.update_params(&saved, "  ", false).unwrap();
+        assert_eq!(params["provider"]["model"], "new-model");
+        assert_eq!(params["provider"]["clearApiKey"], false);
+        assert!(params["provider"].get("apiKey").is_none());
+    }
+
+    #[test]
     fn long_address_and_key_are_not_truncated() {
         let settings = ModelSettings {
             base_url: format!("https://api.test/{}", "a".repeat(5000)),

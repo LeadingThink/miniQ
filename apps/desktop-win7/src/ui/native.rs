@@ -1,6 +1,7 @@
 use crate::{
     chat::ChatViewModel,
     controller::{Bridge, Command, Notice},
+    interaction::SessionInteraction,
     rpc::RpcClient,
     tray,
 };
@@ -15,11 +16,19 @@ use windows_sys::Win32::{
 
 #[path = "appearance.rs"]
 mod appearance;
+#[path = "interaction_host.rs"]
+mod interaction_host;
 #[path = "model_status.rs"]
 mod model_status;
+#[path = "requests.rs"]
+mod requests;
 use super::layout::*;
 use appearance::{create_controls, layout, read_control, Appearance};
 use model_status::SettingsSnapshot;
+use requests::Requests;
+#[path = "commands.rs"]
+mod commands;
+use commands::command;
 
 thread_local! { static DISPATCHING_STATE: Cell<bool> = const { Cell::new(false) }; }
 struct DispatchGuard;
@@ -49,46 +58,8 @@ struct Window {
     loading: bool,
     last_sequence: u64,
     requests: Requests,
-}
-
-#[derive(Default)]
-struct Requests {
-    generation: u64,
-    next_id: u64,
-    open: Option<crate::controller::Request>,
-    older: Option<crate::controller::Request>,
-    send: Option<crate::controller::Request>,
-    stream_id: Option<String>,
-    disconnected: bool,
-}
-
-impl Requests {
-    fn begin(&mut self, kind: crate::controller::RequestKind) -> crate::controller::Request {
-        self.next_id += 1;
-        let request = crate::controller::Request { generation: self.generation, id: self.next_id, kind };
-        *self.slot(kind) = Some(request);
-        request
-    }
-
-    fn slot(&mut self, kind: crate::controller::RequestKind) -> &mut Option<crate::controller::Request> {
-        match kind {
-            crate::controller::RequestKind::Open => &mut self.open,
-            crate::controller::RequestKind::Older => &mut self.older,
-            crate::controller::RequestKind::Send => &mut self.send,
-        }
-    }
-
-    fn finish(&mut self, request: crate::controller::Request) -> bool {
-        if self.disconnected || request.generation != self.generation {
-            return false;
-        }
-        let slot = self.slot(request.kind);
-        if *slot != Some(request) {
-            return false;
-        }
-        *slot = None;
-        true
-    }
+    interactions: SessionInteraction,
+    interaction_window: Option<super::interaction::InteractionWindow>,
 }
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -98,6 +69,7 @@ pub fn wide(text: &str) -> Vec<u16> {
 impl Window {
     fn poll(&mut self, hwnd: HWND) {
         self.drain();
+        self.poll_interactions(hwnd);
         self.settings_snapshot.poll();
         self.sync_controls();
         if !self.requests.disconnected && self.settings_snapshot.should_prompt() {
@@ -135,10 +107,14 @@ impl Window {
             self.status("后台连接已断开，请重启应用");
             return;
         }
+        // Snapshot refreshes must wait for the send receipt as well as user
+        // navigation. Do not advance its generation or discard its request.
+        if !self.requests.allow_open(&id) {
+            return;
+        }
         self.requests.generation += 1;
+        self.interactions.reset(self.requests.generation);
         self.requests.older = None;
-        self.requests.send = None;
-        self.sending = false;
         self.model.active_session = Some(id.clone());
         self.settings_snapshot.open(Some(id.clone()));
         self.model.messages.clear();
@@ -150,7 +126,10 @@ impl Window {
         self.status("正在读取会话…");
         self.render();
         let request = self.requests.begin(crate::controller::RequestKind::Open);
-        self.command(Command::Open { request, session_id: id });
+        self.command(Command::Open {
+            request,
+            session_id: id,
+        });
         self.sync_controls();
     }
     fn event(&mut self, event: Value) {
@@ -180,12 +159,21 @@ impl Window {
             return;
         }
         self.last_sequence = sequence;
+        if self.interactions.event(&event) {
+            self.status(&self.interactions.summary());
+            self.render();
+        }
         match event["type"].as_str().unwrap_or("") {
             "assistant_delta" | "assistant_replaced" => {
                 let Some(id) = event["messageId"].as_str() else {
                     return;
                 };
-                if self.requests.stream_id.as_deref().is_some_and(|old| old != id) {
+                if self
+                    .requests
+                    .stream_id
+                    .as_deref()
+                    .is_some_and(|old| old != id)
+                {
                     self.clear_stream();
                 }
                 self.requests.stream_id = Some(id.to_owned());
@@ -205,17 +193,22 @@ impl Window {
                 {
                     self.clear_stream();
                 }
-                if !self.model.messages.iter().any(|old| old["id"] == message["id"]) {
+                if !self
+                    .model
+                    .messages
+                    .iter()
+                    .any(|old| old["id"] == message["id"])
+                {
                     self.model.messages.push(message);
                 }
             }
             "turn_completed" => {
                 self.clear_stream();
-                self.status("已完成");
+                self.status(&self.interactions.summary());
             }
             "turn_failed" => {
                 self.clear_stream();
-                self.status(&format!("执行失败：{}", event["error"]));
+                self.status(&self.interactions.summary());
             }
             "session_restored" | "session_rewritten" => {
                 if let Some(id) = self.model.active_session.clone() {
@@ -223,9 +216,12 @@ impl Window {
                 }
                 return;
             }
-            "approval_requested" => self.status("任务正在等待授权；当前原生客户端尚不提供审批操作"),
-            "question_requested" => self.status("任务正在等待回答；当前原生客户端尚不提供问答操作"),
-            "session_status_changed" => self.status(&format!("会话状态：{}", event["status"])),
+            "approval_requested"
+            | "question_requested"
+            | "approval_resolved"
+            | "question_resolved"
+            | "queue_changed"
+            | "session_status_changed" => self.status(&self.interactions.summary()),
             _ => return,
         }
         self.render();
@@ -250,7 +246,12 @@ impl Window {
                         SendMessageW(self.control(SESSIONS), LB_RESETCONTENT, 0, 0);
                         for (index, session) in self.model.sessions.iter().enumerate() {
                             let title = wide(session.title.as_deref().unwrap_or("未命名会话"));
-                            SendMessageW(self.control(SESSIONS), LB_ADDSTRING, 0, title.as_ptr() as isize);
+                            SendMessageW(
+                                self.control(SESSIONS),
+                                LB_ADDSTRING,
+                                0,
+                                title.as_ptr() as isize,
+                            );
                             if self.model.active_session.as_deref() == Some(&session.id) {
                                 SendMessageW(self.control(SESSIONS), LB_SETCURSEL, index, 0);
                             }
@@ -264,15 +265,29 @@ impl Window {
                         }
                     }
                 }
-                Notice::History { request, session_id, page, older } => {
-                    if self.model.active_session.as_deref() != Some(&session_id) || !self.requests.finish(request) {
+                Notice::History {
+                    request,
+                    session_id,
+                    page,
+                    older,
+                } => {
+                    if self.model.active_session.as_deref() != Some(&session_id)
+                        || !self.requests.finish(request)
+                    {
                         continue;
                     }
                     self.history(page, older);
                 }
                 Notice::Event(event) => self.event(event),
-                Notice::Sent { request, session_id, text } => {
-                    if self.model.active_session.as_deref() != Some(&session_id) || !self.requests.finish(request) {
+                Notice::Sent {
+                    request,
+                    session_id,
+                    text,
+                    outcome,
+                } => {
+                    if self.model.active_session.as_deref() != Some(&session_id)
+                        || !self.requests.finish(request)
+                    {
                         continue;
                     }
                     self.sending = false;
@@ -281,7 +296,29 @@ impl Window {
                             SetWindowTextW(self.control(EDITOR), wide("").as_ptr());
                         }
                     }
-                    self.status("消息已提交");
+                    if let crate::rpc::SendOutcome::Message(message) = &outcome {
+                        if !self
+                            .model
+                            .messages
+                            .iter()
+                            .any(|old| old["id"] == message["id"])
+                        {
+                            self.model.messages.push(message.clone());
+                        }
+                    }
+                    self.interactions.sent(&outcome);
+                    self.status(&self.interactions.summary());
+                    self.render();
+                }
+                Notice::Resolved {
+                    token,
+                    session_id,
+                    result,
+                } => {
+                    if self.model.active_session.as_deref() == Some(&session_id) {
+                        self.interactions.finish(&token, result);
+                        self.status(&self.interactions.summary());
+                    }
                 }
                 Notice::Created(id) => {
                     self.command(Command::Refresh);
@@ -291,22 +328,40 @@ impl Window {
                 Notice::Disconnected => self.disconnect(),
             }
         }
+        // Run only after draining receipts, including send errors. Never set
+        // loading while waiting for a send: lifecycle events must keep flowing.
+        if let Some(id) = self.requests.take_deferred_open() {
+            self.open(id);
+        }
     }
 
     fn history(&mut self, page: crate::rpc::HistoryPage, older: bool) {
+        if !older {
+            self.interactions.restore(&page);
+        }
         self.cursor = page.next_cursor;
         if older {
             let mut messages = page.messages;
-            messages.retain(|message| !self.model.messages.iter().any(|old| old["id"] == message["id"]));
+            messages.retain(|message| {
+                !self
+                    .model
+                    .messages
+                    .iter()
+                    .any(|old| old["id"] == message["id"])
+            });
             messages.append(&mut self.model.messages);
             self.model.messages = messages;
         } else {
             self.model.messages = page.messages;
             self.streaming = page.streaming_text;
             self.requests.stream_id = None;
-            self.last_sequence = page.event_cursor.as_ref().and_then(|v| v["sequence"].as_u64()).unwrap_or(0);
+            self.last_sequence = page
+                .event_cursor
+                .as_ref()
+                .and_then(|v| v["sequence"].as_u64())
+                .unwrap_or(0);
             self.loading = false;
-            self.status("已连接");
+            self.status(&self.interactions.summary());
             for event in std::mem::take(&mut self.pending_events) {
                 self.event(event);
             }
@@ -336,6 +391,10 @@ impl Window {
 
 pub use appearance::run_native_chat_window;
 
+#[cfg(test)]
+#[path = "native_tests.rs"]
+mod tests;
+
 fn touches_state(message: u32) -> bool {
     matches!(
         message,
@@ -353,7 +412,12 @@ fn touches_state(message: u32) -> bool {
     )
 }
 
-unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn procedure(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     if message == WM_NCCREATE {
         let create = &*(lparam as *const CREATESTRUCTW);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, create.lpCreateParams as isize);
@@ -424,59 +488,5 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lp
         }
         _ if tray::handle_message(hwnd, message, wparam, lparam) => 0,
         _ => DefWindowProcW(hwnd, message, wparam, lparam),
-    }
-}
-
-fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
-    match wparam & 0xffff {
-        SESSIONS if wparam >> 16 == LBN_SELCHANGE as usize => {
-            let index = unsafe { SendMessageW(state.control(SESSIONS), LB_GETCURSEL, 0, 0) };
-            if index >= 0 {
-                if let Some(session) = state.model.sessions.get(index as usize) {
-                    state.open(session.id.clone());
-                }
-            }
-        }
-        SETTINGS => state.show_settings(hwnd),
-        SEND if !state.sending && !state.loading && !state.requests.disconnected => {
-            state.settings_snapshot.poll();
-            if !state.settings_snapshot.ready() {
-                state.status("请先在“模型设置”中配置 API 地址和模型，再发送消息");
-                state.show_settings(hwnd);
-                return;
-            }
-            let text = read_control(state.control(EDITOR));
-            if text.trim().is_empty() {
-                return;
-            }
-            let Some(session_id) = state.model.active_session.clone() else {
-                state.status("请先新建或选择会话");
-                return;
-            };
-            state.sending = true;
-            let request = state.requests.begin(crate::controller::RequestKind::Send);
-            state.command(Command::Send { request, session_id, text });
-        }
-        REFRESH => {
-            state.settings_snapshot.refresh();
-            state.command(Command::Refresh);
-        }
-        OLDER if !state.loading && state.requests.older.is_none() && !state.requests.disconnected => {
-            if let (Some(session_id), Some(before)) = (state.model.active_session.clone(), state.cursor.clone()) {
-                let request = state.requests.begin(crate::controller::RequestKind::Older);
-                state.command(Command::Older { request, session_id, before });
-            }
-        }
-        NEW => match crate::preview::choose_directory(hwnd) {
-            Ok(Some(path)) => state.command(Command::Create(path.to_string_lossy().into_owned())),
-            Err(error) => state.status(&error),
-            _ => {}
-        },
-        PREVIEW => {
-            if let Err(error) = crate::preview::open_dialog(hwnd) {
-                state.status(&error);
-            }
-        }
-        _ => {}
     }
 }

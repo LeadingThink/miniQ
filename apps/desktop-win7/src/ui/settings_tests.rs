@@ -76,7 +76,11 @@ fn response_for(request: &Value, populated: bool) -> Value {
         }
         "settings.get" => json!({"provider": null}),
         "settings.models" => json!({"models": ["catalog-model", "other-model"]}),
-        "settings.update" => provider("saved-model"),
+        "settings.update" => {
+            let mut saved = provider("saved-model");
+            saved["provider"]["hasApiKey"] = json!(request["params"]["provider"]["clearApiKey"] != true);
+            saved
+        }
         "session.modelUpdate" => json!({"effective": {
             "model": "saved-model", "apiProtocol": "responses"
         }}),
@@ -228,6 +232,9 @@ async fn settings_round_trip(populated: bool) {
     assert_eq!(initial.has_api_key, populated);
     assert_eq!(initial.model, if populated { "initial-model" } else { "" });
     assert_eq!(read(key), "");
+    let key_status = read(child(hwnd, KEY_STATUS));
+    assert!(key_status.contains(if populated { "已保存密钥" } else { "未保存密钥" }));
+    assert!(!key_status.contains(INITIAL_SECRET));
     assert!(!format!("{initial:?}").contains(INITIAL_SECRET));
     assert_eq!(read(child(hwnd, BASE)), initial.base_url);
     assert_eq!(read(child(hwnd, MODEL)), initial.model);
@@ -263,6 +270,8 @@ async fn settings_round_trip(populated: bool) {
     verify_requests(&server);
     assert_eq!(current_status(), Some(ModelSettings::from_get(provider("saved-model")).unwrap()));
     assert_eq!(read(key), "");
+    assert!(read(child(hwnd, KEY_STATUS)).starts_with("已保存密钥"));
+    assert!(!read(child(hwnd, KEY_STATUS)).contains(NEW_SECRET));
     assert_eq!(read(child(hwnd, MODEL)), "saved-model");
     unsafe {
         assert_ne!(IsWindowEnabled(child(hwnd, SAVE)), 0);
@@ -282,6 +291,105 @@ async fn actual_controls_load_models_save_session_and_close() {
     // Reset the thread-local cache between the populated and first-run paths.
     settings_round_trip(true).await;
     settings_round_trip(false).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn saved_key_stays_blank_model_change_omits_key_and_clear_updates_status() {
+    let _window = WindowGuard::new();
+    let (client, server) = mock_client(true).await;
+    let hwnd = unsafe { open(client, SESSION) };
+    until(|| current_status().is_some()).await;
+    let status = child(hwnd, KEY_STATUS);
+    assert_eq!(read(child(hwnd, KEY)), "");
+    assert!(read(status).contains("已保存密钥，同址切换模型无需重填"));
+    assert!(read(status).contains("输入框空白不代表密钥未保存"));
+    unsafe {
+        SetWindowTextW(child(hwnd, MODEL), wide("another-model").as_ptr());
+    }
+    click(hwnd, SAVE);
+    until(|| recorded(&server).iter().any(|request| request["method"] == "settings.update")).await;
+    let requests = recorded(&server);
+    let params = &requests.iter().find(|request| request["method"] == "settings.update").unwrap()["params"];
+    assert_eq!(params["provider"]["model"], "another-model");
+    assert!(params["provider"].get("apiKey").is_none());
+    assert_eq!(params["provider"]["clearApiKey"], false);
+    assert!(read(status).starts_with("已保存密钥"));
+    server.save_gate.add_permits(1);
+    until(|| current_status().is_some_and(|settings| settings.model == "saved-model")).await;
+    assert_eq!(read(child(hwnd, KEY)), "");
+    assert!(read(status).starts_with("已保存密钥"));
+    unsafe {
+        SendMessageW(child(hwnd, CLEAR), BM_SETCHECK, BST_CHECKED as usize, 0);
+    }
+    click(hwnd, CLEAR);
+    // Checking deletion only stages it; the daemon still has a saved key.
+    assert!(current_status().unwrap().has_api_key);
+    assert!(read(status).starts_with("已保存密钥"));
+    click(hwnd, SAVE);
+    until(|| recorded(&server).iter().filter(|request| request["method"] == "settings.update").count() == 2).await;
+    let requests = recorded(&server);
+    let params = &requests.iter().rev().find(|request| request["method"] == "settings.update").unwrap()["params"];
+    assert_eq!(params["provider"]["clearApiKey"], true);
+    assert!(params["provider"].get("apiKey").is_none());
+    assert!(read(status).starts_with("已保存密钥"));
+    server.save_gate.add_permits(1);
+    until(|| current_status().is_some_and(|settings| !settings.has_api_key)).await;
+    assert!(read(status).starts_with("未保存密钥，请输入 API 密钥后点击“保存”"));
+    assert_eq!(read(child(hwnd, KEY)), "");
+    unsafe {
+        assert_eq!(SendMessageW(child(hwnd, CLEAR), BM_GETCHECK, 0, 0), BST_UNCHECKED as isize);
+    }
+    // A fresh authoritative load must replace the last saved snapshot/status.
+    click(hwnd, RETRY);
+    assert!(read(status).contains("正在确认"));
+    until(|| current_status().is_some_and(|settings| settings.model == "initial-model")).await;
+    assert!(read(status).starts_with("已保存密钥"));
+    assert_eq!(read(child(hwnd, KEY)), "");
+    assert!(!read(status).contains(INITIAL_SECRET));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn model_catalog_supports_native_wheel_and_scrollbar_navigation() {
+    use crate::platform::PlatformCapabilities;
+    use windows_sys::Win32::UI::Controls::{GetComboBoxInfo, COMBOBOXINFO};
+
+    let _window = WindowGuard::new();
+    let (client, _server) = mock_client(false).await;
+    let hwnd = unsafe { open(client, SESSION) };
+    until(|| current_status().is_some()).await;
+    unsafe {
+        let model = child(hwnd, MODEL);
+        for index in 0..80 {
+            let name = wide(&format!("model-{index:02}"));
+            assert_eq!(SendMessageW(model, CB_ADDSTRING, 0, name.as_ptr() as LPARAM), index);
+        }
+        ShowWindow(hwnd, SW_SHOW);
+        SendMessageW(model, CB_SHOWDROPDOWN, 1, 0);
+        let mut info: COMBOBOXINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<COMBOBOXINFO>() as u32;
+        assert_ne!(GetComboBoxInfo(model, &mut info), 0);
+        let list = info.hwndList;
+        assert_ne!(GetWindowLongW(list, GWL_STYLE) as u32 & WS_VSCROLL, 0);
+        let initial = SendMessageW(list, LB_GETTOPINDEX, 0, 0);
+        // A full wheel detent, sent to the actual dropped native list.
+        let down = ((-120i16 as u16 as usize) << 16) as WPARAM;
+        SendMessageW(list, WM_MOUSEWHEEL, down, 0);
+        assert!(SendMessageW(list, LB_GETTOPINDEX, 0, 0) > initial);
+        SendMessageW(list, WM_VSCROLL, SB_BOTTOM as WPARAM, 0);
+        assert!(SendMessageW(list, LB_GETTOPINDEX, 0, 0) > 40);
+        SendMessageW(model, CB_SETCURSEL, 79, 0);
+        SendMessageW(model, CB_SHOWDROPDOWN, 0, 0);
+        assert_eq!(read(model), "model-79");
+        // Editing remains available independently of catalog navigation.
+        SetWindowTextW(model, wide("manual-model").as_ptr());
+        assert_eq!(read(model), "manual-model");
+    }
+    assert_eq!(
+        serde_json::to_value(PlatformCapabilities::unprovisioned()).unwrap(),
+        json!({"browserEngine": "unavailable", "screenCapture": false,
+            "pointerInput": false, "keyboardInput": false,
+            "toastNotifications": false, "autoUpdate": false})
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]

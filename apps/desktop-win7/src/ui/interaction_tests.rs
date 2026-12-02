@@ -1,0 +1,164 @@
+use super::*;
+use crate::{
+    connection::LocalDaemonEndpoint,
+    controller::{self, Command, Notice},
+    interaction::{Pending, SessionInteraction},
+    rpc::RpcClient,
+};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use tokio_tungstenite::tungstenite::Message;
+
+#[test]
+fn interaction_long_error_is_complete_in_scrollable_details_and_draft_survives() {
+    let mut window = InteractionWindow::new(null_mut()).unwrap();
+    let mut model = SessionInteraction::default();
+    model
+        .pending
+        .push(Pending::question(json!({"id":"q","options":["one"]})).unwrap());
+    model.revision += 1;
+    window.sync(&model, true);
+    window.state.text(ANSWER, "保留用户输入");
+    let key = model.pending[0].key.clone();
+    let token = model.begin(0, &key).unwrap();
+    window.sync(&model, true);
+    let error = format!("{}\nERROR-END", "长错误详情".repeat(20000));
+    model.finish(&token, Err(error.clone()));
+    window.sync(&model, true);
+    assert!(read(window.state.control(DETAILS)).contains(&error.replace('\n', "\r\n")));
+    assert!(read(window.state.control(DETAILS)).contains("ERROR-END"));
+    assert!(read(window.state.control(STATUS)).contains("完整错误"));
+    assert_eq!(read(window.state.control(ANSWER)), "保留用户输入");
+    let style = unsafe { GetWindowLongW(window.state.control(DETAILS), GWL_STYLE) } as u32;
+    assert_ne!(style & WS_VSCROLL, 0);
+    assert_ne!(style & WS_HSCROLL, 0);
+    assert_ne!(style & ES_READONLY as u32, 0);
+}
+
+#[test]
+fn native_controls_resolve_over_local_websocket_and_retry() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (client, server) = runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = LocalDaemonEndpoint {
+            port: listener.local_addr().unwrap().port(),
+            token: "test".into(),
+        };
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let mut attempts = 0;
+            while let Some(Ok(Message::Text(text))) = socket.next().await {
+                let request: Value = serde_json::from_str(&text).unwrap();
+                let result = match request["method"].as_str().unwrap() {
+                    "session.list" => json!({"sessions":[]}),
+                    "approval.resolve" => {
+                        assert_eq!(
+                            request["params"],
+                            json!({"approvalId":"a","decision":"approve"})
+                        );
+                        attempts += 1;
+                        if attempts == 1 {
+                            socket
+                                .send(Message::Text(
+                                    json!({"jsonrpc":"2.0","id":request["id"],
+                                "error":{"code":-32603,"message":"retry test"}})
+                                    .to_string()
+                                    .into(),
+                                ))
+                                .await
+                                .unwrap();
+                            continue;
+                        }
+                        json!({"resolved":true})
+                    }
+                    "question.resolve" => {
+                        assert_eq!(
+                            request["params"],
+                            json!({"questionId":"q","answer":"one\ntwo\nextra"})
+                        );
+                        json!({"resolved":true})
+                    }
+                    method => panic!("unexpected method {method}"),
+                };
+                socket
+                    .send(Message::Text(
+                        json!({"jsonrpc":"2.0","id":request["id"],"result":result})
+                            .to_string()
+                            .into(),
+                    ))
+                    .await
+                    .unwrap();
+            }
+        });
+        (RpcClient::connect(&endpoint).await.unwrap(), server)
+    });
+    let bridge = controller::start(client, runtime.handle());
+    let mut window = InteractionWindow::new(null_mut()).unwrap();
+    let mut model = SessionInteraction::default();
+    model.reset(5);
+    model.pending.push(
+        Pending::approval(json!({"approval":{"id":"a","reason":"risk"},"input":{"x":1}})).unwrap(),
+    );
+    model.pending.push(
+        Pending::question(json!({"id":"q","options":["one","two"],"multiSelect":true})).unwrap(),
+    );
+    model.revision += 1;
+    window.sync(&model, true);
+    assert!(read(window.state.control(DETAILS)).contains("risk"));
+    for attempt in 0..3 {
+        if attempt == 2 {
+            unsafe {
+                SendMessageW(window.state.control(OPTIONS), LB_SETSEL, 1, 0);
+                SendMessageW(window.state.control(OPTIONS), LB_SETSEL, 1, 1);
+                SetWindowTextW(window.state.control(ANSWER), wide("extra").as_ptr());
+            }
+        }
+        let button = if attempt == 2 { SUBMIT } else { APPROVE };
+        unsafe {
+            SendMessageW(window.hwnd, WM_COMMAND, button, 0);
+            SendMessageW(window.hwnd, WM_COMMAND, button, 0);
+        }
+        let action = window.actions.try_recv().unwrap();
+        assert!(
+            window.actions.try_recv().is_err(),
+            "duplicate native click must not send twice"
+        );
+        let token = model.begin(action.generation, &action.key).unwrap();
+        bridge
+            .commands
+            .send(Command::Resolve {
+                token,
+                session_id: "s".into(),
+                answer: action.answer,
+            })
+            .unwrap();
+        loop {
+            match bridge
+                .notices
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap()
+            {
+                Notice::Resolved { token, result, .. } => {
+                    model.finish(&token, result);
+                    break;
+                }
+                Notice::Sessions(_) => {}
+                _ => panic!("unexpected notice"),
+            }
+        }
+        window.sync(&model, true);
+        if attempt == 0 {
+            assert!(read(window.state.control(STATUS)).contains("完整错误"));
+            assert!(read(window.state.control(DETAILS)).contains("retry test"));
+        }
+    }
+    assert!(model.pending.is_empty());
+    unsafe {
+        SendMessageW(window.hwnd, WM_CLOSE, 0, 0);
+        assert_eq!(IsWindowVisible(window.hwnd), 0);
+    }
+    drop(window);
+    drop(bridge);
+    server.abort();
+}

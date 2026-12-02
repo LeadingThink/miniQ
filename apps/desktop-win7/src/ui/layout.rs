@@ -15,6 +15,7 @@ pub const MODEL_STATUS: usize = 1013;
 pub const SESSION_TITLE: usize = 1014;
 pub const EMPTY_SESSIONS: usize = 1015;
 pub const INPUT_HINT: usize = 1016;
+pub const INTERACTIONS: usize = 1017;
 pub const MIN_WIDTH: i32 = 840;
 pub const MIN_HEIGHT: i32 = 620;
 
@@ -60,6 +61,7 @@ pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
         (EMPTY_SESSIONS, left + 12, 190, 184, 90),
         (OLDER, chat, 82, 116, 32),
         (PREVIEW, chat + 128, 82, 116, 32),
+        (INTERACTIONS, chat + 256, 82, 116, 32),
         (MESSAGES, chat, 126, right - chat, h - 348),
         (INPUT_HINT, chat, h - 208, right - chat, 24),
         (EDITOR, chat, h - 176, right - chat - 108, 116),
@@ -90,7 +92,10 @@ mod tests {
                 let controls = bounds(width, height, dpi);
                 for item in &controls {
                     assert!(item.x >= 0 && item.y >= 0 && item.width > 0 && item.height > 0);
-                    assert!(item.x + item.width <= width && item.y + item.height <= height, "{item:?}");
+                    assert!(
+                        item.x + item.width <= width && item.y + item.height <= height,
+                        "{item:?}"
+                    );
                 }
                 let get = |id| controls.iter().find(|item| item.id == id).unwrap();
                 assert!(get(SESSIONS).x + get(SESSIONS).width < get(MESSAGES).x);

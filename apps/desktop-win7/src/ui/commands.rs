@@ -1,0 +1,77 @@
+use super::{appearance::read_control, Window};
+use crate::{
+    controller::{Command, RequestKind},
+    ui::layout::*,
+};
+use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+
+pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
+    match wparam & 0xffff {
+        SESSIONS if wparam >> 16 == LBN_SELCHANGE as usize && state.requests.can_navigate() => {
+            let index = unsafe { SendMessageW(state.control(SESSIONS), LB_GETCURSEL, 0, 0) };
+            if index >= 0 {
+                if let Some(session) = state.model.sessions.get(index as usize) {
+                    state.open(session.id.clone());
+                }
+            }
+        }
+        SETTINGS => state.show_settings(hwnd),
+        INTERACTIONS => state.show_interactions(hwnd),
+        SEND if !state.sending && !state.loading && !state.requests.disconnected => {
+            send(hwnd, state)
+        }
+        REFRESH => {
+            state.settings_snapshot.refresh();
+            state.command(Command::Refresh);
+        }
+        OLDER
+            if !state.loading && state.requests.older.is_none() && !state.requests.disconnected =>
+        {
+            if let (Some(session_id), Some(before)) =
+                (state.model.active_session.clone(), state.cursor.clone())
+            {
+                let request = state.requests.begin(RequestKind::Older);
+                state.command(Command::Older {
+                    request,
+                    session_id,
+                    before,
+                });
+            }
+        }
+        NEW if state.requests.can_navigate() => match crate::preview::choose_directory(hwnd) {
+            Ok(Some(path)) => state.command(Command::Create(path.to_string_lossy().into_owned())),
+            Err(error) => state.status(&error),
+            _ => {}
+        },
+        PREVIEW => {
+            if let Err(error) = crate::preview::open_dialog(hwnd) {
+                state.status(&error);
+            }
+        }
+        _ => {}
+    }
+}
+fn send(hwnd: HWND, state: &mut Window) {
+    state.settings_snapshot.poll();
+    if !state.settings_snapshot.ready() {
+        state.status("请先在“模型设置”中配置 API 地址和模型，再发送消息");
+        state.show_settings(hwnd);
+        return;
+    }
+    let text = read_control(state.control(EDITOR));
+    if text.trim().is_empty() {
+        return;
+    }
+    let Some(session_id) = state.model.active_session.clone() else {
+        state.status("请先新建或选择会话");
+        return;
+    };
+    state.sending = true;
+    state.interactions.begin_send();
+    let request = state.requests.begin(RequestKind::Send);
+    state.command(Command::Send {
+        request,
+        session_id,
+        text,
+    });
+}

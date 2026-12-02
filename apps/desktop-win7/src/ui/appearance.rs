@@ -29,14 +29,25 @@ struct HighContrast {
 
 impl Window {
     pub(super) fn show_settings(&self, hwnd: HWND) {
-        if unsafe { settings::show(hwnd, self.client.clone(), self.runtime.clone(), self.model.active_session.clone()) }
-            .is_err()
+        if unsafe {
+            settings::show(
+                hwnd,
+                self.client.clone(),
+                self.runtime.clone(),
+                self.model.active_session.clone(),
+            )
+        }
+        .is_err()
         {
             self.status("无法打开模型设置，请稍后重试");
         }
     }
     pub(super) fn control(&self, id: usize) -> HWND {
-        self.controls.iter().find(|(key, _)| *key == id).map(|(_, hwnd)| *hwnd).unwrap_or(null_mut())
+        self.controls
+            .iter()
+            .find(|(key, _)| *key == id)
+            .map(|(_, hwnd)| *hwnd)
+            .unwrap_or(null_mut())
     }
     pub(super) fn status(&self, text: &str) {
         unsafe {
@@ -58,14 +69,25 @@ impl Window {
             );
             enable_if_changed(
                 self.control(OLDER),
-                connected && !self.loading && self.requests.older.is_none() && self.cursor.is_some(),
+                connected
+                    && !self.loading
+                    && self.requests.older.is_none()
+                    && self.cursor.is_some(),
             );
-            for id in [NEW, REFRESH] {
-                enable_if_changed(self.control(id), connected);
+            for id in [NEW, SESSIONS] {
+                enable_if_changed(self.control(id), self.requests.can_navigate());
             }
+            enable_if_changed(self.control(REFRESH), connected);
             let empty = self.control(EMPTY_SESSIONS);
             if (IsWindowVisible(empty) != 0) != self.model.sessions.is_empty() {
-                ShowWindow(empty, if self.model.sessions.is_empty() { SW_SHOW } else { SW_HIDE });
+                ShowWindow(
+                    empty,
+                    if self.model.sessions.is_empty() {
+                        SW_SHOW
+                    } else {
+                        SW_HIDE
+                    },
+                );
             }
             let label = if connected {
                 self.settings_snapshot.label()
@@ -82,17 +104,27 @@ impl Window {
         let lines = |text: &str| text.replace("\r\n", "\n").replace('\n', "\r\n");
         for message in &self.model.messages {
             let role = match message["role"].as_str().unwrap_or("") {
-                "user" => "你",
+                "user" => "你 · 已开始",
                 "assistant" => "助手",
                 "system" => "系统",
                 "developer" => "开发者",
                 "tool" => "工具",
                 _ => "消息",
             };
-            text.push_str(&format!("【{role}】\r\n{}\r\n\r\n", lines(message["content"].as_str().unwrap_or(""))));
+            text.push_str(&format!(
+                "【{role}】\r\n{}\r\n\r\n",
+                lines(message["content"].as_str().unwrap_or(""))
+            ));
         }
         if !self.streaming.is_empty() {
             text.push_str(&format!("【助手 · 生成中】\r\n{}", lines(&self.streaming)));
+        }
+        for item in &self.interactions.queue {
+            text.push_str(&format!(
+                "\r\n【排队等待 · {}】\r\n{}\r\n",
+                item["position"],
+                lines(item["content"].as_str().unwrap_or(""))
+            ));
         }
         if text.is_empty() {
             text = "欢迎使用 miniQ\r\n\r\n你的本地智能助手，让想法在这里开始。\r\n\r\n1. 点击右上角“模型设置”，连接本地或在线模型服务。\r\n2. 新建会话并选择项目目录，或从左侧选择已有会话。\r\n3. 在下方输入问题，点击“发送”。\r\n\r\n提示：本地模型服务可不填写 API 密钥。".into();
@@ -124,6 +156,8 @@ pub fn run_native_chat_window(
         loading: false,
         last_sequence: 0,
         requests: Requests::default(),
+        interactions: crate::interaction::SessionInteraction::default(),
+        interaction_window: None,
     });
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -175,7 +209,14 @@ pub fn run_native_chat_window(
             if result == 0 {
                 break;
             }
-            if !settings::route(&message) && IsDialogMessageW(hwnd, &message) == 0 {
+            let interaction_routed = state
+                .interaction_window
+                .as_ref()
+                .is_some_and(|window| window.route(&message));
+            if !interaction_routed
+                && !settings::route(&message)
+                && IsDialogMessageW(hwnd, &message) == 0
+            {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
             }
@@ -190,19 +231,40 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
     for (id, class, title, style) in [
         (BRAND, "STATIC", "miniQ", WS_CHILD | WS_VISIBLE),
         (SUBTITLE, "STATIC", "本地智能助手", WS_CHILD | WS_VISIBLE),
-        (MODEL_STATUS, "STATIC", "正在读取模型设置…", WS_CHILD | WS_VISIBLE),
+        (
+            MODEL_STATUS,
+            "STATIC",
+            "正在读取模型设置…",
+            WS_CHILD | WS_VISIBLE,
+        ),
         (SETTINGS, "BUTTON", "模型设置", base),
         (SESSION_TITLE, "STATIC", "我的会话", WS_CHILD | WS_VISIBLE),
-        (EMPTY_SESSIONS, "STATIC", "还没有会话\r\n\r\n点击“新建会话”\r\n选择项目目录后开始", WS_CHILD | WS_VISIBLE),
-        (INPUT_HINT, "STATIC", "输入消息 · Enter 换行，点击发送提交", WS_CHILD | WS_VISIBLE),
+        (
+            EMPTY_SESSIONS,
+            "STATIC",
+            "还没有会话\r\n\r\n点击“新建会话”\r\n选择项目目录后开始",
+            WS_CHILD | WS_VISIBLE,
+        ),
+        (
+            INPUT_HINT,
+            "STATIC",
+            "输入消息 · Enter 换行，点击发送提交",
+            WS_CHILD | WS_VISIBLE,
+        ),
         (NEW, "BUTTON", "新建会话", base),
         (REFRESH, "BUTTON", "刷新列表", base),
-        (SESSIONS, "LISTBOX", "", base | WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT as u32 | LBS_NOTIFY as u32),
+        (
+            SESSIONS,
+            "LISTBOX",
+            "",
+            base | WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT as u32 | LBS_NOTIFY as u32,
+        ),
         (MESSAGES, "EDIT", "", multiline | ES_READONLY as u32),
         (EDITOR, "EDIT", "", multiline | ES_WANTRETURN as u32),
         (SEND, "BUTTON", "发送", base | BS_DEFPUSHBUTTON as u32),
         (OLDER, "BUTTON", "更早消息", base),
         (PREVIEW, "BUTTON", "预览文件", base),
+        (INTERACTIONS, "BUTTON", "审批与回答", base),
         (STATUS, "STATIC", "连接中…", WS_CHILD | WS_VISIBLE),
     ] {
         let control = CreateWindowExW(
@@ -244,7 +306,14 @@ pub(super) unsafe fn layout(hwnd: HWND, state: &Window) {
     let mut rect = std::mem::zeroed();
     GetClientRect(hwnd, &mut rect);
     for item in layout::bounds(rect.right, rect.bottom, state.appearance.dpi) {
-        MoveWindow(state.control(item.id), item.x, item.y, item.width, item.height, 1);
+        MoveWindow(
+            state.control(item.id),
+            item.x,
+            item.y,
+            item.width,
+            item.height,
+            1,
+        );
     }
 }
 
@@ -292,7 +361,11 @@ impl Appearance {
 
     pub unsafe fn new() -> Self {
         let dc = GetDC(null_mut());
-        let dpi = if dc.is_null() { 96 } else { GetDeviceCaps(dc, LOGPIXELSY as i32).max(96) };
+        let dpi = if dc.is_null() {
+            96
+        } else {
+            GetDeviceCaps(dc, LOGPIXELSY as i32).max(96)
+        };
         if !dc.is_null() {
             ReleaseDC(null_mut(), dc);
         }
@@ -327,13 +400,19 @@ impl Appearance {
     }
 
     pub unsafe fn refresh_colors(&mut self) {
-        let mut contrast =
-            HighContrast { size: std::mem::size_of::<HighContrast>() as u32, flags: 0, scheme: null_mut() };
+        let mut contrast = HighContrast {
+            size: std::mem::size_of::<HighContrast>() as u32,
+            flags: 0,
+            scheme: null_mut(),
+        };
         // SPI_GETHIGHCONTRAST and GetDeviceCaps are supported on Windows 7.
-        self.high_contrast =
-            SystemParametersInfoW(SPI_GETHIGHCONTRAST, contrast.size, (&mut contrast as *mut HighContrast).cast(), 0)
-                != 0
-                && contrast.flags & 1 != 0;
+        self.high_contrast = SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            contrast.size,
+            (&mut contrast as *mut HighContrast).cast(),
+            0,
+        ) != 0
+            && contrast.flags & 1 != 0;
         for brush in [self.background, self.surface] {
             if !brush.is_null() {
                 DeleteObject(brush);
@@ -361,7 +440,11 @@ impl Appearance {
 
     pub unsafe fn apply_font(&self, hwnd: HWND, heading: bool) {
         let font = if heading { self.title } else { self.body };
-        let font = if font.is_null() { GetStockObject(DEFAULT_GUI_FONT) } else { font };
+        let font = if font.is_null() {
+            GetStockObject(DEFAULT_GUI_FONT)
+        } else {
+            font
+        };
         SendMessageW(hwnd, WM_SETFONT, font as usize, 1);
     }
 
@@ -370,10 +453,25 @@ impl Appearance {
         let surface = message == WM_CTLCOLOREDIT
             || message == WM_CTLCOLORLISTBOX
             || GetDlgCtrlID(lparam as HWND) == layout::MESSAGES as i32;
-        let color = if surface { self.surface_color() } else { self.background_color() };
+        let color = if surface {
+            self.surface_color()
+        } else {
+            self.background_color()
+        };
         SetBkColor(dc, color);
-        let text = if surface { COLOR_WINDOWTEXT } else { COLOR_BTNTEXT };
-        SetTextColor(dc, if self.high_contrast { GetSysColor(text) } else { 0x0038_3029 });
+        let text = if surface {
+            COLOR_WINDOWTEXT
+        } else {
+            COLOR_BTNTEXT
+        };
+        SetTextColor(
+            dc,
+            if self.high_contrast {
+                GetSysColor(text)
+            } else {
+                0x0038_3029
+            },
+        );
         if surface {
             self.surface as isize
         } else {
