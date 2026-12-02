@@ -100,6 +100,15 @@ it("keeps pasted text inline, compact, and vertically centered", () => {
   expect(composerCss).toMatch(/\.composer-outer \.composer-field\s*\{[^}]*padding: 4px 2px 10px;/s);
 });
 
+it("keeps large attachment drafts vertically scrollable without hiding the input controls", () => {
+  const composerSource = readFileSync(resolve(process.cwd(), "src/components/Composer.tsx"), "utf8");
+  const conversationCss = readFileSync(resolve(process.cwd(), "src/styles/conversation.css"), "utf8");
+  expect(composerSource).toContain('className="attach-row composer-attachment-scroll"');
+  expect(composerSource).toContain('role="region"');
+  expect(composerSource).toContain("tabIndex={0}");
+  expect(conversationCss).toMatch(/\.composer-attachment-scroll\s*\{[^}]*max-height:\s*min\(320px, 38dvh\);[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;[^}]*touch-action:\s*pan-y;/s);
+});
+
 it("keeps timeline activity compact while preserving separation between entries", () => {
   const conversationV2Css = readFileSync(resolve(process.cwd(), "src/styles/conversation-v2.css"), "utf8");
   expect(conversationV2Css).toMatch(/\.timeline-turn\s*\{[^}]*gap: 8px;/s);

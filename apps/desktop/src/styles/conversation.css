@@ -341,7 +341,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 2px;
-  min-width: min(420px, 70vw);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .message-edit-composer > textarea {
@@ -484,6 +485,23 @@
   flex-wrap: wrap;
   gap: 6px;
   padding: 8px 10px 0;
+}
+
+.composer-attachment-scroll {
+  max-height: min(320px, 38dvh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  touch-action: pan-y;
+}
+
+.composer-attachment-scroll:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
 }
 
 .attach-chip {
@@ -811,16 +829,66 @@
   margin-bottom: 8px;
 }
 
+.message-edit-attachments {
+  display: flex;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  margin-bottom: 10px;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  white-space: normal;
+}
+
 .message-edit-attachment {
   position: relative;
   display: inline-flex;
-  max-width: 100%;
+  flex: 0 0 96px;
+  width: 96px;
+  height: 72px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
+.message-edit-attachment .message-attachment-view,
+.message-edit-attachment .message-attachment-image {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.message-edit-attachment .message-attachment-file {
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: inherit;
+  white-space: normal;
 }
 
 .message-edit-attachment > .attach-remove {
-  flex: none;
-  align-self: center;
-  margin-left: 2px;
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  color: white;
+  background: var(--media-overlay-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 24%);
+}
+
+.message-edit-attachment > .attach-remove:hover {
+  color: white;
+  background: var(--media-overlay-bg-hover);
 }
 
 .message-edit-controls {

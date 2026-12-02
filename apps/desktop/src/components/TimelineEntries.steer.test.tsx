@@ -7,10 +7,16 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { savePastedFile } from "../localFiles";
 import type { LocalFileTarget } from "../localFiles";
 import type { Message, ToolCall } from "../types";
 import { groupTimelineTurns } from "../timelineTurns";
 import { createTimelineItems, groupTimeline } from "../timelineModel";
+
+vi.mock("../localFiles", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../localFiles")>()),
+  savePastedFile: vi.fn(async () => "C:\\cache\\pasted.png"),
+}));
 
 vi.mock("./Md", () => ({
   Md: (props: { children: string }) => <div>{props.children}</div>,
@@ -212,6 +218,67 @@ it("keeps removed attachments out of a confirmed edit while a turn is active", a
 
   await waitFor(() => expect(onRewrite).toHaveBeenCalledWith("u1", "user u1", []));
   expect(onStopTurn).toHaveBeenCalledTimes(1);
+});
+
+it("pastes an image into a sent-message edit and rewrites with the attachment", async () => {
+  const onRewrite = vi.fn(async () => true);
+  render(view({ busy: false, messages: plainMessages, onRewrite }));
+
+  fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+  const editor = screen.getByLabelText("修改消息内容");
+  const image = new File(["png"], "pasted.png", { type: "image/png" });
+  const pasteAccepted = fireEvent.paste(editor, {
+    clipboardData: {
+      items: [{ kind: "file", getAsFile: () => image }],
+      files: [],
+    },
+  });
+
+  expect(pasteAccepted).toBe(false);
+  await screen.findByRole("button", { name: "移除附件 pasted.png" });
+  fireEvent.click(screen.getByRole("button", { name: "发送修改" }));
+  await waitFor(() =>
+    expect(onRewrite).toHaveBeenCalledWith("u1", "user u1", ["C:\\cache\\pasted.png"]),
+  );
+});
+
+it("waits for a pasted attachment to be saved before rewriting", async () => {
+  let finishSaving!: (path: string) => void;
+  vi.mocked(savePastedFile).mockImplementationOnce(() =>
+    new Promise((resolve) => {
+      finishSaving = resolve;
+    }),
+  );
+  const onRewrite = vi.fn(async () => true);
+  render(view({ busy: false, messages: plainMessages, onRewrite }));
+
+  fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+  fireEvent.paste(screen.getByLabelText("修改消息内容"), {
+    clipboardData: {
+      items: [{
+        kind: "file",
+        getAsFile: () => new File(["png"], "slow.png", { type: "image/png" }),
+      }],
+      files: [],
+    },
+  });
+
+  const send = screen.getByRole<HTMLButtonElement>("button", { name: "发送修改" });
+  expect(send.disabled).toBe(true);
+  fireEvent.keyDown(screen.getByLabelText("修改消息内容"), { key: "Enter", ctrlKey: true });
+  expect(onRewrite).not.toHaveBeenCalled();
+  finishSaving("C:\\cache\\slow.png");
+  await screen.findByRole("button", { name: "移除附件 slow.png" });
+  expect(send.disabled).toBe(false);
+});
+
+it("leaves text-only paste to the sent-message editor", () => {
+  render(view({ busy: false, messages: plainMessages }));
+  fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+
+  expect(fireEvent.paste(screen.getByLabelText("修改消息内容"), {
+    clipboardData: { items: [], files: [] },
+  })).toBe(true);
 });
 
 it("keeps the goal choice in a confirmed edit while a turn is active", async () => {

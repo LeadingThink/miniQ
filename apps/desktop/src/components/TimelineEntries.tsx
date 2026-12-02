@@ -180,6 +180,7 @@ export function TimelineEntries(props: {
   } | null>(null);
   const [draft, setDraft] = useState("");
   const [editingAttachments, setEditingAttachments] = useState<MessageAttachment[]>([]);
+  const [editingAttachmentsPending, setEditingAttachmentsPending] = useState(false);
   const [editingAsGoal, setEditingAsGoal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [forkingMessageId, setForkingMessageId] = useState<string | null>(null);
@@ -215,12 +216,14 @@ export function TimelineEntries(props: {
     setEditingMessageId(message.id);
     setDraft(message.content);
     setEditingAttachments(message.attachments ?? []);
+    setEditingAttachmentsPending(false);
     setEditingAsGoal(false);
   };
   const cancelEditing = () => {
     setEditingMessageId(null);
     setDraft("");
     setEditingAttachments([]);
+    setEditingAttachmentsPending(false);
     setEditingAsGoal(false);
   };
   // Rewriting while a turn runs first stops it; the daemon waits for the
@@ -253,7 +256,7 @@ export function TimelineEntries(props: {
     const attachments = message.attachments === undefined && editingAttachments.length === 0
       ? undefined
       : editingAttachments.map((attachment) => attachment.path);
-    if (!canSendComposer(content, attachments ?? []) || saving) return;
+    if (!canSendComposer(content, attachments ?? []) || saving || editingAttachmentsPending) return;
     await requestRewrite({
       kind: "edit",
       message,
@@ -508,15 +511,13 @@ export function TimelineEntries(props: {
                     goalMode={editingAsGoal}
                     allowGoal
                     onChange={setDraft}
-                    onAddAttachments={(paths) =>
+                    onAddAttachments={(added) =>
                       setEditingAttachments((attachments) => {
                         const existing = new Set(attachments.map((attachment) => attachment.path));
-                        return [...attachments, ...paths.filter((path) => !existing.has(path)).map((path) => ({
-                          path,
-                          name: path.split(/[\\/]/).pop() || path,
-                        }))];
+                        return [...attachments, ...added.filter((attachment) => !existing.has(attachment.path))];
                       })
                     }
+                    onAttachingChange={setEditingAttachmentsPending}
                     onRemoveAttachment={(path) =>
                       setEditingAttachments((attachments) =>
                         attachments.filter((attachment) => attachment.path !== path),
@@ -558,7 +559,7 @@ export function TimelineEntries(props: {
                         disabled={!canSendComposer(
                           draft,
                           editingAttachments.map((attachment) => attachment.path),
-                        ) || saving}
+                        ) || saving || editingAttachmentsPending}
                             onClick={() =>
                               void bridge.saveMessage(item.message)
                             }
@@ -986,6 +987,7 @@ export function TimelineEntries(props: {
     props.client,
     editingMessageId,
     editingAttachments,
+    editingAttachmentsPending,
     editingAsGoal,
     draft,
     saving,

@@ -1,9 +1,11 @@
 import { Clipboard, X } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { clipboardFiles } from "../clipboardFiles";
 import type { ComposerSlashCommand } from "../composerSlash";
 import { useComposerSlash } from "../hooks/useComposerSlash";
 import { charCount, sentMessageSegments } from "../largePaste";
-import type { LocalFileTarget } from "../localFiles";
+import { savePastedFile, type LocalFileTarget } from "../localFiles";
+import { uploadRemoteFile } from "../remoteTransfer";
 import type { RpcClient } from "../rpc";
 import { isTauriRuntime } from "../runtime";
 import type { MessageAttachment } from "../types";
@@ -22,7 +24,8 @@ export function SentMessageEditor(props: {
   goalMode: boolean;
   allowGoal?: boolean;
   onChange: (content: string) => void;
-  onAddAttachments: (paths: string[]) => void;
+  onAddAttachments: (attachments: MessageAttachment[]) => void;
+  onAttachingChange: (attaching: boolean) => void;
   onRemoveAttachment: (path: string) => void;
   onToggleGoal: () => void;
   onError: (message: string) => void;
@@ -36,6 +39,7 @@ export function SentMessageEditor(props: {
   const [text, setText] = useState(initialPaste ? initialText : props.content);
   const [editingPaste, setEditingPaste] = useState(false);
   const [remotePathOpen, setRemotePathOpen] = useState(false);
+  const attachingRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const remoteHost = props.client?.sshHost || (props.client?.mode === "remote" ? "远程电脑" : null);
 
@@ -65,11 +69,45 @@ export function SentMessageEditor(props: {
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({ multiple: true, title: "附加文件" });
-      if (Array.isArray(selected)) props.onAddAttachments(selected);
-      else if (typeof selected === "string") props.onAddAttachments([selected]);
+      const paths = Array.isArray(selected) ? selected : typeof selected === "string" ? [selected] : [];
+      props.onAddAttachments(paths.map((path) => ({
+        path,
+        name: path.split(/[\\/]/).pop() || path,
+      })));
     } catch (cause) {
       props.onError(`无法选择附件: ${cause instanceof Error ? cause.message : String(cause)}`);
     }
+  };
+
+  const pasteFiles = async (files: File[]) => {
+    if (files.length === 0 || attachingRef.current) return;
+    attachingRef.current = true;
+    props.onAttachingChange(true);
+    try {
+      const attachments = await Promise.all(files.map(async (file) => {
+        const path = remoteHost && props.client && props.sessionId
+          ? (await uploadRemoteFile(props.client, { sessionId: props.sessionId }, file)).path
+          : await savePastedFile(file);
+        return {
+          path,
+          name: file.name || path.split(/[\\/]/).pop() || path,
+          ...(file.type ? { mimeType: file.type } : {}),
+        };
+      }));
+      props.onAddAttachments(attachments);
+    } catch (cause) {
+      props.onError(`无法粘贴文件: ${cause instanceof Error ? cause.message : String(cause)}`);
+    } finally {
+      attachingRef.current = false;
+      props.onAttachingChange(false);
+    }
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = clipboardFiles(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    void pasteFiles(files);
   };
 
   const controls = (
@@ -97,7 +135,10 @@ export function SentMessageEditor(props: {
         <RemotePathDialog
           host={remoteHost}
           purpose="attachment"
-          onSubmit={async (path) => props.onAddAttachments([path])}
+          onSubmit={async (path) => props.onAddAttachments([{
+            path,
+            name: path.split(/[\\/]/).pop() || path,
+          }])}
           onClose={() => setRemotePathOpen(false)}
         />
       )}
@@ -106,7 +147,10 @@ export function SentMessageEditor(props: {
   );
 
   const attachments = props.attachments.length > 0 && (
-    <div className="message-attachments message-edit-attachments">
+    <div
+      className="message-attachments message-edit-attachments"
+      aria-label={`编辑消息附件，共 ${props.attachments.length} 个`}
+    >
       {props.attachments.map((attachment) => (
         <span className="message-edit-attachment" key={attachment.path}>
           <MessageAttachmentPreview
@@ -128,7 +172,7 @@ export function SentMessageEditor(props: {
   );
 
   if (initialPaste === undefined) {
-    return <div data-slash-host="true">
+    return <div className="message-edit-host" data-slash-host="true">
       {attachments}
       {slash.menu}
       <textarea
@@ -140,6 +184,7 @@ export function SentMessageEditor(props: {
         autoFocus
         rows={Math.max(2, text.split("\n").length)}
         onChange={(event) => update(null, event.target.value)}
+        onPaste={handlePaste}
         onKeyDown={(event) => {
           if (!slash.onKeyDown(event)) props.onKeyDown(event);
         }}
@@ -150,7 +195,7 @@ export function SentMessageEditor(props: {
 
   const label = paste === null ? null : `粘贴内容 ${charCount(paste)} 字`;
   return (
-    <div data-slash-host="true">
+    <div className="message-edit-host" data-slash-host="true">
       {attachments}
       {slash.menu}
       <div className="message-edit-composer">
@@ -184,6 +229,7 @@ export function SentMessageEditor(props: {
           autoFocus
           rows={1}
           onChange={(event) => update(paste, event.target.value)}
+          onPaste={handlePaste}
           onKeyDown={(event) => {
             if (!slash.onKeyDown(event)) props.onKeyDown(event);
           }}

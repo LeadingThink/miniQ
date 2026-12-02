@@ -876,9 +876,17 @@
   opacity: 0.45;
   cursor: default;
 }
-.message-edit-input {
-  width: min(520px, 60vw);
+.message-edit-host {
   min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.message-edit-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 3.4em;
   max-width: 100%;
   resize: vertical;
   border: 0;

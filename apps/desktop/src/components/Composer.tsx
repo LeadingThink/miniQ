@@ -735,7 +735,12 @@ export function ComposerCard(props: {
       {!slash.menu && mention.menu}
       <ComposerUploadList items={uploads.items} onRetry={id => uploads.queue?.retry(id)} onRemove={id => uploads.queue?.remove(id)} />
       {attachments.length > 0 && (
-        <div className="attach-row">
+        <div
+          className="attach-row composer-attachment-scroll"
+          role="region"
+          aria-label={`待发送附件，共 ${attachments.length} 个`}
+          tabIndex={0}
+        >
           {attachments.map((path) => (
             <AttachmentPreview
               key={path}
