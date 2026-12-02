@@ -217,6 +217,15 @@ async fn plan_document_artifact_flow() {
 
 #[tokio::test]
 async fn ask_user_waits_for_answer() {
+    check_ask_user_waits_for_answer(true).await;
+}
+
+#[tokio::test]
+async fn ask_user_waits_indefinitely_when_auto_continue_is_disabled() {
+    check_ask_user_waits_for_answer(false).await;
+}
+
+async fn check_ask_user_waits_for_answer(auto_continue_enabled: bool) {
     let provider = Arc::new(MockProvider::new(vec![
         vec![tool_call(
             "c1",
@@ -234,7 +243,10 @@ async fn ask_user_waits_for_answer() {
         &mut ws,
         "question-mode",
         "settings.update",
-        json!({"approvalMode": "fullAccess"}),
+        json!({
+            "approvalMode": "fullAccess",
+            "questionPreferences": {"autoContinueEnabled": auto_continue_enabled, "questionTimeoutMinutes": 10}
+        }),
     )
     .await;
 
@@ -249,8 +261,13 @@ async fn ask_user_waits_for_answer() {
     let requested = next_event_of(&mut ws, "question_requested").await;
     assert_eq!(requested["question"]["prompt"], "报告用中文还是英文?");
     assert_eq!(requested["question"]["options"][0], "中文");
-    assert_eq!(requested["question"]["autoContinueAfterSeconds"], 180);
-    assert_eq!(requested["question"]["defaultAnswer"], "中文");
+    if auto_continue_enabled {
+        assert_eq!(requested["question"]["autoContinueAfterSeconds"], 600);
+        assert_eq!(requested["question"]["defaultAnswer"], "中文");
+    } else {
+        assert!(requested["question"]["autoContinueAfterSeconds"].is_null());
+        assert!(requested["question"]["defaultAnswer"].is_null());
+    }
     let question_id = requested["question"]["id"].as_str().unwrap().to_string();
 
     let reopened = call(

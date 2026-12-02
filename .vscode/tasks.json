@@ -1,0 +1,22 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "miniQ 桌面开发环境",
+			"type": "shell",
+			"command": "npm",
+			"options": {
+				"cwd": "${workspaceFolder}/apps/desktop"
+			},
+			"args": [
+				"run",
+				"tauri",
+				"--",
+				"dev"
+			],
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": "build"
+		}
+	]
+}

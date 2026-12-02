@@ -38,6 +38,7 @@ pub(super) fn get(state: &AppState) -> Result<Value, RpcError> {
         "turnEndedCommand": settings.turn_ended_command,
         "hooks": settings.hooks,
         "agentPreferences": settings.agent_preferences,
+        "questionPreferences": settings.question_preferences,
         "instructions": settings.instructions,
     }))
 }
@@ -58,6 +59,8 @@ struct UpdateParams {
     #[serde(default)]
     agent_preferences: Option<AgentPreferencesUpdate>,
     #[serde(default)]
+    question_preferences: Option<QuestionPreferencesUpdate>,
+    #[serde(default)]
     instructions: Option<InstructionSettingsUpdate>,
 }
 
@@ -74,6 +77,13 @@ struct InstructionSettingsUpdate {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AgentPreferencesUpdate {
     max_subagents: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct QuestionPreferencesUpdate {
+    auto_continue_enabled: bool,
+    question_timeout_minutes: u64,
 }
 
 #[derive(Deserialize)]
@@ -178,6 +188,24 @@ pub(super) fn update(state: &AppState, raw: Option<Value>) -> Result<Value, RpcE
             ));
         }
         settings.agent_preferences.max_subagents = preferences.max_subagents;
+    }
+    if let Some(preferences) = input.question_preferences {
+        if !(crate::state::MIN_QUESTION_TIMEOUT_MINUTES
+            ..=crate::state::MAX_QUESTION_TIMEOUT_MINUTES)
+            .contains(&preferences.question_timeout_minutes)
+        {
+            return Err(RpcError::new(
+                ErrorCode::InvalidParams,
+                format!(
+                    "questionPreferences.questionTimeoutMinutes must be between {} and {}",
+                    crate::state::MIN_QUESTION_TIMEOUT_MINUTES,
+                    crate::state::MAX_QUESTION_TIMEOUT_MINUTES
+                ),
+            ));
+        }
+        settings.question_preferences.question_timeout_minutes =
+            preferences.question_timeout_minutes;
+        settings.question_preferences.auto_continue_enabled = preferences.auto_continue_enabled;
     }
     if let Some(instructions) = input.instructions {
         validate_instructions(&instructions)?;
@@ -367,6 +395,56 @@ mod tests {
             )
             .is_err());
         }
+    }
+
+    #[test]
+    fn question_timeout_is_persisted_and_range_checked() {
+        let state = state();
+        assert_eq!(
+            get(&state).unwrap()["questionPreferences"]["autoContinueEnabled"],
+            false
+        );
+        let legacy: crate::state::DaemonSettings =
+            serde_json::from_value(json!({"questionPreferences": {"questionTimeoutMinutes": 10}}))
+                .unwrap();
+        assert!(!legacy.question_preferences.auto_continue_enabled);
+        assert_eq!(
+            get(&state).unwrap()["questionPreferences"]["questionTimeoutMinutes"],
+            3
+        );
+        let updated = update(
+            &state,
+            Some(json!({"questionPreferences": {"autoContinueEnabled": true, "questionTimeoutMinutes": 10}})),
+        )
+        .unwrap();
+        assert_eq!(updated["questionPreferences"]["questionTimeoutMinutes"], 10);
+        assert_eq!(updated["questionPreferences"]["autoContinueEnabled"], true);
+        for invalid in [2, 31] {
+            assert!(update(
+                &state,
+                Some(json!({"questionPreferences": {"autoContinueEnabled": false, "questionTimeoutMinutes": invalid}})),
+            )
+            .is_err());
+        }
+        assert_eq!(
+            get(&state).unwrap()["questionPreferences"]["questionTimeoutMinutes"],
+            10
+        );
+        assert_eq!(
+            get(&state).unwrap()["questionPreferences"]["autoContinueEnabled"],
+            true
+        );
+        let disabled = update(
+            &state,
+            Some(json!({"questionPreferences": {
+                "autoContinueEnabled": false, "questionTimeoutMinutes": 10
+            }})),
+        )
+        .unwrap();
+        assert_eq!(
+            disabled["questionPreferences"]["autoContinueEnabled"],
+            false
+        );
     }
 
     #[tokio::test]

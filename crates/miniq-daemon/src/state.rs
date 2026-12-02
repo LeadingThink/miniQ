@@ -23,6 +23,9 @@ pub(crate) struct ActiveTurn {
 /// Persisted daemon settings (data dir `settings.json`).
 pub const DEFAULT_MAX_SUBAGENTS: usize = 8;
 pub const MAX_SUBAGENTS_LIMIT: usize = 32;
+pub const DEFAULT_QUESTION_TIMEOUT_MINUTES: u64 = 3;
+pub const MIN_QUESTION_TIMEOUT_MINUTES: u64 = 3;
+pub const MAX_QUESTION_TIMEOUT_MINUTES: u64 = 30;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -41,6 +44,28 @@ impl Default for AgentPreferences {
 
 const fn default_max_subagents() -> usize {
     DEFAULT_MAX_SUBAGENTS
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionPreferences {
+    #[serde(default)]
+    pub auto_continue_enabled: bool,
+    #[serde(default = "default_question_timeout_minutes")]
+    pub question_timeout_minutes: u64,
+}
+
+impl Default for QuestionPreferences {
+    fn default() -> Self {
+        Self {
+            auto_continue_enabled: false,
+            question_timeout_minutes: DEFAULT_QUESTION_TIMEOUT_MINUTES,
+        }
+    }
+}
+
+const fn default_question_timeout_minutes() -> u64 {
+    DEFAULT_QUESTION_TIMEOUT_MINUTES
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -63,6 +88,9 @@ pub struct DaemonSettings {
     /// Maximum number of simultaneously active child agents per session.
     #[serde(default)]
     pub agent_preferences: AgentPreferences,
+    /// Full-access automatic continuation behavior for interactive questions.
+    #[serde(default)]
+    pub question_preferences: QuestionPreferences,
     /// Project instruction discovery (`AGENTS.md`) and its byte budget.
     #[serde(default)]
     pub instructions: crate::instructions::InstructionSettings,

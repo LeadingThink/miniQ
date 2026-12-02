@@ -138,13 +138,13 @@ describe("QuestionCard", () => {
     expect((confirm() as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("retains the existing automatic continuation deadline without submitting from the UI", () => {
+  it("displays a configured automatic continuation deadline without submitting from the UI", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(question.createdAt));
     const onResolve = vi.fn();
-    render(<QuestionCard question={{ ...question, autoContinueAfterSeconds: 180, defaultAnswer: question.options[0] }} onResolve={onResolve} />);
-    expect(screen.getByText(/完全访问模式/).textContent).toContain("3:00");
-    act(() => vi.advanceTimersByTime(180_000));
+    render(<QuestionCard question={{ ...question, autoContinueAfterSeconds: 600, defaultAnswer: question.options[0] }} onResolve={onResolve} />);
+    expect(screen.getByText(/完全访问模式/).textContent).toContain("10:00");
+    act(() => vi.advanceTimersByTime(600_000));
     expect(screen.getByText(/完全访问模式/).textContent).toContain("0:00");
     expect(onResolve).not.toHaveBeenCalled();
   });

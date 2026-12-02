@@ -8,8 +8,6 @@ use tokio_util::sync::CancellationToken;
 
 use super::SessionToolExecutor;
 
-const UNATTENDED_QUESTION_TIMEOUT_SECS: u64 = 180;
-
 pub(super) fn unattended_default(call: &ToolCallRequest, options: &[String]) -> String {
     call.arguments
         .get("default")
@@ -69,17 +67,25 @@ impl SessionToolExecutor {
                 AgentError::Checkpoint(format!("cannot read session approval policy: {error}"))
             })?
             == crate::state::ApprovalMode::FullAccess;
-        let default_answer = unattended.then(|| unattended_default(call, &options));
-        let question = self.build_question(call, tool_call_id, options, default_answer.clone());
+        let preferences = self
+            .state
+            .settings
+            .lock()
+            .unwrap()
+            .question_preferences
+            .clone();
+        let default_answer = (unattended && preferences.auto_continue_enabled)
+            .then(|| unattended_default(call, &options));
+        let timeout = default_answer
+            .as_ref()
+            .map(|_| Duration::from_secs(preferences.question_timeout_minutes * 60));
+        let question =
+            self.build_question(call, tool_call_id, options, default_answer.clone(), timeout);
         let receiver = self.state.register_question(&question);
         self.emit_question(&question);
 
-        let unattended_wait = default_answer.map(|answer| {
-            (
-                Duration::from_secs(UNATTENDED_QUESTION_TIMEOUT_SECS),
-                answer,
-            )
-        });
+        let unattended_wait = default_answer.zip(timeout);
+        let unattended_wait = unattended_wait.map(|(answer, timeout)| (timeout, answer));
         let result = wait_for_question_answer(receiver, &self.cancel, unattended_wait).await;
         let (answer, automatically_continued) = match result {
             Ok(answer) => answer,
@@ -98,6 +104,7 @@ impl SessionToolExecutor {
         tool_call_id: &str,
         options: Vec<String>,
         default_answer: Option<String>,
+        timeout: Option<Duration>,
     ) -> miniq_protocol::Question {
         miniq_protocol::Question {
             id: miniq_memory::new_id("q"),
@@ -121,9 +128,7 @@ impl SessionToolExecutor {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             created_at: miniq_memory::now_iso(),
-            auto_continue_after_seconds: default_answer
-                .as_ref()
-                .map(|_| UNATTENDED_QUESTION_TIMEOUT_SECS),
+            auto_continue_after_seconds: timeout.map(|duration| duration.as_secs()),
             default_answer,
         }
     }

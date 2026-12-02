@@ -411,6 +411,38 @@
   letter-spacing: -0.01em;
 }
 
+.question-auto-continue {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.question-auto-continue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.question-auto-continue-row > small {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-dim);
+  font-size: var(--font-caption);
+  line-height: 1.5;
+}
+
+.settings-panel .question-timeout-field:has(input:disabled) {
+  color: var(--text-dim);
+}
+
+.settings-panel .question-timeout-field input:disabled {
+  color: var(--text-dim);
+  background: var(--bg-subtle);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .provider-settings {
   gap: 11px;
 }
