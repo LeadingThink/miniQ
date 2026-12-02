@@ -1,5 +1,6 @@
 //! Isolated Windows 7 desktop host contracts.
 
+pub mod attachments;
 pub mod chat;
 pub mod connection;
 pub mod controller;

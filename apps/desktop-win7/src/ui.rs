@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod attachments;
+#[cfg(windows)]
 mod interaction;
 pub mod layout;
 #[cfg(windows)]

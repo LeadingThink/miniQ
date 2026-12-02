@@ -335,12 +335,13 @@ impl RpcClient {
         &self,
         session_id: &str,
         message: &str,
+        attachments: &[String],
     ) -> Result<SendOutcome, String> {
         self.call(
             "session.sendMessage",
             serde_json::json!({
                 "sessionId": session_id,
-                "message": { "role": "user", "content": message }
+                "message": { "role": "user", "content": message, "attachments": attachments }
             }),
         )
         .await

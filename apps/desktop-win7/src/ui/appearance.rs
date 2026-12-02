@@ -60,7 +60,12 @@ impl Window {
             enable_if_changed(
                 self.control(SEND),
                 layout::can_send(
-                    self.sending,
+                    self.sending
+                        || self
+                            .model
+                            .active_session
+                            .as_deref()
+                            .is_some_and(|session| self.attachments.pending.busy(session)),
                     self.loading,
                     self.settings_snapshot.ready(),
                     !connected,
@@ -99,40 +104,6 @@ impl Window {
             }
         }
     }
-    pub(super) fn render(&self) {
-        let mut text = String::new();
-        let lines = |text: &str| text.replace("\r\n", "\n").replace('\n', "\r\n");
-        for message in &self.model.messages {
-            let role = match message["role"].as_str().unwrap_or("") {
-                "user" => "你 · 已开始",
-                "assistant" => "助手",
-                "system" => "系统",
-                "developer" => "开发者",
-                "tool" => "工具",
-                _ => "消息",
-            };
-            text.push_str(&format!(
-                "【{role}】\r\n{}\r\n\r\n",
-                lines(message["content"].as_str().unwrap_or(""))
-            ));
-        }
-        if !self.streaming.is_empty() {
-            text.push_str(&format!("【助手 · 生成中】\r\n{}", lines(&self.streaming)));
-        }
-        for item in &self.interactions.queue {
-            text.push_str(&format!(
-                "\r\n【排队等待 · {}】\r\n{}\r\n",
-                item["position"],
-                lines(item["content"].as_str().unwrap_or(""))
-            ));
-        }
-        if text.is_empty() {
-            text = "欢迎使用 miniQ\r\n\r\n你的本地智能助手，让想法在这里开始。\r\n\r\n1. 点击右上角“模型设置”，连接本地或在线模型服务。\r\n2. 新建会话并选择项目目录，或从左侧选择已有会话。\r\n3. 在下方输入问题，点击“发送”。\r\n\r\n提示：本地模型服务可不填写 API 密钥。".into();
-        }
-        unsafe {
-            SetWindowTextW(self.control(MESSAGES), wide(&text).as_ptr());
-        }
-    }
 }
 
 pub fn run_native_chat_window(
@@ -158,6 +129,7 @@ pub fn run_native_chat_window(
         requests: Requests::default(),
         interactions: crate::interaction::SessionInteraction::default(),
         interaction_window: None,
+        attachments: Default::default(),
     });
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -214,6 +186,7 @@ pub fn run_native_chat_window(
                 .as_ref()
                 .is_some_and(|window| window.route(&message));
             if !interaction_routed
+                && !state.attachments.route(&message)
                 && !settings::route(&message)
                 && IsDialogMessageW(hwnd, &message) == 0
             {
@@ -263,7 +236,7 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
         (EDITOR, "EDIT", "", multiline | ES_WANTRETURN as u32),
         (SEND, "BUTTON", "发送", base | BS_DEFPUSHBUTTON as u32),
         (OLDER, "BUTTON", "更早消息", base),
-        (PREVIEW, "BUTTON", "预览文件", base),
+        (PREVIEW, "BUTTON", "附件管理", base),
         (INTERACTIONS, "BUTTON", "审批与回答", base),
         (STATUS, "STATIC", "连接中…", WS_CHILD | WS_VISIBLE),
     ] {
@@ -295,6 +268,9 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
             );
         }
         state.controls.push((id, control));
+        if id == EDITOR && !super::attachment_host::subclass(control, &state.attachments) {
+            return false;
+        }
     }
     layout(hwnd, state);
     state.render();

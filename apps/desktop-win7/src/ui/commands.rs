@@ -44,14 +44,21 @@ pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
             _ => {}
         },
         PREVIEW => {
-            if let Err(error) = crate::preview::open_dialog(hwnd) {
-                state.status(&error);
-            }
+            state.show_attachments(hwnd);
         }
         _ => {}
     }
 }
 fn send(hwnd: HWND, state: &mut Window) {
+    if state
+        .model
+        .active_session
+        .as_deref()
+        .is_some_and(|session| state.attachments.pending.busy(session))
+    {
+        state.status("附件仍在准备中，请完成后再发送；输入和草稿已保留");
+        return;
+    }
     state.settings_snapshot.poll();
     if !state.settings_snapshot.ready() {
         state.status("请先在“模型设置”中配置 API 地址和模型，再发送消息");
@@ -59,19 +66,26 @@ fn send(hwnd: HWND, state: &mut Window) {
         return;
     }
     let text = read_control(state.control(EDITOR));
-    if text.trim().is_empty() {
-        return;
-    }
     let Some(session_id) = state.model.active_session.clone() else {
         state.status("请先新建或选择会话");
         return;
     };
+    let (attachment_ids, attachments) = state.attachments.drafts.snapshot(&session_id);
+    if text.trim().is_empty() && attachments.is_empty() {
+        return;
+    }
     state.sending = true;
     state.interactions.begin_send();
     let request = state.requests.begin(RequestKind::Send);
+    state
+        .attachments
+        .drafts
+        .submitted(&session_id, &attachment_ids);
     state.command(Command::Send {
         request,
         session_id,
         text,
+        attachments,
+        attachment_ids,
     });
 }

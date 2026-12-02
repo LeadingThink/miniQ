@@ -34,6 +34,8 @@ pub enum Command {
         request: Request,
         session_id: String,
         text: String,
+        attachments: Vec<String>,
+        attachment_ids: Vec<u64>,
     },
     Resolve {
         token: Resolution,
@@ -67,6 +69,7 @@ pub enum Notice {
         request: Request,
         session_id: String,
         text: String,
+        attachment_ids: Vec<u64>,
         outcome: SendOutcome,
     },
     Resolved {
@@ -182,12 +185,17 @@ async fn execute(
             request,
             session_id,
             text,
+            attachments,
+            attachment_ids,
         } => {
-            let outcome = client.send_message(&session_id, &text).await?;
+            let outcome = client
+                .send_message(&session_id, &text, &attachments)
+                .await?;
             let _ = notify.send(Notice::Sent {
                 request,
                 session_id,
                 text,
+                attachment_ids,
                 outcome,
             });
         }
@@ -228,6 +236,10 @@ async fn execute(
 mod interaction_tests;
 
 #[cfg(test)]
+#[path = "attachment_rpc_tests.rs"]
+mod attachment_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -260,6 +272,8 @@ mod tests {
             request: send_request,
             session_id: active.clone(),
             text: "hello".into(),
+            attachments: vec![],
+            attachment_ids: vec![],
         };
         let older = Command::Older {
             request: older_request,
@@ -273,6 +287,7 @@ mod tests {
                 request,
                 session_id,
                 text,
+                ..
             } => {
                 assert_eq!(request, send_request);
                 assert_eq!(session_id, "session-a");

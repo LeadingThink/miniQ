@@ -69,7 +69,7 @@ async fn interaction_rpc_bypasses_slow_history_and_preserves_contracts() {
                     sends += 1;
                     assert_eq!(
                         request["params"],
-                        json!({"sessionId":"s","message":{"role":"user","content":"hello"}})
+                        json!({"sessionId":"s","message":{"role":"user","content":"hello","attachments":[]}})
                     );
                     if sends == 1 {
                         json!({"queued":{"id":"queued","sessionId":"s","content":"hello","position":0}})
@@ -188,6 +188,8 @@ async fn interaction_rpc_bypasses_slow_history_and_preserves_contracts() {
                 request,
                 session_id: "s".into(),
                 text: "hello".into(),
+                attachments: vec![],
+                attachment_ids: vec![],
             })
             .unwrap();
         match next(&bridge).await {

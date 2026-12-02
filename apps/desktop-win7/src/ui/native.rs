@@ -6,42 +6,33 @@ use crate::{
     tray,
 };
 use serde_json::Value;
-use std::{cell::Cell, ptr::null, sync::mpsc::TryRecvError};
+use std::sync::mpsc::TryRecvError;
 use tokio::runtime::Handle;
-use windows_sys::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-    Graphics::Gdi::InvalidateRect,
-    UI::WindowsAndMessaging::*,
-};
+use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
 #[path = "appearance.rs"]
 mod appearance;
+#[path = "attachment_host.rs"]
+mod attachment_host;
+#[path = "dispatch.rs"]
+mod dispatch;
 #[path = "interaction_host.rs"]
 mod interaction_host;
 #[path = "model_status.rs"]
 mod model_status;
 #[path = "requests.rs"]
 mod requests;
+#[path = "transcript.rs"]
+mod transcript;
+use super::attachments;
 use super::layout::*;
 use appearance::{create_controls, layout, read_control, Appearance};
+use dispatch::procedure;
 use model_status::SettingsSnapshot;
 use requests::Requests;
 #[path = "commands.rs"]
 mod commands;
 use commands::command;
-
-thread_local! { static DISPATCHING_STATE: Cell<bool> = const { Cell::new(false) }; }
-struct DispatchGuard;
-impl DispatchGuard {
-    fn enter() -> Option<Self> {
-        DISPATCHING_STATE.with(|busy| if busy.replace(true) { None } else { Some(Self) })
-    }
-}
-impl Drop for DispatchGuard {
-    fn drop(&mut self) {
-        DISPATCHING_STATE.with(|busy| busy.set(false));
-    }
-}
 
 struct Window {
     client: RpcClient,
@@ -60,6 +51,7 @@ struct Window {
     requests: Requests,
     interactions: SessionInteraction,
     interaction_window: Option<super::interaction::InteractionWindow>,
+    attachments: attachment_host::Host,
 }
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -70,6 +62,7 @@ impl Window {
     fn poll(&mut self, hwnd: HWND) {
         self.drain();
         self.poll_interactions(hwnd);
+        self.poll_attachments(hwnd);
         self.settings_snapshot.poll();
         self.sync_controls();
         if !self.requests.disconnected && self.settings_snapshot.should_prompt() {
@@ -116,8 +109,12 @@ impl Window {
         self.interactions.reset(self.requests.generation);
         self.requests.older = None;
         self.model.active_session = Some(id.clone());
+        if let Ok(mut session) = self.attachments.session.lock() {
+            *session = Some(id.clone());
+        }
         self.settings_snapshot.open(Some(id.clone()));
         self.model.messages.clear();
+        self.update_attachments();
         self.clear_stream();
         self.last_sequence = 0;
         self.cursor = None;
@@ -283,6 +280,7 @@ impl Window {
                     request,
                     session_id,
                     text,
+                    attachment_ids,
                     outcome,
                 } => {
                     if self.model.active_session.as_deref() != Some(&session_id)
@@ -291,6 +289,13 @@ impl Window {
                         continue;
                     }
                     self.sending = false;
+                    let receipt = match &outcome {
+                        crate::rpc::SendOutcome::Message(value)
+                        | crate::rpc::SendOutcome::Queued(value) => value,
+                    };
+                    self.attachments
+                        .drafts
+                        .acknowledged(&session_id, &attachment_ids, receipt);
                     if read_control(self.control(EDITOR)) == text {
                         unsafe {
                             SetWindowTextW(self.control(EDITOR), wide("").as_ptr());
@@ -394,99 +399,3 @@ pub use appearance::run_native_chat_window;
 #[cfg(test)]
 #[path = "native_tests.rs"]
 mod tests;
-
-fn touches_state(message: u32) -> bool {
-    matches!(
-        message,
-        WM_CREATE
-            | WM_SIZE
-            | WM_TIMER
-            | WM_COMMAND
-            | WM_SETTINGCHANGE
-            | WM_SYSCOLORCHANGE
-            | WM_GETMINMAXINFO
-            | WM_ERASEBKGND
-            | WM_CTLCOLORSTATIC
-            | WM_CTLCOLOREDIT
-            | WM_CTLCOLORLISTBOX
-    )
-}
-
-unsafe extern "system" fn procedure(
-    hwnd: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    if message == WM_NCCREATE {
-        let create = &*(lparam as *const CREATESTRUCTW);
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, create.lpCreateParams as isize);
-    }
-    let pointer = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Window;
-    if message == WM_NCDESTROY {
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-        return DefWindowProcW(hwnd, message, wparam, lparam);
-    }
-    if pointer.is_null() {
-        return DefWindowProcW(hwnd, message, wparam, lparam);
-    }
-    // Native controls and modal pickers pump messages synchronously. A nested
-    // callback must not create another reference to Window until this borrow ends.
-    // Lifecycle messages deliberately bypass this guard: a nested DestroyWindow
-    // must always remove the tray icon, cancel the timer and terminate the loop.
-    let _guard = if touches_state(message) {
-        match DispatchGuard::enter() {
-            Some(guard) => Some(guard),
-            None => return DefWindowProcW(hwnd, message, wparam, lparam),
-        }
-    } else {
-        None
-    };
-    match message {
-        WM_CREATE => {
-            if create_controls(hwnd, &mut *pointer) {
-                0
-            } else {
-                -1
-            }
-        }
-        WM_SIZE => {
-            layout(hwnd, &*pointer);
-            0
-        }
-        WM_TIMER => {
-            (*pointer).poll(hwnd);
-            0
-        }
-        WM_COMMAND => {
-            command(hwnd, &mut *pointer, wparam);
-            (*pointer).sync_controls();
-            0
-        }
-        WM_GETMINMAXINFO => {
-            (*pointer).appearance.minimum(lparam);
-            0
-        }
-        WM_ERASEBKGND => (*pointer).appearance.erase(wparam, hwnd),
-        WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
-            (*pointer).appearance.color(message, wparam, lparam)
-        }
-        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE => {
-            (*pointer).appearance.refresh_colors();
-            InvalidateRect(hwnd, null(), 1);
-            0
-        }
-        WM_CLOSE => {
-            ShowWindow(hwnd, SW_HIDE);
-            0
-        }
-        WM_DESTROY => {
-            KillTimer(hwnd, 1);
-            tray::remove(hwnd);
-            PostQuitMessage(0);
-            0
-        }
-        _ if tray::handle_message(hwnd, message, wparam, lparam) => 0,
-        _ => DefWindowProcW(hwnd, message, wparam, lparam),
-    }
-}

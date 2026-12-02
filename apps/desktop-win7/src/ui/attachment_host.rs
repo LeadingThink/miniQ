@@ -1,0 +1,299 @@
+use super::{
+    attachments::{Action, AttachmentWindow, Row},
+    Window,
+};
+use crate::attachments::{
+    clipboard::{self, Block, Snapshot},
+    lifecycle::{CopyState, CopyTicket, Pending, Prepared, Ticket},
+    Drafts,
+};
+use std::{
+    path::PathBuf,
+    sync::{mpsc, Arc, Mutex},
+};
+use windows_sys::Win32::{
+    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    UI::{
+        Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
+        WindowsAndMessaging::*,
+    },
+};
+
+type Paste = (Option<String>, Result<Snapshot, String>, Option<Ticket>);
+struct PasteTarget {
+    sender: mpsc::Sender<Paste>,
+    session: Arc<Mutex<Option<String>>>,
+    capture: fn(HWND) -> Result<Option<Snapshot>, String>,
+    pending: Pending,
+}
+
+enum Job {
+    Draft(String, Result<Prepared, String>, Ticket),
+    Copy(CopyTicket, Result<Vec<Block>, String>),
+    Preview(Result<crate::preview::Prepared, String>),
+}
+pub(super) struct Host {
+    pub drafts: Drafts,
+    pub pending: Pending,
+    copying: CopyState,
+    choosing: bool,
+    window: Option<AttachmentWindow>,
+    actions: mpsc::Sender<Action>,
+    receive: mpsc::Receiver<Action>,
+    pasted: mpsc::Sender<Paste>,
+    paste_receive: mpsc::Receiver<Paste>,
+    pub session: Arc<Mutex<Option<String>>>,
+    jobs: mpsc::Sender<Job>,
+    completed: mpsc::Receiver<Job>,
+}
+impl Default for Host {
+    fn default() -> Self {
+        let (actions, receive) = mpsc::channel();
+        let (pasted, paste_receive) = mpsc::channel();
+        let (jobs, completed) = mpsc::channel();
+        Self {
+            drafts: Drafts::default(),
+            pending: Pending::default(),
+            copying: CopyState::default(),
+            choosing: false,
+            window: None,
+            actions,
+            receive,
+            pasted,
+            paste_receive,
+            jobs,
+            completed,
+            session: Arc::new(Mutex::new(None)),
+        }
+    }
+}
+impl Host {
+    pub(super) fn route(&self, message: &MSG) -> bool {
+        self.window
+            .as_ref()
+            .is_some_and(|window| window.route(message))
+    }
+}
+
+impl Window {
+    pub(super) fn show_attachments(&mut self, hwnd: HWND) {
+        if let Some(window) = &self.attachments.window {
+            window.reveal();
+        } else {
+            match AttachmentWindow::show(hwnd, self.attachments.actions.clone()) {
+                Ok(window) => self.attachments.window = Some(window),
+                Err(error) => self.status(&error),
+            }
+        }
+        self.update_attachments();
+    }
+    pub(super) fn update_attachments(&mut self) {
+        let mut rows = vec![];
+        if let Some(session) = &self.model.active_session {
+            for item in self.attachments.drafts.items(session) {
+                rows.push(Row {
+                    label: format!("草稿 · {} · {}", item.attachment.name, item.attachment.path),
+                    attachment: item.attachment.clone(),
+                    draft: Some(item.id),
+                });
+            }
+            for (label, messages) in [
+                ("历史", &self.model.messages),
+                ("排队", &self.interactions.queue),
+            ] {
+                for message in messages {
+                    for attachment in crate::attachments::from_message(message) {
+                        rows.push(Row {
+                            label: format!("{label} · {} · {}", attachment.name, attachment.path),
+                            attachment,
+                            draft: None,
+                        });
+                    }
+                }
+            }
+        }
+        if let Some(window) = &mut self.attachments.window {
+            window.update(self.model.active_session.clone(), rows);
+        }
+    }
+    pub(super) fn poll_attachments(&mut self, hwnd: HWND) {
+        while let Ok((session, result, ticket)) = self.attachments.paste_receive.try_recv() {
+            match (session, result, ticket) {
+                (Some(session), Ok(snapshot), Some(ticket)) => {
+                    let notify = self.attachments.jobs.clone();
+                    self.runtime.spawn_blocking(move || {
+                        let _ = notify.send(Job::Draft(session, snapshot.prepare(), ticket));
+                    });
+                    self.status("正在准备粘贴附件（不会自动发送）…");
+                    self.show_attachments(hwnd);
+                }
+                (_, Err(error), _) => self.status(&error),
+                _ => self.status("请先选择会话，再粘贴附件"),
+            }
+        }
+        let mut selected_this_poll = false;
+        while let Ok(action) = self.attachments.receive.try_recv() {
+            let notify = self.attachments.jobs.clone();
+            match action {
+                Action::Add(session) => {
+                    if self.attachments.choosing || selected_this_poll {
+                        continue;
+                    }
+                    selected_this_poll = true;
+                    self.attachments.choosing = true;
+                    let ticket = self.attachments.pending.begin(&session);
+                    let selected = choose_files(hwnd);
+                    self.attachments.choosing = false;
+                    match selected {
+                        Ok(paths) if !paths.is_empty() => {
+                            self.runtime.spawn_blocking(move || {
+                                let result =
+                                    crate::attachments::validate_files(paths).map(Prepared::from);
+                                let _ = notify.send(Job::Draft(session, result, ticket));
+                            });
+                        }
+                        Err(error) => self.status(&error),
+                        _ => {}
+                    }
+                }
+                Action::Remove(session, id) => self.attachments.drafts.remove(&session, &[id]),
+                Action::Copy(attachment, image, sequence) => {
+                    let ticket = self.attachments.copying.begin(sequence);
+                    self.runtime.spawn_blocking(move || {
+                        let _ = notify.send(Job::Copy(
+                            ticket,
+                            clipboard::prepare_copy(&[attachment.path], image),
+                        ));
+                    });
+                }
+                Action::Preview(attachment) => {
+                    self.runtime.spawn_blocking(move || {
+                        let _ = notify.send(Job::Preview(crate::preview::prepare_path(
+                            PathBuf::from(attachment.path),
+                        )));
+                    });
+                }
+            }
+        }
+        while let Ok(job) = self.attachments.completed.try_recv() {
+            let result = match job {
+                Job::Draft(session, result, _ticket) => result.map(|items| {
+                    self.attachments.drafts.add_prepared(session, items);
+                }),
+                Job::Copy(ticket, result) => result.and_then(|blocks| {
+                    clipboard::publish(hwnd, blocks, &self.attachments.copying, ticket)
+                }),
+                Job::Preview(result) => {
+                    result.and_then(|prepared| crate::preview::open_prepared(hwnd, prepared))
+                }
+            };
+            if let Err(error) = result {
+                self.status(&error);
+            }
+        }
+        self.update_attachments();
+    }
+}
+
+pub(super) unsafe fn subclass(editor: HWND, host: &Host) -> bool {
+    let sender = Box::into_raw(Box::new(PasteTarget {
+        sender: host.pasted.clone(),
+        session: host.session.clone(),
+        capture: clipboard::capture,
+        pending: host.pending.clone(),
+    }));
+    if SetWindowSubclass(editor, Some(editor_proc), 1, sender as usize) == 0 {
+        drop(Box::from_raw(sender));
+        return false;
+    }
+    true
+}
+unsafe extern "system" fn editor_proc(
+    hwnd: HWND,
+    message: u32,
+    wp: WPARAM,
+    lp: LPARAM,
+    id: usize,
+    data: usize,
+) -> LRESULT {
+    if message == WM_NCDESTROY {
+        RemoveWindowSubclass(hwnd, Some(editor_proc), id);
+        drop(Box::from_raw(data as *mut PasteTarget));
+    } else if message == WM_PASTE
+        || message == WM_CHAR && wp == 22
+        || message == WM_KEYDOWN
+            && wp == 0x2d
+            && windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x10) < 0
+    {
+        let target = &*(data as *const PasteTarget);
+        let session = target.session.lock().ok().and_then(|v| v.clone());
+        let sender = target.sender.clone();
+        let capture = target.capture;
+        let ticket = session
+            .as_deref()
+            .map(|session| target.pending.begin(session));
+        match capture(hwnd) {
+            Ok(None) => {}
+            result => {
+                let result = result.and_then(|v| v.ok_or_else(|| "剪贴板没有附件".into()));
+                let _ = sender.send((session, result, ticket));
+                return 0;
+            }
+        }
+    }
+    DefSubclassProc(hwnd, message, wp, lp)
+}
+
+fn file_dialog(
+    owner: HWND,
+    buffer: &mut [u16],
+) -> windows_sys::Win32::UI::Controls::Dialogs::OPENFILENAMEW {
+    use windows_sys::Win32::UI::Controls::Dialogs::*;
+    OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrFile: buffer.as_mut_ptr(),
+        nMaxFile: buffer.len() as u32,
+        Flags: OFN_EXPLORER
+            | OFN_ALLOWMULTISELECT
+            | OFN_FILEMUSTEXIST
+            | OFN_PATHMUSTEXIST
+            | OFN_NOCHANGEDIR,
+        ..Default::default()
+    }
+}
+fn choose_files(owner: HWND) -> Result<Vec<PathBuf>, String> {
+    use windows_sys::Win32::UI::Controls::Dialogs::*;
+    if owner.is_null() {
+        return Err("文件选择器需要有效的所属窗口".into());
+    }
+    let mut buffer = vec![0u16; 1024 * 1024];
+    let mut dialog = file_dialog(owner, &mut buffer);
+    if unsafe { GetOpenFileNameW(&mut dialog) } == 0 {
+        let error = unsafe { CommDlgExtendedError() };
+        return if error == 0 {
+            Ok(vec![])
+        } else {
+            Err(format!("选择文件失败（未添加任何文件）：0x{error:08X}"))
+        };
+    }
+    let mut parts = vec![];
+    for part in buffer.split(|v| *v == 0) {
+        if part.is_empty() {
+            break;
+        }
+        parts.push(String::from_utf16(part).map_err(|_| "文件路径 UTF-16 无效")?);
+    }
+    if parts.len() == 1 {
+        return Ok(vec![PathBuf::from(&parts[0])]);
+    }
+    let directory = parts.first().ok_or("文件选择为空")?;
+    Ok(parts[1..]
+        .iter()
+        .map(|name| PathBuf::from(directory).join(name))
+        .collect())
+}
+
+#[cfg(test)]
+#[path = "attachment_tests.rs"]
+mod tests;

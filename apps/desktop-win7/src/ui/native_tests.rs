@@ -3,7 +3,7 @@ use crate::{connection::LocalDaemonEndpoint, controller::RequestKind};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
 use std::{
-    ptr::null_mut,
+    ptr::{null, null_mut},
     time::{Duration, Instant},
 };
 use tokio_tungstenite::tungstenite::Message;
@@ -71,6 +71,7 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
             requests: Requests::default(),
             interactions: SessionInteraction::default(),
             interaction_window: None,
+            attachments: Default::default(),
         };
         state.model.active_session = Some("a".into());
         let hwnd = unsafe {
@@ -94,14 +95,47 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
         unsafe {
             SetWindowTextW(state.control(EDITOR), wide("original").as_ptr());
         }
+        // Queued paste and worker preparation both gate SEND without consuming input.
+        let queued = state.attachments.pending.begin("a");
+        let preparing = state.attachments.pending.begin("a");
+        for ticket in [queued, preparing] {
+            state.sync_controls();
+            assert_eq!(
+                unsafe {
+                    windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(
+                        state.control(SEND),
+                    )
+                },
+                0
+            );
+            command(hwnd, &mut state, SEND);
+            assert!(!state.sending);
+            assert!(state.requests.send.is_none());
+            assert_eq!(read_control(state.control(EDITOR)), "original");
+            drop(ticket);
+        }
+        assert!(!state.attachments.pending.busy("a"));
         let request = state.requests.begin(RequestKind::Send);
+        let attachment = crate::attachments::Attachment {
+            path: "C:/original.png".into(),
+            name: "original.png".into(),
+            mime_type: None,
+        };
+        state
+            .attachments
+            .drafts
+            .add("a".into(), vec![attachment.clone()]);
+        let (attachment_ids, attachments) = state.attachments.drafts.snapshot("a");
         state.sending = true;
         state.interactions.begin_send();
         state.command(Command::Send {
             request,
             session_id: "a".into(),
             text: "original".into(),
+            attachments,
+            attachment_ids,
         });
+        state.attachments.drafts.add("a".into(), vec![attachment]);
         state.sync_controls();
         unsafe {
             use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
@@ -132,6 +166,10 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
             std::thread::yield_now();
         }
         assert!(state.requests.send.is_none());
+        assert_eq!(
+            state.attachments.drafts.items("a").len(),
+            if success { 1 } else { 2 }
+        );
         assert!(state.requests.can_navigate());
         assert_eq!(
             read_control(state.control(EDITOR)),
