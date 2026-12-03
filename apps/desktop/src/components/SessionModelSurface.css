@@ -34,6 +34,7 @@
   overflow: visible;
 }
 .session-model-dialog .session-model-popover .model-picker-list > button,
+.session-model-dialog .session-model-popover .model-picker-row > [role="option"],
 .session-model-dialog .session-model-popover .model-picker-row > button {
   display: flex;
   min-height: 44px;

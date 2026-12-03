@@ -513,7 +513,7 @@ export function SessionModelControls({
                     const selected = id === selectedModel;
                     return (
                       <div className={`model-picker-row${selected ? " selected" : ""}${id === hovered ? " active" : ""}`} key={id}>
-                        <button type="button" role="option" aria-label={id} aria-selected={selected} aria-haspopup="menu" disabled={disabled} title={id} className={id === hovered ? "active" : undefined} onFocus={(event) => openSubmenu(id, event.currentTarget)} onClick={() => { closeSubmenu(); const effort = id === currentModel ? currentEffort : null; void applySelection(id, effort); }}>
+                        <div role="option" tabIndex={disabled ? -1 : 0} aria-disabled={disabled} aria-label={id} aria-selected={selected} aria-haspopup="menu" title={id} className={id === hovered ? "active" : undefined} onKeyDown={(event) => { if (!disabled && event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }} onFocus={(event) => { if (event.target === event.currentTarget) openSubmenu(id, event.currentTarget); }} onClick={() => { if (disabled) return; closeSubmenu(); const effort = id === currentModel ? currentEffort : null; void applySelection(id, effort); }}>
                           <span
                             className="model-picker-hover-target"
                             onMouseEnter={(event) => openSubmenu(id, event.currentTarget.parentElement)}
@@ -523,7 +523,7 @@ export function SessionModelControls({
                             <ModelIntelligenceBadge metric={intelligence.models?.[id]} status={intelligence.status} />
                             <ModelPerformanceIndicator modelId={id} metric={performance?.models?.[id]} />
                           </span>
-                        </button>
+                        </div>
                         <button
                           type="button"
                           className="model-picker-favorite"
@@ -561,17 +561,19 @@ export function SessionModelControls({
                 const selected = id === selectedModel;
                 return (
                   <div className={`model-picker-row${selected ? " selected" : ""}${id === hovered ? " active" : ""}`} key={id}>
-                    <button
-                      type="button"
+                    <div
+                      tabIndex={disabled ? -1 : 0}
                       role="option"
                       aria-label={id}
                       aria-selected={selected}
                       aria-haspopup="menu"
-                      disabled={disabled}
+                      aria-disabled={disabled}
                       title={id}
                       className={id === hovered ? "active" : undefined}
-                      onFocus={mobile ? undefined : (event) => openSubmenu(id, event.currentTarget)}
+                      onKeyDown={(event) => { if (!disabled && event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }}
+                      onFocus={mobile ? undefined : (event) => { if (event.target === event.currentTarget) openSubmenu(id, event.currentTarget); }}
                       onClick={() => {
+                        if (disabled) return;
                         closeSubmenu();
                         // 同一模型再点一次时保留已选档位，换模型才回到默认。
                         const effort = id === currentModel ? currentEffort : null;
@@ -594,7 +596,7 @@ export function SessionModelControls({
                         <ModelIntelligenceBadge metric={intelligence.models?.[id]} status={intelligence.status} />
                         <ModelPerformanceIndicator modelId={id} metric={performance?.models?.[id]} />
                       </span>
-                    </button>
+                    </div>
                     {mobile && hovered === id && (
                       <div className="model-picker-inline-effort" aria-label="思考强度">
                         <span className="model-picker-effort-title">思考强度</span>

@@ -2,12 +2,15 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { MobileModelPicker } from "./MobileModelPicker";
+import { openExternalUrl } from "../externalLinks";
+
+vi.mock("../externalLinks", () => ({ openExternalUrl: vi.fn().mockResolvedValue(undefined) }));
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
-beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ code: "0", data: { total: 1, models: [{ model_id: "gpt-test", aa_intelligence_index: 49, aa_index_version: "v5.0.2" }] } }) })));
+beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ code: "0", data: { total: 1, models: [{ model_id: "gpt-test", aa_intelligence_index: 49, aa_index_version: "v5.0.2", aa_index_id: "gpt-test-aa" }] } }) })));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("shows public intelligence scores after model names without changing option names", async () => {
@@ -27,6 +30,20 @@ const openPicker = () => {
   fireEvent.click(trigger);
   return trigger;
 };
+
+it("opens score details without changing the model or dismissing the picker", async () => {
+  const models = catalog();
+  render(<MobileModelPicker catalog={models} disabled={false} />);
+  openPicker();
+  const link = await screen.findByRole("link", { name: "智能分 49 · AA v5" });
+  expect(link.closest("button")).toBeNull();
+  fireEvent.click(link);
+  expect(openExternalUrl).toHaveBeenCalledWith("https://artificialanalysis.ai/zh/models/gpt-test-aa");
+  expect(models.selectModel).not.toHaveBeenCalled();
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("option", { name: "gemini-test" }), { key: "Enter" });
+  expect(models.selectModel).toHaveBeenCalledWith("gemini-test");
+});
 
 it("opens a modal outside the header stacking context and focuses its search", () => {
   const modal = vi.spyOn(HTMLDialogElement.prototype, "showModal");

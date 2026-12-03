@@ -396,6 +396,8 @@
 .mobile-chat-model-results [aria-selected="true"] {
   background: var(--bg-active);
 }
+.mobile-chat-model-results [role="option"] { cursor: pointer; }
+.mobile-chat-model-results [role="option"]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
 .mobile-chat-history,
 .mobile-chat-jump {
   display: block;

@@ -26,10 +26,10 @@ it("preserves catalog order while scores are unavailable", () => {
 it("reads all pages, keeps namespace IDs and zero scores, and omits unscored rows", async () => {
   const first = Array.from({ length: 48 }, (_, index) => ({ model_id: `model-${index}` }));
   const fetcher = vi.fn().mockResolvedValueOnce(response(first, 49)).mockResolvedValueOnce(response([
-    { model_id: "hy/test", aa_intelligence_index: 0, aa_index_version: "v5.0.2", aa_intelligence_desc: "测试" },
+    { model_id: "hy/test", aa_intelligence_index: 0, aa_index_version: "v5.0.2", aa_intelligence_desc: "测试", aa_index_id: "claude-fable-5-1", aa_updated_at: 1796124324 },
   ], 49));
   vi.stubGlobal("fetch", fetcher);
-  expect(await loadModelIntelligence()).toEqual({ models: { "hy/test": { score: 0, version: "v5.0.2", description: "测试" } } });
+  expect(await loadModelIntelligence()).toEqual({ models: { "hy/test": { score: 0, version: "v5.0.2", description: "测试", indexId: "claude-fable-5-1", updatedAt: 1796124324 } } });
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(fetcher.mock.calls[1][0]).toContain("page=2&page_size=48");
   expect(fetcher.mock.calls[0][1]).toMatchObject({ credentials: "omit", redirect: "error" });

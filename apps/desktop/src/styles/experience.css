@@ -231,6 +231,7 @@
 .model-picker-row.selected {
   background: var(--bg-hover);
 }
+.model-picker-row > [role="option"],
 .model-picker-row > button {
   flex: 1;
   min-width: 0;
@@ -252,9 +253,12 @@
   column-gap: 8px;
   width: 100%;
 }
-.model-picker-row > button[aria-selected="true"] {
+.model-picker-row > [role="option"][aria-selected="true"] {
   color: var(--text);
 }
+.model-picker-row > [role="option"] { cursor: pointer; }
+.model-picker-row > [role="option"]:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.model-picker-row > [role="option"][aria-disabled="true"] { cursor: default; opacity: .5; }
 .model-picker-row.selected .model-picker-name {
   color: var(--ok);
 }

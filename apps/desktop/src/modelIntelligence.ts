@@ -3,8 +3,20 @@ import type { RpcClient } from "./rpc";
 
 export const MODEL_INTELLIGENCE_ENDPOINT = "https://oneapi.zaiwenai.com/v1/models/details";
 export const MODEL_INTELLIGENCE_DEV_PREFIX = "/__miniq_intelligence_api";
-export type ModelIntelligence = { score: number; version: string | null; description: string | null };
+export type ModelIntelligence = { score: number; version: string | null; description: string | null; indexId?: string | null; updatedAt?: number | null };
 export type ModelIntelligenceResult = { models: Record<string, ModelIntelligence> };
+
+/** The public API contains descriptions with UTF-8 bytes stored as Latin-1 characters. */
+export function normalizeIntelligenceDescription(description: string): string {
+  return description.replace(/(?:[\u00c2-\u00df][\u0080-\u00bf]|[\u00e0-\u00ef][\u0080-\u00bf]{2}|[\u00f0-\u00f4][\u0080-\u00bf]{3})+/g, (encoded) => {
+    const bytes = Uint8Array.from(encoded, (character) => character.charCodeAt(0));
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return encoded;
+    }
+  });
+}
 
 /** Highest intelligence first; keep ties and unscored models in catalog order. */
 export function sortModelsByIntelligence(models: readonly string[], metrics?: Record<string, ModelIntelligence>): string[] {
@@ -49,7 +61,7 @@ export async function loadModelIntelligence(client?: RpcClient): Promise<ModelIn
       seen.add(row.model_id);
       const score = row.aa_intelligence_index;
       if (typeof score === "number" && Number.isFinite(score) && score >= 0) {
-        models[row.model_id] = { score, version: typeof row.aa_index_version === "string" ? row.aa_index_version : null, description: typeof row.aa_intelligence_desc === "string" ? row.aa_intelligence_desc : null };
+        models[row.model_id] = { score, version: typeof row.aa_index_version === "string" ? row.aa_index_version : null, description: typeof row.aa_intelligence_desc === "string" ? row.aa_intelligence_desc : null, indexId: typeof row.aa_index_id === "string" ? row.aa_index_id : null, updatedAt: typeof row.aa_updated_at === "number" ? row.aa_updated_at : null };
       }
     }
     if (seen.size > total) throw new Error("智能分目录超出总数");

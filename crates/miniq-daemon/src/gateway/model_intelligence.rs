@@ -28,7 +28,9 @@ struct Row {
     #[serde(default)]
     aa_intelligence_index: Value,
     aa_index_version: Option<String>,
+    aa_index_id: Option<String>,
     aa_intelligence_desc: Option<String>,
+    aa_updated_at: Option<f64>,
 }
 
 pub(super) async fn intelligence(raw: Option<Value>) -> Result<Value, RpcError> {
@@ -111,7 +113,9 @@ async fn read_pages(endpoint: &str) -> Result<Value, RpcError> {
                         json!({
                             "score": score,
                             "version": row.aa_index_version,
+                            "indexId": row.aa_index_id,
                             "description": row.aa_intelligence_desc,
+                            "updatedAt": row.aa_updated_at,
                         }),
                     );
                 }

@@ -80,7 +80,7 @@ async fn intelligence_reads_every_page_with_fixed_query_and_no_credentials() {
     assert_eq!(result["models"].as_object().unwrap().len(), 50);
     assert_eq!(
         result["models"]["vendor/model-0"],
-        json!({"score":0.0,"version":null,"description":null})
+        json!({"score":0.0,"version":null,"description":null,"indexId":null,"updatedAt":null})
     );
     assert_eq!(result["models"]["org/nested/model"]["score"], 23.5);
     let requests = fixture.requests.lock().unwrap();
@@ -124,16 +124,16 @@ async fn intelligence_omits_invalid_scores_and_preserves_metadata() {
             row("string", json!("12")),
             row("boolean", json!(true)),
             row("object", json!({"value":10})),
-            json!({"model_id":"vendor/model", "aa_intelligence_index":42.5,
-            "aa_index_version":"v4", "aa_intelligence_desc":"智能指数说明"}),
+            json!({"model_id":"vendor/model", "aa_intelligence_index":42.5,"aa_index_id":"claude-fable-5-1",
+            "aa_index_version":"v4", "aa_intelligence_desc":"智能指数说明", "aa_updated_at":1796124324}),
         ],
     )])
     .await;
     assert_eq!(
         intelligence_for(&fixture.endpoint).await.unwrap(),
         json!({"models":{
-            "zero":{"score":0.0,"version":null,"description":null},
-            "vendor/model":{"score":42.5,"version":"v4","description":"智能指数说明"}
+            "zero":{"score":0.0,"version":null,"description":null,"indexId":null,"updatedAt":null},
+            "vendor/model":{"score":42.5,"version":"v4","description":"智能指数说明","indexId":"claude-fable-5-1","updatedAt":1796124324.0}
         }})
     );
 }

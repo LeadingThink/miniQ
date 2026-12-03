@@ -59,22 +59,23 @@ function ModelDialog({ catalog, id, trigger, onClose }: { catalog: Catalog; id: 
     <ModelRankingLink />
     <input ref={input} className="mobile-chat-model-search" aria-label="搜索模型" placeholder="搜索文本模型" type="search"
       value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {
-        if (event.key === "ArrowDown") { event.preventDefault(); results.current?.querySelector<HTMLButtonElement>("[role=option]")?.focus(); }
+        if (event.key === "ArrowDown") { event.preventDefault(); results.current?.querySelector<HTMLElement>("[role=option]")?.focus(); }
       }} />
     <div ref={results} className="mobile-chat-model-results" role="listbox" aria-label="可用文本模型" onKeyDown={(event) => {
-      const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=option]")];
-      const current = items.indexOf(event.target as HTMLButtonElement);
+      const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=option]")];
+      const current = items.indexOf(event.target as HTMLElement);
       const next = event.key === "ArrowDown" ? Math.min(current + 1, items.length - 1)
         : event.key === "ArrowUp" ? Math.max(current - 1, 0)
           : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : null;
       if (next !== null) { event.preventDefault(); items[next]?.focus(); }
     }}>
-      {options.map((model) => <button type="button" role="option" aria-label={model} aria-selected={model === catalog.model} key={model}
+      {options.map((model) => <div tabIndex={0} role="option" aria-label={model} aria-selected={model === catalog.model} key={model}
+        onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); event.currentTarget.click(); } }}
         onClick={() => { catalog.selectModel(model); onClose(); }}>
         <span className="mobile-chat-model-option-name">{model}</span>
         <ModelIntelligenceBadge metric={intelligence.models?.[model]} status={intelligence.status} />
         {model === catalog.model && <Check size={16} aria-hidden="true" />}
-      </button>)}
+      </div>)}
       {!options.length && <p role="status">没有匹配的文本模型</p>}
     </div>
   </dialog>, document.body);
