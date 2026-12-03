@@ -94,8 +94,8 @@ async fn memory_write_needs_approval_then_search_finds_it() {
     call(
         &mut ws,
         "mode0",
-        "settings.update",
-        json!({"approvalMode": "alwaysAsk"}),
+        "session.approval.update",
+        json!({"sessionId": sess_id, "mode": "alwaysAsk"}),
     )
     .await;
 

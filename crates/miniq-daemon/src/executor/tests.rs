@@ -602,7 +602,13 @@ fn mcp_call_request(server: &str) -> ToolCallRequest {
 async fn rt07_disabled_mcp_server_call_is_rejected_before_approval() {
     let (_dir, state, executor) =
         effective_set_fixture(PermissionPolicy::Inherit, vec![mcp_server("mock", false)]);
-    state.settings.lock().unwrap().approval_mode = miniq_protocol::ApprovalMode::AlwaysAsk;
+    state
+        .store
+        .set_session_approval_mode(
+            &executor.session_id,
+            Some(miniq_protocol::ApprovalMode::AlwaysAsk),
+        )
+        .unwrap();
     let mut events = state.events.subscribe();
 
     assert!(!executor.specs().iter().any(|spec| spec.name == "mcp_call"));
@@ -700,7 +706,13 @@ command = "/nonexistent/mcp"
 async fn enabled_mcp_call_goes_through_decide_approval() {
     let (_dir, state, executor) =
         effective_set_fixture(PermissionPolicy::DontAsk, vec![mcp_server("mock", true)]);
-    state.settings.lock().unwrap().approval_mode = miniq_protocol::ApprovalMode::AlwaysAsk;
+    state
+        .store
+        .set_session_approval_mode(
+            &executor.session_id,
+            Some(miniq_protocol::ApprovalMode::AlwaysAsk),
+        )
+        .unwrap();
     let output = tokio::time::timeout(
         Duration::from_secs(2),
         executor.execute(&mcp_call_request("mock")),
@@ -712,7 +724,13 @@ async fn enabled_mcp_call_goes_through_decide_approval() {
 
     let (_dir, state, executor) =
         effective_set_fixture(PermissionPolicy::Inherit, vec![mcp_server("mock", true)]);
-    state.settings.lock().unwrap().approval_mode = miniq_protocol::ApprovalMode::AlwaysAsk;
+    state
+        .store
+        .set_session_approval_mode(
+            &executor.session_id,
+            Some(miniq_protocol::ApprovalMode::AlwaysAsk),
+        )
+        .unwrap();
     let mut events = state.events.subscribe();
     let task = tokio::spawn(async move { executor.execute(&mcp_call_request("mock")).await });
     let approval = tokio::time::timeout(Duration::from_secs(2), async {

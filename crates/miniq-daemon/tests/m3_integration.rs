@@ -137,8 +137,8 @@ async fn plan_document_artifact_flow() {
     call(
         &mut ws,
         "mode0",
-        "settings.update",
-        json!({"approvalMode": "alwaysAsk"}),
+        "session.approval.update",
+        json!({"sessionId": sess_id, "mode": "alwaysAsk"}),
     )
     .await;
 
@@ -244,7 +244,6 @@ async fn check_ask_user_waits_for_answer(auto_continue_enabled: bool) {
         "question-mode",
         "settings.update",
         json!({
-            "approvalMode": "fullAccess",
             "questionPreferences": {"autoContinueEnabled": auto_continue_enabled, "questionTimeoutMinutes": 10}
         }),
     )
@@ -322,8 +321,8 @@ async fn checkpoint_rollback_restores_file() {
     call(
         &mut ws,
         "mode0",
-        "settings.update",
-        json!({"approvalMode": "alwaysAsk"}),
+        "session.approval.update",
+        json!({"sessionId": sess_id, "mode": "alwaysAsk"}),
     )
     .await;
 
@@ -401,8 +400,8 @@ async fn rollback_removes_file_that_did_not_exist() {
     call(
         &mut ws,
         "mode0",
-        "settings.update",
-        json!({"approvalMode": "alwaysAsk"}),
+        "session.approval.update",
+        json!({"sessionId": sess_id, "mode": "alwaysAsk"}),
     )
     .await;
 

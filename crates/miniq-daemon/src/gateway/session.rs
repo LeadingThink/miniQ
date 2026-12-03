@@ -30,9 +30,15 @@ struct CreateParams {
     title: Option<String>,
     #[serde(default)]
     model_settings: Option<miniq_protocol::SessionModelSettings>,
+    #[serde(default)]
+    approval_mode: Option<miniq_protocol::ApprovalMode>,
 }
 
-pub(super) async fn create(state: &AppState, raw: Option<Value>) -> Result<Value, RpcError> {
+pub(super) async fn create(
+    state: &AppState,
+    raw: Option<Value>,
+    actor: Option<&str>,
+) -> Result<Value, RpcError> {
     let input: CreateParams = params(raw)?;
     state
         .store
@@ -52,9 +58,13 @@ pub(super) async fn create(state: &AppState, raw: Option<Value>) -> Result<Value
     let selection = crate::session_models::snapshot_selection(baseline, selection);
     let automatic_title = input.title.is_none();
     let title = input.title.unwrap_or_else(|| "New session".to_string());
+    let previous = state.settings.lock().unwrap().approval_mode;
+    let mode = input
+        .approval_mode
+        .unwrap_or(miniq_protocol::ApprovalMode::FullAccess);
     let session = state
         .store
-        .create_session_with_model_settings(&input.workspace_id, &title, Some(&selection))
+        .create_session_with_settings(&input.workspace_id, &title, Some(&selection), mode)
         .map_err(store_err)?;
     if automatic_title {
         state
@@ -66,6 +76,9 @@ pub(super) async fn create(state: &AppState, raw: Option<Value>) -> Result<Value
         session_id: session.id.clone(),
         status: session.status,
     });
+    if actor.is_some() {
+        super::session_approval::notify_change(state, &session.id, Some(mode), actor, previous);
+    }
     crate::hooks::spawn_event(
         state,
         &session.id,

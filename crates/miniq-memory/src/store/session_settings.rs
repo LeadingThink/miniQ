@@ -225,7 +225,10 @@ mod tests {
             store.session_approval_mode(&a.id).unwrap(),
             Some(miniq_protocol::ApprovalMode::AlwaysAsk)
         );
-        assert_eq!(store.session_approval_mode(&b.id).unwrap(), None);
+        assert_eq!(
+            store.session_approval_mode(&b.id).unwrap(),
+            Some(miniq_protocol::ApprovalMode::FullAccess)
+        );
         assert_eq!(store.session_model_settings(&a.id).unwrap(), settings);
         assert_eq!(store.session_plan(&a.id).unwrap()[0].content, "check");
         assert!(store.session_plan(&b.id).unwrap().is_empty());
@@ -234,6 +237,30 @@ mod tests {
         assert!(store
             .set_session_model_settings("missing", &settings)
             .is_err());
+    }
+
+    #[test]
+    fn new_session_permissions_do_not_change_existing_or_legacy_sessions() {
+        use miniq_protocol::ApprovalMode;
+        let store = Store::open_in_memory().unwrap();
+        let workspace = store.create_workspace("/fixture", "fixture").unwrap();
+        let legacy = store.create_session(&workspace.id, "legacy").unwrap();
+        store.set_session_approval_mode(&legacy.id, None).unwrap();
+        for mode in [ApprovalMode::AlwaysAsk, ApprovalMode::Auto] {
+            let restricted = store
+                .create_session_with_settings(&workspace.id, "restricted", None, mode)
+                .unwrap();
+            let fresh = store.create_session(&workspace.id, "fresh").unwrap();
+            assert_eq!(
+                store.session_approval_mode(&restricted.id).unwrap(),
+                Some(mode)
+            );
+            assert_eq!(
+                store.session_approval_mode(&fresh.id).unwrap(),
+                Some(ApprovalMode::FullAccess)
+            );
+        }
+        assert_eq!(store.session_approval_mode(&legacy.id).unwrap(), None);
     }
 
     #[test]

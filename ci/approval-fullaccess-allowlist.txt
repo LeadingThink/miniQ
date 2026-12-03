@@ -5,6 +5,10 @@
 crates/miniq-daemon/src/executor/approval.rs
 crates/miniq-daemon/src/executor/permission_tests.rs
 crates/miniq-daemon/src/gateway/session_approval.rs
+# new sessions snapshot full access unless the creator explicitly selects a lower mode
+crates/miniq-daemon/src/gateway/session.rs
+crates/miniq-memory/src/store/workspaces.rs
+crates/miniq-memory/src/store/session_settings.rs
 # external path access for the turn / sub-agents, bypassPermissions guard
 crates/miniq-daemon/src/turn.rs
 crates/miniq-daemon/src/agent_tasks.rs

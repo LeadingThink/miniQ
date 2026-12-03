@@ -1,4 +1,4 @@
-use miniq_protocol::{Session, SessionModelSettings, SessionStatus, Workspace};
+use miniq_protocol::{ApprovalMode, Session, SessionModelSettings, SessionStatus, Workspace};
 use rusqlite::{params, OptionalExtension};
 
 use super::row_mappers::{row_to_session, row_to_workspace};
@@ -70,6 +70,21 @@ impl Store {
         title: &str,
         model_settings: Option<&SessionModelSettings>,
     ) -> Result<Session> {
+        self.create_session_with_settings(
+            workspace_id,
+            title,
+            model_settings,
+            ApprovalMode::FullAccess,
+        )
+    }
+
+    pub fn create_session_with_settings(
+        &self,
+        workspace_id: &str,
+        title: &str,
+        model_settings: Option<&SessionModelSettings>,
+        approval_mode: ApprovalMode,
+    ) -> Result<Session> {
         let mut conn = self.conn.lock().unwrap();
         let transaction = conn.transaction()?;
         let now = now_iso();
@@ -109,6 +124,10 @@ impl Store {
             "INSERT INTO session_model_settings (session_id, settings_json)
              SELECT ?1, COALESCE(?3, (SELECT settings_json FROM workspace_model_settings WHERE workspace_id = ?2), '{}')",
             params![session.id, workspace_id, model_settings.map(serde_json::to_string).transpose()?],
+        )?;
+        transaction.execute(
+            "INSERT INTO session_approval_settings (session_id, mode) VALUES (?1, ?2)",
+            params![session.id, serde_json::to_value(approval_mode)?.as_str()],
         )?;
         transaction.commit()?;
         Ok(session)

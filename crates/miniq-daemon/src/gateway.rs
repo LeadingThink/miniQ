@@ -220,7 +220,7 @@ async fn dispatch_from(
         "schedule.delete" => schedule::delete(state, req.params),
         "schedule.runNow" => schedule::run_now(state, req.params),
         "schedule.runs" => schedule::runs(state, req.params),
-        "session.create" => session::create(state, req.params).await,
+        "session.create" => session::create(state, req.params, remote_actor.as_deref()).await,
         "session.fork" => session::fork(state, req.params),
         "session.list" => session::list(state, req.params),
         "session.open" => common::blocking_read(state, req.params, session::open).await,

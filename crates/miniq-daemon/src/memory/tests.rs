@@ -222,10 +222,16 @@ async fn memory_extraction_respects_approval_and_uses_source_evidence() {
         .record_turn_outcome(&session, "completed", None)
         .unwrap();
     let job = state.store.claim_memory_job().unwrap().unwrap();
-    state.settings.lock().unwrap().approval_mode = miniq_protocol::ApprovalMode::AlwaysAsk;
+    state
+        .store
+        .set_session_approval_mode(&session, Some(miniq_protocol::ApprovalMode::AlwaysAsk))
+        .unwrap();
     assert!(worker::process(&state, &job).await.is_err());
     assert!(mock.requests.lock().unwrap().is_empty());
-    state.settings.lock().unwrap().approval_mode = miniq_protocol::ApprovalMode::Auto;
+    state
+        .store
+        .set_session_approval_mode(&session, Some(miniq_protocol::ApprovalMode::Auto))
+        .unwrap();
     worker::process(&state, &job).await.unwrap();
     let rows = state.store.search_memories(Some(&ws), "报告", 10).unwrap();
     assert_eq!(rows.len(), 1);

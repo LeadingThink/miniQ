@@ -3,7 +3,7 @@ import { App } from "@capacitor/app";
 import { errorMessage } from "../errorMessage";
 import { resolveConnection } from "../rpc";
 import type { RpcClient } from "../rpc";
-import type { ApprovalMode, HealthStatus } from "../types";
+import type { HealthStatus } from "../types";
 
 interface ConnectionOptions {
   client: RpcClient;
@@ -17,7 +17,6 @@ interface ConnectAttemptOptions extends ConnectionOptions {
   isDisposed: () => boolean;
   onConnected: (connected: boolean) => void;
   onHealth: (health: HealthStatus) => void;
-  onApprovalMode: (mode: ApprovalMode) => void;
   onProviderConfigured: (configured: boolean) => void;
   onDeviceName: (name: string | null) => void;
   onPhase: (phase: ConnectionPhase) => void;
@@ -79,13 +78,11 @@ async function connectWithRetry(
       options.onPhase("connected");
       options.onHealth(await options.client.call<HealthStatus>("daemon.health"));
       const settings = await options.client.call<{
-        approvalMode?: ApprovalMode;
         provider?: { hasApiKey?: boolean } | null;
         remoteAccess?: { deviceName?: string };
       }>(
         "settings.get",
       );
-      if (settings.approvalMode) options.onApprovalMode(settings.approvalMode);
       options.onProviderConfigured(Boolean(settings.provider?.hasApiKey));
       options.onDeviceName(settings.remoteAccess?.deviceName?.trim() || null);
       await options.refreshWorkspaces();
@@ -116,7 +113,6 @@ export function useDaemonConnection(options: ConnectionOptions) {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [phase, setPhase] = useState<ConnectionPhase>("connecting");
   const [connectionEpoch, setConnectionEpoch] = useState(0);
-  const [approvalMode, setApprovalMode] = useState<ApprovalMode>("auto");
   const [providerConfigured, setProviderConfigured] = useState<boolean | null>(null);
   const [deviceName, setDeviceName] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -147,7 +143,6 @@ export function useDaemonConnection(options: ConnectionOptions) {
           isDisposed: () => disposed,
           onConnected: setConnected,
           onHealth: setHealth,
-          onApprovalMode: setApprovalMode,
           onProviderConfigured: setProviderConfigured,
           onDeviceName: setDeviceName,
           onPhase: setPhase,
@@ -245,20 +240,6 @@ export function useDaemonConnection(options: ConnectionOptions) {
 
   const retryConnection = useCallback(async () => { await recoveryRef.current?.(); }, []);
 
-  const changeApprovalMode = useCallback(
-    async (mode: ApprovalMode) => {
-      const previous = approvalMode;
-      setApprovalMode(mode);
-      try {
-        await client.call("settings.update", { approvalMode: mode });
-      } catch (error) {
-        setApprovalMode(previous);
-        onError(errorMessage(error));
-      }
-    },
-    [approvalMode, client, onError],
-  );
-
   const refreshProviderConfiguration = useCallback(async () => {
     const settings = await client.call<{
       provider?: { hasApiKey?: boolean } | null;
@@ -276,9 +257,7 @@ export function useDaemonConnection(options: ConnectionOptions) {
     deviceName,
     connectionEpoch,
     health,
-    approvalMode,
     providerConfigured,
     refreshProviderConfiguration,
-    changeApprovalMode,
   };
 }

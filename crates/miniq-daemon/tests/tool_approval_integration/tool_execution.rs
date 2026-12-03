@@ -2,7 +2,9 @@ use miniq_models::mock::MockProvider;
 use miniq_models::ChatDelta;
 use serde_json::{json, Value};
 
-use crate::support::{call, connect, next_event_of, setup_session, start, tool_call};
+use crate::support::{
+    call, connect, next_event_of, set_session_approval_mode, setup_session, start, tool_call,
+};
 
 #[tokio::test]
 async fn readonly_tool_runs_without_approval() {
@@ -16,6 +18,7 @@ async fn readonly_tool_runs_without_approval() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("hello.txt"), "hi from disk").unwrap();
     let session_id = setup_session(&mut ws, dir.path()).await;
+    set_session_approval_mode(&mut ws, &session_id, "auto").await;
 
     call(
         &mut ws,
@@ -73,6 +76,7 @@ async fn locate_and_edit_in_unknown_directory() {
     std::fs::write(dir.path().join("notes/plan.md"), "# Plan\nTODO: fill in\n").unwrap();
     std::fs::write(dir.path().join("readme.txt"), "not markdown").unwrap();
     let session_id = setup_session(&mut ws, dir.path()).await;
+    set_session_approval_mode(&mut ws, &session_id, "auto").await;
 
     call(
         &mut ws,
@@ -90,7 +94,7 @@ async fn locate_and_edit_in_unknown_directory() {
     assert_eq!(second["status"], "succeeded");
     assert_eq!(second["output"]["matches"][0]["line"], 2);
 
-    // edit is medium risk -> auto-approved in the default mode.
+    // edit is medium risk -> auto-approved in the explicitly selected Auto mode.
     let third = next_event_of(&mut ws, "tool_call_finished").await;
     assert_eq!(third["status"], "succeeded");
     next_event_of(&mut ws, "turn_completed").await;

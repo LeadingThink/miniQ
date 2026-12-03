@@ -84,3 +84,15 @@ pub(crate) fn tool_call(id: &str, name: &str, arguments: Value) -> ChatDelta {
         arguments,
     })
 }
+
+pub(crate) async fn set_session_approval_mode(ws: &mut WsClient, session_id: &str, mode: &str) {
+    let response = call(
+        ws,
+        "approval-mode",
+        "session.approval.update",
+        json!({"sessionId": session_id, "mode": mode}),
+    )
+    .await;
+    assert_eq!(response["result"]["mode"], mode);
+    assert_eq!(response["result"]["effective"], mode);
+}

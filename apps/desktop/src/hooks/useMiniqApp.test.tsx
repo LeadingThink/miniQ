@@ -149,8 +149,35 @@ it("creates a task that inherits the latest default instead of freezing the disp
   await act(async () => expect(await hook.result.current.actions.startTask("task")).toBe(true));
   expect(fake.call).toHaveBeenCalledWith("session.create", {
     workspaceId: "w",
+    approvalMode: "fullAccess",
     modelSettings: { model: null, apiProtocol: "auto", reasoningEffort: null },
   });
+});
+
+it.each(["local", "remote"] as const)("keeps %s draft permissions local and resets each new chat", async (mode) => {
+  fake.mode = mode;
+  const original = fake.call.getMockImplementation()!;
+  fake.call.mockImplementation(async (method, params) => {
+    if (method === "session.create") return { id: "new", workspaceId: params.workspaceId };
+    if (method === "session.sendMessage") return {};
+    if (method === "session.open" && params.sessionId === "new") {
+      const snapshot = await original("session.open", { sessionId: "a" });
+      return { ...snapshot, session: { ...snapshot.session, id: "new" } };
+    }
+    return original(method, params);
+  });
+  const hook = renderHook(useMiniqApp);
+  await waitFor(() => expect(hook.result.current.sessionModel.ready).toBe(true));
+  expect(hook.result.current.connection.approvalMode).toBe("fullAccess");
+  act(() => hook.result.current.connection.changeApprovalMode("alwaysAsk"));
+  await act(async () => expect(await hook.result.current.actions.startTask("restricted task")).toBe(true));
+  expect(fake.call).toHaveBeenCalledWith("session.create", expect.objectContaining({ approvalMode: "alwaysAsk" }));
+  expect(fake.call.mock.calls.some(([method]) => method === "settings.update")).toBe(false);
+  act(() => hook.result.current.actions.newChat());
+  expect(hook.result.current.connection.approvalMode).toBe("fullAccess");
+  act(() => hook.result.current.connection.changeApprovalMode("auto"));
+  act(() => hook.result.current.actions.selectWorkspace("w"));
+  expect(hook.result.current.connection.approvalMode).toBe("fullAccess");
 });
 
 it("preserves each existing session while model changes set future conversation defaults", async () => {
@@ -191,6 +218,7 @@ it("preserves each existing session while model changes set future conversation 
   await act(async () => expect(await hook.result.current.actions.startTask("test task")).toBe(true));
   expect(fake.call).toHaveBeenCalledWith("session.create", {
     workspaceId: "w",
+    approvalMode: "fullAccess",
     modelSettings: { model: "new-model", apiProtocol: "responses", reasoningEffort: "low" },
   });
   for (const [id, expected] of [["a", "gpt"], ["b", "claude"], ["new", "new-model"]]) {

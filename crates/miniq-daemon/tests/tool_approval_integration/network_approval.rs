@@ -2,7 +2,9 @@ use miniq_models::mock::MockProvider;
 use miniq_models::ChatDelta;
 use serde_json::json;
 
-use crate::support::{call, connect, next_event_of, setup_session, start, tool_call};
+use crate::support::{
+    call, connect, next_event_of, set_session_approval_mode, setup_session, start, tool_call,
+};
 
 #[tokio::test]
 async fn web_fetch_needs_domain_approval_then_session_grant_covers_same_domain() {
@@ -34,6 +36,7 @@ async fn web_fetch_needs_domain_approval_then_session_grant_covers_same_domain()
 
     let dir = tempfile::tempdir().unwrap();
     let session_id = setup_session(&mut ws, dir.path()).await;
+    set_session_approval_mode(&mut ws, &session_id, "auto").await;
 
     call(
         &mut ws,

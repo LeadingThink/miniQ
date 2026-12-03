@@ -134,9 +134,10 @@ async fn new_projects_and_sessions_inherit_global_effort_but_explicit_models_can
     let workspace_id = workspace["id"].as_str().unwrap();
     let response = workspace_get(&state, Some(json!({"workspaceId":workspace_id}))).unwrap();
     assert_eq!(response["effective"]["reasoningEffort"], "high");
-    let session = super::super::session::create(&state, Some(json!({"workspaceId":workspace_id})))
-        .await
-        .unwrap();
+    let session =
+        super::super::session::create(&state, Some(json!({"workspaceId":workspace_id})), None)
+            .await
+            .unwrap();
     let id = session["id"].as_str().unwrap();
     let inherited = get(&state, Some(json!({"sessionId":id}))).unwrap();
     assert_eq!(inherited["settings"]["reasoningEffort"], "high");
@@ -216,6 +217,7 @@ async fn invalid_draft_settings_do_not_create_a_partial_session() {
         let error = super::super::session::create(
             &state,
             Some(json!({"workspaceId":workspace_id, "modelSettings":settings})),
+            None,
         )
         .await
         .unwrap_err();

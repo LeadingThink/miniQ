@@ -2,12 +2,14 @@ use miniq_models::mock::MockProvider;
 use miniq_models::ChatDelta;
 use serde_json::json;
 
-use crate::support::{call, connect, next_event_of, setup_session, start, tool_call};
+use crate::support::{
+    call, connect, next_event_of, set_session_approval_mode, setup_session, start, tool_call,
+};
 
-/// Default mode ("替我审批"): medium-risk workspace writes run without any
+/// Auto mode ("替我审批"): medium-risk workspace writes run without any
 /// approval round-trip — only high risk asks.
 #[tokio::test]
-async fn medium_writes_auto_approved_in_default_mode() {
+async fn medium_writes_auto_approved_in_auto_mode() {
     let provider = MockProvider::new(vec![
         vec![tool_call(
             "c1",
@@ -26,6 +28,7 @@ async fn medium_writes_auto_approved_in_default_mode() {
 
     let dir = tempfile::tempdir().unwrap();
     let session_id = setup_session(&mut ws, dir.path()).await;
+    set_session_approval_mode(&mut ws, &session_id, "auto").await;
 
     call(
         &mut ws,
@@ -47,12 +50,24 @@ async fn medium_writes_auto_approved_in_default_mode() {
 }
 
 #[tokio::test]
-async fn full_access_mode_skips_approval() {
+async fn default_full_access_mode_skips_approval() {
+    let app = axum::Router::new().route("/", axum::routing::get(|| async { "page" }));
+    let http = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let http_port = http.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(http, app).await.unwrap() });
+
     let provider = MockProvider::new(vec![
         vec![tool_call(
             "c1",
             "file_write",
             json!({"path": "out.txt", "content": "yes"}),
+        )],
+        vec![tool_call(
+            "c2",
+            "web_fetch",
+            json!({"url": format!("http://127.0.0.1:{http_port}/")}),
         )],
         vec![ChatDelta::Text("done".into())],
     ]);
@@ -65,17 +80,20 @@ async fn full_access_mode_skips_approval() {
     let response = call(
         &mut ws,
         "m1",
-        "settings.update",
-        json!({"approvalMode": "fullAccess"}),
+        "session.approval.get",
+        json!({"sessionId": session_id}),
     )
     .await;
-    assert_eq!(response["result"]["approvalMode"], "fullAccess");
+    // No approval settings are changed: the session must persist an explicit
+    // FullAccess mode, not merely inherit the global mode (mode == null).
+    assert_eq!(response["result"]["mode"], "fullAccess");
+    assert_eq!(response["result"]["effective"], "fullAccess");
 
     call(
         &mut ws,
         "r1",
         "session.sendMessage",
-        json!({"sessionId": session_id, "message": {"role": "user", "content": "write out.txt"}}),
+        json!({"sessionId": session_id, "message": {"role": "user", "content": "write out.txt and fetch the page"}}),
     )
     .await;
 
@@ -83,6 +101,16 @@ async fn full_access_mode_skips_approval() {
     // for tool_call_finished would time out otherwise.
     let finished = next_event_of(&mut ws, "tool_call_finished").await;
     assert_eq!(finished["status"], "succeeded");
+    // Unlike Auto, FullAccess also skips approval for high-risk network calls.
+    let fetching = next_event_of(&mut ws, "tool_call_started").await;
+    assert_eq!(fetching["toolName"], "web_fetch");
+    let fetched = next_event_of(&mut ws, "tool_call_finished").await;
+    assert_eq!(fetched["toolCallId"], fetching["toolCallId"]);
+    assert_eq!(fetched["status"], "succeeded");
+    assert!(fetched["output"]["content"]
+        .as_str()
+        .unwrap()
+        .contains("page"));
     next_event_of(&mut ws, "turn_completed").await;
     assert_eq!(
         std::fs::read_to_string(dir.path().join("out.txt")).unwrap(),
@@ -111,13 +139,7 @@ async fn always_ask_mode_ignores_session_grant() {
     let dir = tempfile::tempdir().unwrap();
     let session_id = setup_session(&mut ws, dir.path()).await;
 
-    call(
-        &mut ws,
-        "m1",
-        "settings.update",
-        json!({"approvalMode": "alwaysAsk"}),
-    )
-    .await;
+    set_session_approval_mode(&mut ws, &session_id, "alwaysAsk").await;
 
     call(
         &mut ws,

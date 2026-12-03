@@ -2,7 +2,9 @@ use miniq_models::mock::MockProvider;
 use miniq_models::ChatDelta;
 use serde_json::json;
 
-use crate::support::{call, connect, next_event_of, setup_session, start, tool_call};
+use crate::support::{
+    call, connect, next_event_of, set_session_approval_mode, setup_session, start, tool_call,
+};
 
 #[tokio::test]
 async fn write_tool_requires_approval_and_runs_after_approve() {
@@ -19,15 +21,8 @@ async fn write_tool_requires_approval_and_runs_after_approve() {
 
     let dir = tempfile::tempdir().unwrap();
     let session_id = setup_session(&mut ws, dir.path()).await;
-    // Medium risk auto-runs in the default mode; alwaysAsk exercises the
-    // approval flow.
-    call(
-        &mut ws,
-        "m1",
-        "settings.update",
-        json!({"approvalMode": "alwaysAsk"}),
-    )
-    .await;
+    // The default FullAccess skips approval; explicitly exercise AlwaysAsk.
+    set_session_approval_mode(&mut ws, &session_id, "alwaysAsk").await;
 
     call(
         &mut ws,
@@ -79,13 +74,7 @@ async fn rejected_approval_returns_structured_rejection() {
 
     let dir = tempfile::tempdir().unwrap();
     let session_id = setup_session(&mut ws, dir.path()).await;
-    call(
-        &mut ws,
-        "m1",
-        "settings.update",
-        json!({"approvalMode": "alwaysAsk"}),
-    )
-    .await;
+    set_session_approval_mode(&mut ws, &session_id, "alwaysAsk").await;
 
     call(
         &mut ws,

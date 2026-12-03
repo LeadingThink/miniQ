@@ -10,7 +10,7 @@ fn selected(model: &str) -> SessionModelSettings {
 }
 
 async fn create(state: &AppState, workspace: &str) -> String {
-    super::super::super::session::create(state, Some(json!({"workspaceId":workspace})))
+    super::super::super::session::create(state, Some(json!({"workspaceId":workspace})), None)
         .await
         .unwrap()["id"]
         .as_str()

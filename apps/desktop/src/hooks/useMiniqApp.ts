@@ -8,6 +8,7 @@ import { hostKey } from "../hostWorkspace";
 import { loadUnread, saveUnread, withUnread } from "../unreadStore";
 import type { SettingsTab } from "../settingsNavigation";
 import type {
+  ApprovalMode,
   MessageAttachment,
   PastedTextContent,
   QueuedMessage,
@@ -225,36 +226,40 @@ function useNavigationActions(
   catalog: Catalog,
   navigation: NavigationState,
   feed: SessionFeed,
+  resetApprovalMode: () => void,
 ) {
   const { setCurrentSessionId, setSelectedWorkspaceId } = catalog;
   const { setShowSettings, setShowSearch, setPage } = navigation;
   const { reset } = feed;
 
   const newChat = useCallback(() => {
+    resetApprovalMode();
     setCurrentSessionId(null);
     reset(null);
     setShowSettings(false);
     setShowSearch(false);
     setPage(null);
-  }, [reset, setCurrentSessionId, setPage, setShowSearch, setShowSettings]);
+  }, [reset, resetApprovalMode, setCurrentSessionId, setPage, setShowSearch, setShowSettings]);
 
   const selectWorkspace = useCallback(
     (workspaceId: string) => {
+      resetApprovalMode();
       setSelectedWorkspaceId(workspaceId);
       setCurrentSessionId(null);
       setPage(null);
       reset(null);
     },
-    [reset, setCurrentSessionId, setPage, setSelectedWorkspaceId],
+    [reset, resetApprovalMode, setCurrentSessionId, setPage, setSelectedWorkspaceId],
   );
 
   const selectProject = useCallback(
     (workspaceId: string) => {
+      resetApprovalMode();
       setSelectedWorkspaceId(workspaceId);
       setCurrentSessionId(null);
       reset(null);
     },
-    [reset, setCurrentSessionId, setSelectedWorkspaceId],
+    [reset, resetApprovalMode, setCurrentSessionId, setSelectedWorkspaceId],
   );
 
   return { newChat, selectWorkspace, selectProject };
@@ -356,6 +361,7 @@ function useTurnActions(
   setError: ErrorSetter,
   sessionModel: ReturnType<typeof useSessionModel>,
   ensureProviderConfigured: () => Promise<boolean>,
+  approvalMode: ApprovalMode,
 ) {
   const { openSession } = lifecycle;
 
@@ -429,6 +435,7 @@ function useTurnActions(
         const epoch = catalog.navigationEpoch.current;
         const session = await client.call<Session>("session.create", {
           workspaceId: catalog.selectedWorkspace.id,
+          approvalMode,
           modelSettings: {
             // Inherited defaults stay null so the daemon resolves the latest default.
             model: sessionModel.settings.model ?? null,
@@ -470,6 +477,7 @@ function useTurnActions(
       openSession,
       setError,
       sessionModel,
+      approvalMode,
     ],
   );
 
@@ -694,7 +702,16 @@ export function useMiniqApp(active = true) {
     onError: setConnectionError,
     paused: updater.state.phase === "installing" || Boolean(desktop && !client.sshHost),
   });
-  const connection = desktop && !client.sshHost ? desktop.connection : scopedConnection;
+  const [approvalMode, changeApprovalMode] = useState<ApprovalMode>("fullAccess");
+  const resetApprovalMode = useCallback(() => changeApprovalMode("fullAccess"), []);
+  useEffect(() => {
+    resetApprovalMode();
+  }, [catalog.currentSessionId, catalog.selectedWorkspaceId, resetApprovalMode]);
+  const connection = {
+    ...(desktop && !client.sshHost ? desktop.connection : scopedConnection),
+    approvalMode,
+    changeApprovalMode,
+  };
   useEffect(() => {
     if (!active || !connection.connected || connection.providerConfigured !== false) return;
     let disposed = false;
@@ -746,7 +763,7 @@ export function useMiniqApp(active = true) {
       return false;
     }
   }, [client.mode, connection.providerConfigured, connection.refreshProviderConfiguration]);
-  const navigationActions = useNavigationActions(catalog, navigation, feed);
+  const navigationActions = useNavigationActions(catalog, navigation, feed, resetApprovalMode);
   const openRemoteFolder = useCallback(() => navigation.setShowRemoteFolder(true), [navigation.setShowRemoteFolder]);
   const workspaceActions = useWorkspaceActions(client, catalog, setError, openRemoteFolder);
   const lifecycle = useSessionLifecycleActions(
@@ -785,6 +802,7 @@ export function useMiniqApp(active = true) {
     setError,
     sessionModel,
     ensureProviderConfigured,
+    approvalMode,
   );
   const interactionActions = useInteractionActions(client, setError, review.filesRestored);
   const lastResyncedConnection = useRef(0);
