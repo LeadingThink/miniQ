@@ -72,6 +72,8 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
             interactions: SessionInteraction::default(),
             interaction_window: None,
             attachments: Default::default(),
+            sessions: Default::default(),
+            dialogs: Default::default(),
         };
         state.model.active_session = Some("a".into());
         let hwnd = unsafe {

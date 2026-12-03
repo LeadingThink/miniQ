@@ -20,7 +20,8 @@ pub struct Request {
 }
 
 pub enum Command {
-    Refresh,
+    Refresh(u64),
+    Manage(crate::sessions::Operation),
     Open {
         request: Request,
         session_id: String,
@@ -57,7 +58,11 @@ impl Command {
 }
 
 pub enum Notice {
-    Sessions(Vec<SessionSummary>),
+    Sessions(u64, Vec<SessionSummary>),
+    Managed {
+        operation: crate::sessions::Operation,
+        result: Result<(), String>,
+    },
     History {
         request: Request,
         session_id: String,
@@ -133,7 +138,7 @@ pub fn start(client: RpcClient, runtime: &Handle) -> Bridge {
         notices,
         task,
     };
-    let _ = bridge.commands.send(Command::Refresh);
+    let _ = bridge.commands.send(Command::Refresh(0));
     bridge
 }
 
@@ -143,9 +148,30 @@ async fn execute(
     command: Command,
 ) -> Result<(), String> {
     match command {
-        Command::Refresh => {
+        Command::Refresh(generation) => {
             let list = client.list_sessions().await?;
-            let _ = notify.send(Notice::Sessions(list.sessions));
+            let _ = notify.send(Notice::Sessions(generation, list.sessions));
+        }
+        Command::Manage(operation) => {
+            use crate::sessions::{validate, Change};
+            let result = async {
+                let (method, params) = match &operation.change {
+                    Change::Rename(title) => {
+                        if crate::sessions::title(title)? != *title {
+                            return Err("会话标题未规范化".into());
+                        }
+                        (
+                            "session.rename",
+                            json!({"sessionId":operation.session_id,"title":title}),
+                        )
+                    }
+                    Change::Delete => ("session.delete", json!({"sessionId":operation.session_id})),
+                };
+                let response: Value = client.call(method, params).await?;
+                validate(&operation, &response)
+            }
+            .await;
+            let _ = notify.send(Notice::Managed { operation, result });
         }
         Command::Open {
             request,
@@ -238,6 +264,10 @@ mod interaction_tests;
 #[cfg(test)]
 #[path = "attachment_rpc_tests.rs"]
 mod attachment_tests;
+
+#[cfg(test)]
+#[path = "session_rpc_tests.rs"]
+mod session_tests;
 
 #[cfg(test)]
 mod tests {

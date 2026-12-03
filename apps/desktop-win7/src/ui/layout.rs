@@ -16,6 +16,8 @@ pub const SESSION_TITLE: usize = 1014;
 pub const EMPTY_SESSIONS: usize = 1015;
 pub const INPUT_HINT: usize = 1016;
 pub const INTERACTIONS: usize = 1017;
+pub const RENAME: usize = 1018;
+pub const DELETE: usize = 1019;
 pub const MIN_WIDTH: i32 = 840;
 pub const MIN_HEIGHT: i32 = 620;
 
@@ -57,8 +59,10 @@ pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
         (SESSION_TITLE, left, 86, 208, 26),
         (NEW, left, 122, 100, 34),
         (REFRESH, 132, 122, 100, 34),
-        (SESSIONS, left, 170, 208, h - 222),
-        (EMPTY_SESSIONS, left + 12, 190, 184, 90),
+        (RENAME, left, 164, 100, 34),
+        (DELETE, 132, 164, 100, 34),
+        (SESSIONS, left, 208, 208, h - 260),
+        (EMPTY_SESSIONS, left + 12, 228, 184, 90),
         (OLDER, chat, 82, 116, 32),
         (PREVIEW, chat + 128, 82, 116, 32),
         (INTERACTIONS, chat + 256, 82, 116, 32),

@@ -17,12 +17,17 @@ pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
         }
         SETTINGS => state.show_settings(hwnd),
         INTERACTIONS => state.show_interactions(hwnd),
-        SEND if !state.sending && !state.loading && !state.requests.disconnected => {
+        RENAME | DELETE => state.manage_dialog(hwnd, wparam & 0xffff == DELETE),
+        SEND if state.sessions.pending.is_none()
+            && !state.sending
+            && !state.loading
+            && !state.requests.disconnected =>
+        {
             send(hwnd, state)
         }
         REFRESH => {
             state.settings_snapshot.refresh();
-            state.command(Command::Refresh);
+            state.refresh_sessions();
         }
         OLDER
             if !state.loading && state.requests.older.is_none() && !state.requests.disconnected =>

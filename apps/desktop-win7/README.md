@@ -1,3 +1,17 @@
+# 安装升级时的进程退出策略
+
+- 安装器从**新包**临时解出静态 CRT 的宿主作为 `--prepare-install` 助手，不要求旧版本支持新参数，也不启动 daemon、不读取应用配置或使用 `MINIQ_WIN7_DATA_DIR` / `MINIQ_WIN7_DAEMON_PATH`。
+- 只匹配当前安装目录内 `miniq-desktop-win7.exe` / `miniq-daemon.exe` 的规范化完整映像路径，不按同名杀进程。现代 miniQ、djQ、其他安装目录及外部文件占用者不在关闭范围。
+- 新版 GUI 接收专用消息（包括隐藏窗口），等当前 dispatch/模态操作退栈后销毁窗口，UI 返回后仅请求同安装目录的 daemon 正常退出。普通 X 仍隐藏至托盘。未关闭的模态操作可能导致超时，需要用户自行关闭或确认强退。
+- daemon 正常退出只读取固定 LocalAppData/miniq-win7 连接记录，同时验证映像路径、PID/进程身份及监听端口所有者后调用 `daemon.shutdown`，不使用可能转向外部路径的生命周期强退逻辑。自定义数据目录、缺失/过期记录或 RPC 失败不会被当成已退出；安装器等待后提示失败/确认。
+- GUI 正常退出等待最多 12 秒，随后 daemon RPC 每进程最多 2 秒，再等待最多 12 秒。旧版忽略专用消息（其 WM_CLOSE 只隐藏），超时后明确询问：强退可能丢失未发送草稿、中断任务。默认“否”，只有明确“是”才开启定向强退，随后最多等待 5 秒。
+- 静默安装永不强退；`/NOCLOSEAPPLICATIONS` 只检查，不发送退出消息、RPC 或强退。仍占用或权限不足则失败。禁用 Inno 通用 Restart Manager 关闭和重启，不强退外部 locker。
+- `InitializeSetup` 在运行退出助手和安装文件前拒绝 `/CLOSEAPPLICATIONS`、`/FORCECLOSEAPPLICATIONS`、`/RESTARTAPPLICATIONS`，不区分大小写，包括 `=`, `=no`, `=false` 等带值形式；与禁止参数同时传入禁用参数也仍然失败，不依赖参数顺序。Inno Setup 6.4.3 的裸开关会覆盖上述禁用配置，带 `=` 的形式也被本安装器保守拒绝。
+- 同时拒绝 `/LOADINF=...`（以及裸 `/LOADINF`）：Inno 6.4.3 会从 INF 的 `[Setup]` 读取 `CloseApplications`、`ForceCloseApplications` 和 `RestartApplications`，不能用它绕过命令行保护。请直接传入 `/DIR=...` 等普通安装参数。正常 `/NOCLOSEAPPLICATIONS`、`/NOFORCECLOSEAPPLICATIONS`、`/NORESTARTAPPLICATIONS` 不受影响。
+- 非法参数会记录明确错误并终止初始化，返回非零退出码；`/SILENT`、`/VERYSILENT` 或 `/SUPPRESSMSGBOXES` 不会放行（抑制弹窗只影响错误显示，可用 `/LOG` 查看原因）。
+- 进程查询权限失败不是“不存在”；强退前重新核验完整路径和创建时间，并持有原始进程句柄防 PID 复用。退出后重新扫描以拒绝新出现的进程，并独占打开两个 EXE 和 README 检查共享锁/写权限。最后检查与实际复制之间不能提供系统级原子锁；此间若又有占用，Inno 仍应报文件复制错误，不能绕过占用者。
+- 自动测试只生成并结束测试自身的临时子进程；不执行安装、不结束正在使用的 miniQ。Inno 源语法测试仅在临时目录使用假负载编译并清理，不代表真实 Win7 交互升级验收。
+
 # miniQ Legacy for Windows 7
 
 This is the isolated Windows 7 desktop host. It is intentionally not a member of the root Cargo workspace and does not replace `apps/desktop`.
@@ -26,6 +40,15 @@ This is the isolated Windows 7 desktop host. It is intentionally not a member of
 - Image preview: PNG/JPEG/GIF/BMP decoded with GDI+ and scaled to the window. GIF is a static first-frame preview, not animation. Actual decoding depends on the system runtime and has not been validated on Win7.
 - PDF: opened through the system's associated viewer, not rendered inside miniQ; an installed PDF viewer is required.
 - GDI screenshot and SendInput mouse/keyboard helper functions exist, but are not connected to the native chat RPC/UI. They are not advertised as available agent automation capabilities.
+
+## Native session management
+
+- The session sidebar provides **重命名** and **删除会话**, using native owned title-entry and default-cancel confirmation dialogs. Dialogs keep the owner's dispatch guard held to prevent nested mutable state access. Titles are trimmed at both ends to match the daemon, preserving complete Unicode and internal whitespace without truncation; blank/NUL titles are rejected.
+- Requests capture the target ID and serialize rename/delete operations, with exact `session.rename {sessionId,title} -> {id,title}` and `session.delete {sessionId} -> {deleted:true}` confirmation validation. Failures release the operation for retry without clearing text/attachment drafts. Rename remains available during model execution, but not during pending send receipts, loading, attachment preparation, or another metadata operation.
+- Operation errors belong to the target session and remain visible alongside its runtime status when returning to it. A failure for another session does not overwrite the active session's status; retrying clears the target's previous operation error.
+- Delete is conservatively disabled during pending send/preparation, unknown/loading state, running/cancelling/waiting-approval status, any pending approval/question, or a nonempty message queue. The gate uses restored/live interaction state, not session-list status. The daemon remains authoritative for errors. This is a local UI safety gate, **not an atomic cross-client lock**: the shared daemon currently only rejects DB Running/Cancelling; another client can start work after this host's check or delete while approvals/queues exist. No shared daemon lifecycle behavior is changed here.
+- Metadata events are handled before active-session filtering/loading. List request generations reject stale snapshots; deletion tombstones reject old history/open/list/import results and prevent resurrection. Only the deleted session's draft is removed; deleting the active session invalidates its requests/stream/interactions, switches to an available session, or leaves an empty state permitting creation. Text drafts are preserved per session. Existing owned-file/uncertain-delivery cleanup policy is unchanged.
+- Focused local WebSocket and real Win32 button/dialog tests use injected modal drivers and never write the real clipboard. These host-toolchain checks are not physical Windows 7 acceptance.
 
 ## Native attachments
 

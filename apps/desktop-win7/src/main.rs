@@ -6,6 +6,13 @@ use miniq_desktop_win7::{daemon, data_directory, PRODUCT_ID, PRODUCT_NAME};
 async fn main() -> Result<(), String> {
     let command = std::env::args().nth(1).unwrap_or_else(|| "start".into());
     match command.as_str() {
+        #[cfg(windows)]
+        "--prepare-install" => {
+            // No host, configuration, environment overrides or daemon startup in this mode.
+            let code =
+                miniq_desktop_win7::install::entry(std::env::args_os().skip(2).collect()).await;
+            std::process::exit(code);
+        }
         "--check-runtime" => {
             let path = daemon::check_daemon_binary().map_err(|error| error.to_string())?;
             println!("{PRODUCT_NAME} runtime OK");
@@ -20,6 +27,17 @@ async fn main() -> Result<(), String> {
         "start" | "--start" => {
             let host = daemon::DaemonHost::default();
             let result = run(&host).await;
+            // The installer owns path-verified daemon cleanup. Do not follow a
+            // data/daemon override into another installation during an update.
+            #[cfg(windows)]
+            let installer_exit = miniq_desktop_win7::install::exit_requested();
+            #[cfg(windows)]
+            let shutdown = if installer_exit {
+                miniq_desktop_win7::install::shutdown_after_ui().await
+            } else {
+                host.shutdown().await
+            };
+            #[cfg(not(windows))]
             let shutdown = host.shutdown().await;
             finish_shutdown(result, shutdown)?;
         }
@@ -42,7 +60,10 @@ fn finish_shutdown(result: Result<(), String>, shutdown: Result<(), String>) -> 
 
 async fn run(host: &daemon::DaemonHost) -> Result<(), String> {
     let endpoint = host.ensure().await?;
-    println!("{PRODUCT_NAME} daemon started on local port {}", endpoint.port);
+    println!(
+        "{PRODUCT_NAME} daemon started on local port {}",
+        endpoint.port
+    );
     println!("data: {}", data_directory().display());
     #[cfg(windows)]
     {
@@ -69,7 +90,9 @@ async fn run(host: &daemon::DaemonHost) -> Result<(), String> {
         }
     }
     #[cfg(not(windows))]
-    tokio::signal::ctrl_c().await.map_err(|error| format!("无法等待退出信号: {error}"))?;
+    tokio::signal::ctrl_c()
+        .await
+        .map_err(|error| format!("无法等待退出信号: {error}"))?;
     Ok(())
 }
 
@@ -89,15 +112,22 @@ mod tests {
 
     #[test]
     fn shutdown_preserves_both_failures() {
-        let error = finish_shutdown(Err("connect failed".into()), Err("stop failed".into())).unwrap_err();
+        let error =
+            finish_shutdown(Err("connect failed".into()), Err("stop failed".into())).unwrap_err();
         assert!(error.contains("connect failed"));
         assert!(error.contains("stop failed"));
     }
 
     #[test]
     fn shutdown_failure_is_not_hidden() {
-        assert_eq!(finish_shutdown(Ok(()), Err("stop failed".into())), Err("stop failed".into()));
-        assert_eq!(finish_shutdown(Err("UI failed".into()), Ok(())), Err("UI failed".into()));
+        assert_eq!(
+            finish_shutdown(Ok(()), Err("stop failed".into())),
+            Err("stop failed".into())
+        );
+        assert_eq!(
+            finish_shutdown(Err("UI failed".into()), Ok(())),
+            Err("UI failed".into())
+        );
         assert_eq!(finish_shutdown(Ok(()), Ok(())), Ok(()));
     }
 }

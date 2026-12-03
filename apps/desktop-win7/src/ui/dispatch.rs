@@ -6,7 +6,10 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
-thread_local! { static DISPATCHING_STATE: Cell<bool> = const { Cell::new(false) }; }
+thread_local! {
+    static DISPATCHING_STATE: Cell<bool> = const { Cell::new(false) };
+    static INSTALL_EXIT_PENDING: Cell<bool> = const { Cell::new(false) };
+}
 struct DispatchGuard;
 impl DispatchGuard {
     fn enter() -> Option<Self> {
@@ -49,11 +52,28 @@ pub(super) unsafe extern "system" fn procedure(
     }
     let pointer = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut Window;
     if message == WM_NCDESTROY {
+        INSTALL_EXIT_PENDING.with(|pending| pending.set(false));
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
         return DefWindowProcW(hwnd, message, wparam, lparam);
     }
     if pointer.is_null() {
         return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+    if message == crate::install::EXIT_MESSAGE {
+        // A modal picker can be running inside a guarded &mut Window call.
+        // Do not destroy its owner until that call has returned. The existing
+        // periodic timer retries even for a hidden window, without a post flood.
+        INSTALL_EXIT_PENDING.with(|pending| pending.set(true));
+        crate::install::request_ui_exit();
+        return 0;
+    }
+    if message == WM_TIMER
+        && INSTALL_EXIT_PENDING.with(Cell::get)
+        && !DISPATCHING_STATE.with(Cell::get)
+    {
+        INSTALL_EXIT_PENDING.with(|pending| pending.set(false));
+        DestroyWindow(hwnd);
+        return 0;
     }
     // Controls/modal pickers dispatch synchronously: never borrow state twice.
     // Lifecycle messages bypass the guard so destruction always terminates the loop.
@@ -111,5 +131,76 @@ pub(super) unsafe extern "system" fn procedure(
         }
         _ if tray::handle_message(hwnd, message, wparam, lparam) => 0,
         _ => DefWindowProcW(hwnd, message, wparam, lparam),
+    }
+}
+
+#[cfg(test)]
+mod install_tests {
+    use super::*;
+
+    unsafe extern "system" fn test_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        // These lifecycle branches do not read Window; never construct fake &mut Window.
+        if matches!(msg, WM_CLOSE | WM_TIMER | WM_DESTROY) || msg == crate::install::EXIT_MESSAGE {
+            procedure(hwnd, msg, wp, lp)
+        } else {
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+    }
+
+    #[test]
+    fn install_native_exit_defers_reentrant_destroy_and_x_only_hides() {
+        unsafe {
+            let class = super::super::wide("miniQInstallDispatchTest");
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(test_proc),
+                lpszClassName: class.as_ptr(),
+                ..std::mem::zeroed()
+            };
+            RegisterClassW(&wc);
+            let hwnd = CreateWindowExW(
+                0,
+                class.as_ptr(),
+                class.as_ptr(),
+                WS_OVERLAPPEDWINDOW,
+                0,
+                0,
+                100,
+                100,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            );
+            assert!(!hwnd.is_null());
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 1);
+            ShowWindow(hwnd, SW_SHOW);
+            SendMessageW(hwnd, WM_CLOSE, 0, 0);
+            assert_ne!(IsWindow(hwnd), 0);
+            assert_eq!(IsWindowVisible(hwnd), 0);
+            let guard = DispatchGuard::enter().unwrap();
+            SendMessageW(hwnd, crate::install::EXIT_MESSAGE, 0, 0);
+            SendMessageW(hwnd, WM_TIMER, 1, 0);
+            assert_ne!(
+                IsWindow(hwnd),
+                0,
+                "modal/reentrant dispatch must retain its owner"
+            );
+            drop(guard);
+            SendMessageW(hwnd, WM_TIMER, 1, 0);
+            assert_eq!(
+                IsWindow(hwnd),
+                0,
+                "hidden window exits once dispatch unwinds"
+            );
+            crate::install::reset_test_exit();
+            let mut message = std::mem::zeroed();
+            PeekMessageW(
+                &mut message,
+                std::ptr::null_mut(),
+                WM_QUIT,
+                WM_QUIT,
+                PM_REMOVE,
+            );
+        }
     }
 }

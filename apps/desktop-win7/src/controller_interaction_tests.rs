@@ -105,7 +105,7 @@ async fn interaction_rpc_bypasses_slow_history_and_preserves_contracts() {
     });
     let client = RpcClient::connect(&endpoint).await.unwrap();
     let bridge = start(client, &Handle::current());
-    assert!(matches!(next(&bridge).await, Notice::Sessions(_)));
+    assert!(matches!(next(&bridge).await, Notice::Sessions(..)));
     let request = Request {
         generation: 1,
         id: 1,

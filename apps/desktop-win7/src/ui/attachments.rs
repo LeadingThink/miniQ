@@ -12,8 +12,8 @@ use windows_sys::Win32::{
 pub(super) enum Action {
     Add(String),
     Remove(String, u64),
-    Preview(Attachment),
-    Copy(Attachment, bool, u32),
+    Preview(String, Attachment),
+    Copy(String, Attachment, bool, u32),
 }
 #[derive(Clone)]
 pub(super) struct Row {
@@ -227,12 +227,15 @@ unsafe extern "system" fn procedure(
                     3 => row
                         .draft
                         .and_then(|id| session.map(|session| Action::Remove(session, id))),
-                    4 => Some(Action::Preview(row.attachment)),
-                    5 | 6 => Some(Action::Copy(
-                        row.attachment,
-                        id == 6,
-                        crate::attachments::clipboard::sequence(),
-                    )),
+                    4 => session.map(|session| Action::Preview(session, row.attachment)),
+                    5 | 6 => session.map(|session| {
+                        Action::Copy(
+                            session,
+                            row.attachment,
+                            id == 6,
+                            crate::attachments::clipboard::sequence(),
+                        )
+                    }),
                     _ => None,
                 })
             };

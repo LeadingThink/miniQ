@@ -132,6 +132,7 @@ pub struct SessionInteraction {
     queue_sequence: u64,
     send_sequence: u64,
     terminal_feedback: bool,
+    send_terminal_seen: bool,
 }
 
 impl SessionInteraction {
@@ -209,6 +210,7 @@ impl SessionInteraction {
         true
     }
     fn end_turn(&mut self) {
+        self.send_terminal_seen = true;
         // The daemon emits terminal events before admitting the next queued
         // turn, but cancellation does not emit individual resolved events.
         // Clear synchronously at this cursor, never in a delayed RPC callback
@@ -267,8 +269,15 @@ impl SessionInteraction {
     }
     pub fn begin_send(&mut self) {
         self.send_sequence = self.queue_sequence;
+        self.send_terminal_seen = false;
     }
     pub fn sent(&mut self, outcome: &SendOutcome) {
+        if matches!(outcome, SendOutcome::Message(_))
+            && !self.send_terminal_seen
+            && matches!(self.status.as_str(), "idle" | "failed" | "")
+        {
+            self.status = "running".into();
+        }
         // A queue_changed notification may have already drained this very item.
         // Never resurrect it from an older RPC response.
         if let SendOutcome::Queued(item) = outcome {

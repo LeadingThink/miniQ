@@ -55,6 +55,8 @@ jobs:
           $installation = Start-Process $download -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$innoDir`"" -Wait -PassThru
           if ($installation.ExitCode -ne 0) { throw "Inno Setup installation failed: $($installation.ExitCode)" }
           "WIN7_ISCC=$(Join-Path $innoDir 'ISCC.exe')" >> $env:GITHUB_ENV
+      - name: Compile installer source contracts with Inno Setup
+        run: node --test apps/desktop-win7/installer/shutdown.node-test.mjs
       - name: Test Win7 client on the Windows runner
         working-directory: apps/desktop-win7
         run: cargo +$env:WIN7_TOOLCHAIN test --locked -Z build-std --target $env:WIN7_TARGET

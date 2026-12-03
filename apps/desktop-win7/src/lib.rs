@@ -6,11 +6,14 @@ pub mod connection;
 pub mod controller;
 pub mod daemon;
 pub mod input;
+#[cfg(windows)]
+pub mod install;
 pub mod interaction;
 pub mod model_settings;
 pub mod platform;
 pub mod preview;
 pub mod rpc;
+pub mod sessions;
 pub mod tray;
 pub mod ui;
 pub mod update;

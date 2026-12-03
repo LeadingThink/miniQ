@@ -29,8 +29,8 @@ struct PasteTarget {
 
 enum Job {
     Draft(String, Result<Prepared, String>, Ticket),
-    Copy(CopyTicket, Result<Vec<Block>, String>),
-    Preview(Result<crate::preview::Prepared, String>),
+    Copy(String, CopyTicket, Result<Vec<Block>, String>),
+    Preview(String, Result<crate::preview::Prepared, String>),
 }
 pub(super) struct Host {
     pub drafts: Drafts,
@@ -68,6 +68,10 @@ impl Default for Host {
     }
 }
 impl Host {
+    pub(super) fn discard_session(&mut self, id: &str) {
+        let (ids, _) = self.drafts.snapshot(id);
+        self.drafts.remove(id, &ids);
+    }
     pub(super) fn route(&self, message: &MSG) -> bool {
         self.window
             .as_ref()
@@ -76,6 +80,16 @@ impl Host {
 }
 
 impl Window {
+    pub(super) fn complete_draft(
+        &mut self,
+        session: String,
+        result: Result<Prepared, String>,
+    ) -> Result<(), String> {
+        if !self.sessions.alive(&session) {
+            return Ok(());
+        }
+        result.map(|items| self.attachments.drafts.add_prepared(session, items))
+    }
     pub(super) fn show_attachments(&mut self, hwnd: HWND) {
         if let Some(window) = &self.attachments.window {
             window.reveal();
@@ -120,6 +134,9 @@ impl Window {
         while let Ok((session, result, ticket)) = self.attachments.paste_receive.try_recv() {
             match (session, result, ticket) {
                 (Some(session), Ok(snapshot), Some(ticket)) => {
+                    if !self.sessions.alive(&session) {
+                        continue;
+                    }
                     let notify = self.attachments.jobs.clone();
                     self.runtime.spawn_blocking(move || {
                         let _ = notify.send(Job::Draft(session, snapshot.prepare(), ticket));
@@ -136,6 +153,9 @@ impl Window {
             let notify = self.attachments.jobs.clone();
             match action {
                 Action::Add(session) => {
+                    if !self.sessions.alive(&session) {
+                        continue;
+                    }
                     if self.attachments.choosing || selected_this_poll {
                         continue;
                     }
@@ -157,33 +177,47 @@ impl Window {
                     }
                 }
                 Action::Remove(session, id) => self.attachments.drafts.remove(&session, &[id]),
-                Action::Copy(attachment, image, sequence) => {
+                Action::Copy(session, attachment, image, sequence) => {
+                    if !self.sessions.alive(&session) {
+                        continue;
+                    }
                     let ticket = self.attachments.copying.begin(sequence);
                     self.runtime.spawn_blocking(move || {
                         let _ = notify.send(Job::Copy(
+                            session,
                             ticket,
                             clipboard::prepare_copy(&[attachment.path], image),
                         ));
                     });
                 }
-                Action::Preview(attachment) => {
+                Action::Preview(session, attachment) => {
+                    if !self.sessions.alive(&session) {
+                        continue;
+                    }
                     self.runtime.spawn_blocking(move || {
-                        let _ = notify.send(Job::Preview(crate::preview::prepare_path(
-                            PathBuf::from(attachment.path),
-                        )));
+                        let _ = notify.send(Job::Preview(
+                            session,
+                            crate::preview::prepare_path(PathBuf::from(attachment.path)),
+                        ));
                     });
                 }
             }
         }
         while let Ok(job) = self.attachments.completed.try_recv() {
             let result = match job {
-                Job::Draft(session, result, _ticket) => result.map(|items| {
-                    self.attachments.drafts.add_prepared(session, items);
-                }),
-                Job::Copy(ticket, result) => result.and_then(|blocks| {
-                    clipboard::publish(hwnd, blocks, &self.attachments.copying, ticket)
-                }),
-                Job::Preview(result) => {
+                Job::Draft(session, result, _ticket) => self.complete_draft(session, result),
+                Job::Copy(session, ticket, result) => {
+                    if !self.sessions.alive(&session) {
+                        continue;
+                    }
+                    result.and_then(|blocks| {
+                        clipboard::publish(hwnd, blocks, &self.attachments.copying, ticket)
+                    })
+                }
+                Job::Preview(session, result) => {
+                    if !self.sessions.alive(&session) {
+                        continue;
+                    }
                     result.and_then(|prepared| crate::preview::open_prepared(hwnd, prepared))
                 }
             };

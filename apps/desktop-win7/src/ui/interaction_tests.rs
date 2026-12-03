@@ -143,7 +143,7 @@ fn native_controls_resolve_over_local_websocket_and_retry() {
                     model.finish(&token, result);
                     break;
                 }
-                Notice::Sessions(_) => {}
+                Notice::Sessions(..) => {}
                 _ => panic!("unexpected notice"),
             }
         }

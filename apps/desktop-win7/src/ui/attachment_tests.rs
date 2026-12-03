@@ -108,14 +108,16 @@ fn attachment_history_queue_rows_and_copy_preview_actions() {
         );
         // Exercise real button dispatch through the owned native window.
         window.test_select_and_command(4);
-        assert!(matches!(receiver.try_recv().unwrap(), Action::Preview(a) if a == attachment));
+        assert!(
+            matches!(receiver.try_recv().unwrap(), Action::Preview(s, a) if s == "a" && a == attachment)
+        );
         window.test_select_and_command(5);
         assert!(
-            matches!(receiver.try_recv().unwrap(), Action::Copy(a, false, _) if a == attachment)
+            matches!(receiver.try_recv().unwrap(), Action::Copy(s, a, false, _) if s == "a" && a == attachment)
         );
         window.test_select_and_command(6);
         assert!(
-            matches!(receiver.try_recv().unwrap(), Action::Copy(a, true, _) if a == attachment)
+            matches!(receiver.try_recv().unwrap(), Action::Copy(s, a, true, _) if s == "a" && a == attachment)
         );
     }
 }

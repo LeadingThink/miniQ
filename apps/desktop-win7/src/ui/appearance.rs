@@ -50,8 +50,17 @@ impl Window {
             .unwrap_or(null_mut())
     }
     pub(super) fn status(&self, text: &str) {
+        let text = match self
+            .model
+            .active_session
+            .as_ref()
+            .and_then(|id| self.sessions.errors.get(id).map(|error| (id, error)))
+        {
+            Some((id, error)) => format!("{text}；会话 {id} 操作失败：{error}"),
+            None => text.to_owned(),
+        };
         unsafe {
-            SetWindowTextW(self.control(STATUS), wide(text).as_ptr());
+            SetWindowTextW(self.control(STATUS), wide(&text).as_ptr());
         }
     }
     pub(super) fn sync_controls(&self) {
@@ -61,6 +70,7 @@ impl Window {
                 self.control(SEND),
                 layout::can_send(
                     self.sending
+                        || self.sessions.pending.is_some()
                         || self
                             .model
                             .active_session
@@ -83,6 +93,8 @@ impl Window {
                 enable_if_changed(self.control(id), self.requests.can_navigate());
             }
             enable_if_changed(self.control(REFRESH), connected);
+            enable_if_changed(self.control(RENAME), self.can_manage(false));
+            enable_if_changed(self.control(DELETE), self.can_manage(true));
             let empty = self.control(EMPTY_SESSIONS);
             if (IsWindowVisible(empty) != 0) != self.model.sessions.is_empty() {
                 ShowWindow(
@@ -130,6 +142,8 @@ pub fn run_native_chat_window(
         interactions: crate::interaction::SessionInteraction::default(),
         interaction_window: None,
         attachments: Default::default(),
+        sessions: Default::default(),
+        dialogs: Default::default(),
     });
     unsafe {
         let instance = GetModuleHandleW(null());
@@ -226,6 +240,8 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
         ),
         (NEW, "BUTTON", "新建会话", base),
         (REFRESH, "BUTTON", "刷新列表", base),
+        (RENAME, "BUTTON", "重命名", base),
+        (DELETE, "BUTTON", "删除会话", base),
         (
             SESSIONS,
             "LISTBOX",

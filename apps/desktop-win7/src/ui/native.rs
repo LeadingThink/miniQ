@@ -22,6 +22,10 @@ mod interaction_host;
 mod model_status;
 #[path = "requests.rs"]
 mod requests;
+#[path = "session_dialog.rs"]
+mod session_dialog;
+#[path = "session_host.rs"]
+mod session_host;
 #[path = "transcript.rs"]
 mod transcript;
 use super::attachments;
@@ -52,6 +56,8 @@ struct Window {
     interactions: SessionInteraction,
     interaction_window: Option<super::interaction::InteractionWindow>,
     attachments: attachment_host::Host,
+    sessions: crate::sessions::Sessions,
+    dialogs: session_dialog::Dialogs,
 }
 
 pub fn wide(text: &str) -> Vec<u16> {
@@ -96,6 +102,9 @@ impl Window {
         self.requests.stream_id = None;
     }
     fn open(&mut self, id: String) {
+        if !self.sessions.alive(&id) {
+            return;
+        }
         if self.requests.disconnected {
             self.status("后台连接已断开，请重启应用");
             return;
@@ -105,10 +114,15 @@ impl Window {
         if !self.requests.allow_open(&id) {
             return;
         }
+        self.save_draft();
         self.requests.generation += 1;
         self.interactions.reset(self.requests.generation);
         self.requests.older = None;
         self.model.active_session = Some(id.clone());
+        unsafe {
+            let draft = self.sessions.drafts.get(&id).cloned().unwrap_or_default();
+            SetWindowTextW(self.control(EDITOR), wide(&draft).as_ptr());
+        }
         if let Ok(mut session) = self.attachments.session.lock() {
             *session = Some(id.clone());
         }
@@ -136,12 +150,15 @@ impl Window {
         if self.settings_snapshot.event(&event) {
             return;
         }
+        if self.metadata_event(&event) {
+            return;
+        }
         if event["type"] == "remote_resync" {
             self.settings_snapshot.refresh();
             if let Some(id) = self.model.active_session.clone() {
                 self.open(id);
             }
-            self.command(Command::Refresh);
+            self.refresh_sessions();
             return;
         }
         if event["sessionId"].as_str() != self.model.active_session.as_deref() {
@@ -237,31 +254,10 @@ impl Window {
                 continue;
             }
             match notice {
-                Notice::Sessions(sessions) => {
-                    self.model.sessions = sessions;
-                    unsafe {
-                        SendMessageW(self.control(SESSIONS), LB_RESETCONTENT, 0, 0);
-                        for (index, session) in self.model.sessions.iter().enumerate() {
-                            let title = wide(session.title.as_deref().unwrap_or("未命名会话"));
-                            SendMessageW(
-                                self.control(SESSIONS),
-                                LB_ADDSTRING,
-                                0,
-                                title.as_ptr() as isize,
-                            );
-                            if self.model.active_session.as_deref() == Some(&session.id) {
-                                SendMessageW(self.control(SESSIONS), LB_SETCURSEL, index, 0);
-                            }
-                        }
-                    }
-                    if self.model.active_session.is_none() {
-                        if let Some(session) = self.model.sessions.first() {
-                            self.open(session.id.clone());
-                        } else {
-                            self.status("没有会话：点击新建，选择一个项目目录");
-                        }
-                    }
+                Notice::Sessions(generation, sessions) => {
+                    self.receive_sessions(generation, sessions)
                 }
+                Notice::Managed { operation, result } => self.managed(operation, result),
                 Notice::History {
                     request,
                     session_id,
@@ -326,7 +322,7 @@ impl Window {
                     }
                 }
                 Notice::Created(id) => {
-                    self.command(Command::Refresh);
+                    self.refresh_sessions();
                     self.open(id);
                 }
                 Notice::Error { request, error } => self.error(request, &error),
@@ -399,3 +395,7 @@ pub use appearance::run_native_chat_window;
 #[cfg(test)]
 #[path = "native_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_native_tests.rs"]
+mod session_tests;

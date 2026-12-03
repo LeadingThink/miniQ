@@ -74,7 +74,7 @@ async fn attachment_only_local_websocket_message_queued_and_failure() {
         let notice = tokio::time::timeout(std::time::Duration::from_secs(5), async {
             loop {
                 match bridge.notices.try_recv() {
-                    Ok(Notice::Sessions(_)) => {}
+                    Ok(Notice::Sessions(..)) => {}
                     Ok(notice) => break notice,
                     Err(_) => tokio::task::yield_now().await,
                 }
