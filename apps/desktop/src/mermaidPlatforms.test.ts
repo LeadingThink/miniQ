@@ -191,6 +191,10 @@ it("ships the shared frontend through the Tauri and Capacitor WebView entry poin
   );
   expect(modelControls).toContain('call<ModelPerformanceResult>("model.performance")');
   expect(modelControls).toContain("<ModelPerformanceIndicator");
+  expect(modelControls.match(/<ModelIntelligenceBadge/g)).toHaveLength(2);
+  expect(modelControls).toMatch(/model-picker-name[^\n]+\n\s*<ModelIntelligenceBadge[^\n]+\n\s*<ModelPerformanceIndicator/);
+  const mobilePicker = readFileSync(new URL("./components/MobileModelPicker.tsx", import.meta.url), "utf8");
+  expect(mobilePicker).toContain("<ModelIntelligenceBadge");
   expect(modelControls).toContain('className="model-picker-hover-target"');
   expect(modelControls).toContain("onMouseLeave={scheduleClose}");
   const performanceIndicator = readFileSync(

@@ -24,7 +24,7 @@ it("limits hover interaction to the content grid and highlights the selected row
   const selectedModelNameRule = experienceCss.match(/\.model-picker-row\.selected \.model-picker-name\s*\{[^}]+\}/)?.[0];
   const favoriteRule = experienceCss.match(/\.model-picker-favorite\s*\{[^}]+\}/)?.[0];
   const performanceRule = experienceCss.match(/\.model-performance\s*\{[^}]+\}/)?.[0];
-  expect(modelPopoverRule).toContain("width: min(540px, calc(100vw - 32px));");
+  expect(modelPopoverRule).toContain("width: min(645px, calc(100vw - 32px));");
   expect(modelPopoverRule).toContain("z-index: 1300;");
   expect(modelSubmenuRule).toContain("z-index: 1300;");
   expect(modelBodyRule).toContain("grid-template-columns: 168px minmax(0, 1fr);");
@@ -36,7 +36,7 @@ it("limits hover interaction to the content grid and highlights the selected row
   expect(modelListRule).toContain("min-height: 0;");
   expect(modelListRule).not.toContain("max-height:");
   expect(modelButtonRule).toContain("display: flex;");
-  expect(hoverTargetRule).toContain("grid-template-columns: minmax(0, 1fr) 116px;");
+  expect(hoverTargetRule).toContain("grid-template-columns: minmax(0, 1fr) max-content 116px;");
   expect(hoverTargetRule).toContain("width: 100%;");
   expect(modelNameRule).toContain("text-align: left;");
   expect(performanceRule).toContain("border-left: 1px solid var(--hairline);");
@@ -180,6 +180,7 @@ it("groups desktop models by provider and keeps favorites available", async () =
 it("shows availability statistics beside every desktop model", async () => {
   const client = { call: vi.fn((method: string) => {
     if (method === "model.list") return Promise.resolve({ models: ["gpt-5.6-sol", "gpt-6-luna"] });
+    if (method === "model.intelligence") return Promise.resolve({ models: { "gpt-5.6-sol": { score: 49, version: "v5.0.2", description: "强生产级" } } });
     if (method === "model.performance") return Promise.resolve({
       windowHours: 72,
       models: {
@@ -206,6 +207,10 @@ it("shows availability statistics beside every desktop model", async () => {
   await screen.findByRole("option", { name: "gpt-5.6-sol" });
 
   expect(screen.getByLabelText("gpt-5.6-sol 可用性 99.94%")).toBeTruthy();
+  const badge = screen.getByText("智能分 49 · AA v5");
+  expect(badge.previousElementSibling?.textContent).toBe("gpt-5.6-sol");
+  expect(badge.nextElementSibling?.getAttribute("aria-label")).toBe("gpt-5.6-sol 可用性 99.94%");
+  expect(screen.getByText("智能分 暂无")).toBeTruthy();
   expect(screen.getByLabelText("gpt-6-luna 暂无可用性统计")).toBeTruthy();
   expect(screen.queryByText("吞吐")).toBeNull();
   expect(document.querySelector(".model-performance-chart")).toBeNull();
@@ -215,6 +220,7 @@ it("shows availability statistics beside every desktop model", async () => {
 it("keeps model selection available when performance statistics fail", async () => {
   const client = { call: vi.fn((method: string) => {
     if (method === "model.list") return Promise.resolve({ models: ["gpt-5.6-sol", "gpt-6-luna"] });
+    if (method === "model.intelligence") return Promise.reject(new Error("offline"));
     if (method === "model.performance") return Promise.reject(new Error("offline"));
     return Promise.resolve({ reasoningEfforts: [] });
   }) } as unknown as RpcClient;

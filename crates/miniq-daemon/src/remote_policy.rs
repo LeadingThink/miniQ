@@ -151,6 +151,7 @@ pub fn level(method: &str) -> Option<RemoteLevel> {
         | "tool.list"
         | "model.list"
         | "model.performance"
+        | "model.intelligence"
         | "model.describe"
         | "workspace.modelGet"
         | "agent.list"
@@ -369,6 +370,15 @@ mod tests {
         assert_eq!(level("model.performance"), Some(RemoteLevel::ReadOnly));
         assert!(check("model.performance", None).is_ok());
         assert!(!audited("model.performance"));
+    }
+
+    #[test]
+    fn model_intelligence_is_available_as_read_only_remote_data() {
+        assert_eq!(level("model.intelligence"), Some(RemoteLevel::ReadOnly));
+        assert!(check("model.intelligence", None).is_ok());
+        let forwarded = json!({"hostId":"h", "method":"model.intelligence"});
+        assert!(check("host.call", Some(&forwarded)).is_ok());
+        assert!(!audited("model.intelligence"));
     }
 
     #[test]

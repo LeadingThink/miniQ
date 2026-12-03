@@ -1,13 +1,22 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { MobileModelPicker } from "./MobileModelPicker";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+beforeEach(() => vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ code: "0", data: { total: 1, models: [{ model_id: "gpt-test", aa_intelligence_index: 49, aa_index_version: "v5.0.2" }] } }) })));
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("shows public intelligence scores after model names without changing option names", async () => {
+  render(<MobileModelPicker catalog={catalog()} disabled={false} />);
+  openPicker();
+  const badge = await screen.findByText("智能分 49 · AA v5");
+  expect(badge.previousElementSibling?.textContent).toBe("gpt-test");
+  expect(screen.getByRole("option", { name: "gpt-test" }).contains(badge)).toBe(true);
+});
 
 const catalog = () => ({
   models: ["gpt-test", "gemini-test", "claude-test"], model: "gpt-test",

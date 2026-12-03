@@ -387,6 +387,12 @@
 .mobile-chat-model-results [role="option"] > svg {
   flex: none;
 }
+.mobile-chat-model-option-name {
+  flex: 1;
+}
+.mobile-chat-model-results [role="option"] {
+  flex-wrap: wrap;
+}
 .mobile-chat-model-results [aria-selected="true"] {
   background: var(--bg-active);
 }

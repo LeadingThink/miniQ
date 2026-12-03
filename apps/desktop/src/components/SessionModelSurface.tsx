@@ -26,7 +26,7 @@ export function SessionModelSurface(props: {
       const bounds = props.trigger.current?.getBoundingClientRect();
       if (!bounds) return;
       const right = modelPickerRightBoundary();
-      const width = Math.max(1, Math.min(540, right - 16));
+      const width = Math.max(1, Math.min(645, right - 16));
       setDesktopPosition({
         top: props.placement === "below" ? bounds.bottom + 10 : bounds.top - 10,
         left: Math.max(16, Math.min(bounds.left, right - width)),

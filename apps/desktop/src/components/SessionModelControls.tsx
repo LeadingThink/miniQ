@@ -24,6 +24,9 @@ import type { RpcClient } from "../rpc";
 import type { ModelPerformanceResult } from "../modelPerformance";
 import type { useSessionModel } from "../hooks/useSessionModel";
 import { ModelPerformanceIndicator } from "./ModelPerformanceIndicator";
+import { ModelIntelligenceBadge } from "./ModelIntelligenceBadge";
+import { useModelIntelligence } from "../hooks/useModelIntelligence";
+import { sortModelsByIntelligence } from "../modelIntelligence";
 import { SessionModelSurface } from "./SessionModelSurface";
 import { modelPickerRightBoundary } from "./SessionModelSurface";
 import {
@@ -73,6 +76,7 @@ export function SessionModelControls({
   placement?: "above" | "below";
 }) {
   const [open, setOpen] = useState(false);
+  const intelligence = useModelIntelligence(open, client);
   const [models, setModels] = useState<string[]>([]);
   const [performance, setPerformance] = useState<ModelPerformanceResult | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -318,7 +322,7 @@ export function SessionModelControls({
         ? "默认"
         : null
     : currentLabel.effort;
-  const visibleModels = filterModelIds(models, query);
+  const visibleModels = sortModelsByIntelligence(filterModelIds(models, query), intelligence.models);
   const groupedModels = groupModelIds(visibleModels);
   const providerGroups = groupModelIds(models);
   const displayedModels = query
@@ -516,6 +520,7 @@ export function SessionModelControls({
                             onMouseLeave={scheduleClose}
                           >
                             <span className="model-picker-name">{id}</span>
+                            <ModelIntelligenceBadge metric={intelligence.models?.[id]} status={intelligence.status} />
                             <ModelPerformanceIndicator modelId={id} metric={performance?.models?.[id]} />
                           </span>
                         </button>
@@ -586,6 +591,7 @@ export function SessionModelControls({
                         onMouseLeave={mobile ? undefined : scheduleClose}
                       >
                         <span className="model-picker-name">{id}</span>
+                        <ModelIntelligenceBadge metric={intelligence.models?.[id]} status={intelligence.status} />
                         <ModelPerformanceIndicator modelId={id} metric={performance?.models?.[id]} />
                       </span>
                     </button>

@@ -1,0 +1,15 @@
+.model-intelligence-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid rgb(245 158 11 / 20%);
+  border-radius: 4px;
+  background: rgb(245 158 11 / 7%);
+  color: #e88b12;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}

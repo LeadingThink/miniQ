@@ -3,6 +3,9 @@ import { Check, ChevronDown, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { useMobileChatModels } from "../hooks/useMobileChatModels";
+import { useModelIntelligence } from "../hooks/useModelIntelligence";
+import { ModelIntelligenceBadge } from "./ModelIntelligenceBadge";
+import { sortModelsByIntelligence } from "../modelIntelligence";
 
 type Catalog = Omit<ReturnType<typeof useMobileChatModels>, "transcribeModel">;
 
@@ -27,10 +30,11 @@ export function MobileModelPicker({ catalog, disabled }: { catalog: Catalog; dis
 
 function ModelDialog({ catalog, id, trigger, onClose }: { catalog: Catalog; id: string; trigger: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
   const [search, setSearch] = useState("");
+  const intelligence = useModelIntelligence(true);
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
-  const options = useMemo(() => catalog.models.filter((model) => model.toLowerCase().includes(search.trim().toLowerCase())), [catalog.models, search]);
+  const options = useMemo(() => sortModelsByIntelligence(catalog.models.filter((model) => model.toLowerCase().includes(search.trim().toLowerCase())), intelligence.models), [catalog.models, search, intelligence.models]);
 
   useEffect(() => {
     const element = dialog.current!;
@@ -65,9 +69,11 @@ function ModelDialog({ catalog, id, trigger, onClose }: { catalog: Catalog; id: 
           : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : null;
       if (next !== null) { event.preventDefault(); items[next]?.focus(); }
     }}>
-      {options.map((model) => <button type="button" role="option" aria-selected={model === catalog.model} key={model}
+      {options.map((model) => <button type="button" role="option" aria-label={model} aria-selected={model === catalog.model} key={model}
         onClick={() => { catalog.selectModel(model); onClose(); }}>
-        <span>{model}</span>{model === catalog.model && <Check size={16} aria-hidden="true" />}
+        <span className="mobile-chat-model-option-name">{model}</span>
+        <ModelIntelligenceBadge metric={intelligence.models?.[model]} status={intelligence.status} />
+        {model === catalog.model && <Check size={16} aria-hidden="true" />}
       </button>)}
       {!options.length && <p role="status">没有匹配的文本模型</p>}
     </div>

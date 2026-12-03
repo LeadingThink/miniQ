@@ -46,7 +46,7 @@
   flex-wrap: wrap;
 }
 .session-model-dialog .session-model-popover .model-picker-name {
-  flex-basis: calc(100% - 24px);
+  flex-basis: 100%;
   white-space: normal;
 }
 .session-model-dialog .session-model-popover .model-performance {

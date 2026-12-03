@@ -17,6 +17,7 @@ mod instructions;
 mod interaction;
 mod mcp;
 mod memory;
+mod model_intelligence;
 mod observation;
 mod plugin;
 mod review;
@@ -247,6 +248,7 @@ async fn dispatch_from(
         "session.modelUpdate" => session_model::update(state, req.params).await,
         "model.list" => session_model::catalog(state).await,
         "model.performance" => session_model::performance().await,
+        "model.intelligence" => model_intelligence::intelligence(req.params).await,
         "media.capabilities" => crate::media_capabilities::capabilities(state, req.params),
         "model.describe" => session_model::describe(state, req.params).await,
         "agent.list" => agents::list(state, req.params).await,
