@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import type { useSessionModel } from "../hooks/useSessionModel";
 import type { RpcClient } from "../rpc";
 import { SessionModelControls } from "./SessionModelControls";
-import { DEFAULT_MODEL_SETTINGS } from "../modelSelection";
+import { DEFAULT_MODEL_ID, DEFAULT_MODEL_SETTINGS } from "../modelSelection";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -318,5 +318,5 @@ it.each([[[]], [["other-model"]]])("never applies a model the catalog does not l
   await waitFor(() => expect(screen.queryByText("正在读取模型列表")).toBeNull());
   expect(screen.queryByRole("option", { name: "missing-model" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
-  await waitFor(() => expect(update).toHaveBeenCalledWith({ model: "gpt-5.6-sol", apiProtocol: "auto", reasoningEffort: null }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith({ model: DEFAULT_MODEL_ID, apiProtocol: "auto", reasoningEffort: null }));
 });

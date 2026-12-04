@@ -57,7 +57,7 @@ export const EFFORT_LABELS: Record<ReasoningEffort, string> = {
   max: "最大",
   ultra: "Ultra",
 };
-export const DEFAULT_MODEL_ID = "gpt-5.6-sol";
+export const DEFAULT_MODEL_ID = "gpt-6.2-sol";
 
 export function modelControlLabel(
   settings: SessionModelSettings,

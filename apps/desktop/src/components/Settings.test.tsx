@@ -21,7 +21,7 @@ describe("SettingsPanel", () => {
     expect(html).not.toContain("Model");
     expect(html).toContain(`href="${ZAIWEN_API_PORTAL_URL}"`);
     expect(ZAIWEN_API_BASE_URL).toBe("https://oneapi.zaiwenai.com/v1");
-    expect(DEFAULT_PROVIDER_MODEL).toBe("gpt-5.6-sol");
+    expect(DEFAULT_PROVIDER_MODEL).toBe("gpt-6.2-sol");
   });
 
   it("keeps privacy and support available after a mobile remote connection", () => {
