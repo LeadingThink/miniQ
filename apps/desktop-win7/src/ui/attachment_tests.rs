@@ -121,3 +121,98 @@ fn attachment_history_queue_rows_and_copy_preview_actions() {
         );
     }
 }
+
+#[test]
+fn attachment_native_window_erases_exposed_regions_while_moving() {
+    use super::super::attachments::*;
+    use windows_sys::Win32::Graphics::Gdi::{GetSysColorBrush, COLOR_WINDOW};
+
+    let (sender, _receiver) = mpsc::channel();
+    let window = AttachmentWindow::show(null_mut(), sender).unwrap();
+    unsafe {
+        let hwnd = window.hwnd();
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        assert_ne!(style & WS_CLIPCHILDREN, 0);
+
+        let class = super::super::wide("miniQ.Win7.Attachments");
+        let mut info = WNDCLASSW::default();
+        let instance = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(null());
+        assert_ne!(GetClassInfoW(instance, class.as_ptr(), &mut info), 0);
+        assert_ne!(info.style & CS_HREDRAW, 0);
+        assert_ne!(info.style & CS_VREDRAW, 0);
+        assert_eq!(info.hbrBackground, GetSysColorBrush(COLOR_WINDOW));
+    }
+}
+
+#[test]
+fn attachment_paste_status_clears_only_after_last_matching_job() {
+    // The final job may come from the file picker rather than the original paste.
+    assert!(should_restore_paste_status(
+        Some("a"),
+        "a",
+        false,
+        PASTE_STATUS
+    ));
+    assert!(!should_restore_paste_status(
+        Some("a"),
+        "a",
+        true,
+        PASTE_STATUS
+    ));
+    assert!(!should_restore_paste_status(
+        Some("b"),
+        "a",
+        false,
+        PASTE_STATUS
+    ));
+    assert!(!should_restore_paste_status(
+        Some("a"),
+        "a",
+        false,
+        "复制文件失败"
+    ));
+}
+
+#[test]
+fn attachment_preview_uses_only_a_live_visible_attachment_owner() {
+    unsafe {
+        let main = CreateWindowExW(
+            0,
+            super::super::wide("STATIC").as_ptr(),
+            null(),
+            WS_OVERLAPPEDWINDOW,
+            0,
+            0,
+            200,
+            100,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        let attachment = CreateWindowExW(
+            0,
+            super::super::wide("STATIC").as_ptr(),
+            null(),
+            WS_OVERLAPPEDWINDOW,
+            0,
+            0,
+            200,
+            100,
+            main,
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        assert!(!main.is_null());
+        assert!(!attachment.is_null());
+
+        ShowWindow(attachment, SW_SHOW);
+        assert_eq!(preview_owner(main, Some(attachment)), attachment);
+        ShowWindow(attachment, SW_HIDE);
+        assert_eq!(preview_owner(main, Some(attachment)), main);
+        DestroyWindow(attachment);
+        assert_eq!(preview_owner(main, Some(attachment)), main);
+        DestroyWindow(main);
+    }
+}

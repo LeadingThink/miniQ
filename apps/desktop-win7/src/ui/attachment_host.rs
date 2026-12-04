@@ -1,6 +1,6 @@
 use super::{
     attachments::{Action, AttachmentWindow, Row},
-    Window,
+    read_control, Window, STATUS,
 };
 use crate::attachments::{
     clipboard::{self, Block, Snapshot},
@@ -18,6 +18,8 @@ use windows_sys::Win32::{
         WindowsAndMessaging::*,
     },
 };
+
+const PASTE_STATUS: &str = "正在准备粘贴附件（不会自动发送）…";
 
 type Paste = (Option<String>, Result<Snapshot, String>, Option<Ticket>);
 struct PasteTarget {
@@ -141,7 +143,7 @@ impl Window {
                     self.runtime.spawn_blocking(move || {
                         let _ = notify.send(Job::Draft(session, snapshot.prepare(), ticket));
                     });
-                    self.status("正在准备粘贴附件（不会自动发送）…");
+                    self.status(PASTE_STATUS);
                     self.show_attachments(hwnd);
                 }
                 (_, Err(error), _) => self.status(&error),
@@ -205,7 +207,21 @@ impl Window {
         }
         while let Ok(job) = self.attachments.completed.try_recv() {
             let result = match job {
-                Job::Draft(session, result, _ticket) => self.complete_draft(session, result),
+                Job::Draft(session, result, ticket) => {
+                    let result = self.complete_draft(session.clone(), result);
+                    drop(ticket);
+                    if result.is_ok()
+                        && should_restore_paste_status(
+                            self.model.active_session.as_deref(),
+                            &session,
+                            self.attachments.pending.busy(&session),
+                            &read_control(self.control(STATUS)),
+                        )
+                    {
+                        self.status(&self.interactions.summary());
+                    }
+                    result
+                }
                 Job::Copy(session, ticket, result) => {
                     if !self.sessions.alive(&session) {
                         continue;
@@ -218,7 +234,10 @@ impl Window {
                     if !self.sessions.alive(&session) {
                         continue;
                     }
-                    result.and_then(|prepared| crate::preview::open_prepared(hwnd, prepared))
+                    let attachment_window =
+                        self.attachments.window.as_ref().map(AttachmentWindow::hwnd);
+                    let owner = preview_owner(hwnd, attachment_window);
+                    result.and_then(|prepared| crate::preview::open_prepared(owner, prepared))
                 }
             };
             if let Err(error) = result {
@@ -227,6 +246,23 @@ impl Window {
         }
         self.update_attachments();
     }
+}
+
+fn preview_owner(main: HWND, attachment: Option<HWND>) -> HWND {
+    attachment
+        .filter(|owner| unsafe { IsWindow(*owner) != 0 && IsWindowVisible(*owner) != 0 })
+        .unwrap_or(main)
+}
+
+fn should_restore_paste_status(
+    active_session: Option<&str>,
+    completed_session: &str,
+    still_preparing: bool,
+    displayed_status: &str,
+) -> bool {
+    active_session == Some(completed_session)
+        && !still_preparing
+        && displayed_status == PASTE_STATUS
 }
 
 pub(super) unsafe fn subclass(editor: HWND, host: &Host) -> bool {

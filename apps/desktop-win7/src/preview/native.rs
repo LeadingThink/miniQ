@@ -79,6 +79,7 @@ pub fn open_prepared(owner: HWND, prepared: Prepared) -> Result<(), String> {
             prepared.text.as_deref(),
             prepared.image,
         )
+        .map(|_| ())
     }
 }
 
@@ -112,7 +113,7 @@ fn create_window(
     path: &Path,
     text: Option<&str>,
     image: Option<Image>,
-) -> Result<(), String> {
+) -> Result<HWND, String> {
     let mut state = Box::new(Window {
         edit: null_mut(),
         image,
@@ -159,8 +160,10 @@ fn create_window(
         // No message-dispatching call between ownership transfer and into_raw.
         let _ = Box::into_raw(state);
         ShowWindow(hwnd, SW_SHOWNORMAL);
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+        Ok(hwnd)
     }
-    Ok(())
 }
 
 unsafe fn create_editor(hwnd: HWND, state: *mut Window, text: &str) -> Result<(), String> {
@@ -308,5 +311,42 @@ unsafe extern "system" fn procedure(
         }
         // Closing a preview must never post WM_QUIT to the shared UI loop.
         _ => DefWindowProcW(hwnd, message, wparam, lparam),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_native_window_is_owned_visible_and_destroyed_on_close() {
+        unsafe {
+            let owner = CreateWindowExW(
+                0,
+                wide("STATIC").as_ptr(),
+                wide("preview owner").as_ptr(),
+                WS_OVERLAPPEDWINDOW,
+                0,
+                0,
+                320,
+                240,
+                null_mut(),
+                null_mut(),
+                GetModuleHandleW(null()),
+                null(),
+            );
+            assert!(!owner.is_null());
+            ShowWindow(owner, SW_SHOW);
+
+            let preview = create_window(owner, Path::new("preview.txt"), Some("text"), None)
+                .expect("native preview should open");
+            assert_eq!(GetWindow(preview, GW_OWNER), owner);
+            assert_ne!(IsWindowVisible(preview), 0);
+
+            SendMessageW(preview, WM_CLOSE, 0, 0);
+            assert_eq!(IsWindow(preview), 0);
+            assert_ne!(IsWindow(owner), 0);
+            DestroyWindow(owner);
+        }
     }
 }

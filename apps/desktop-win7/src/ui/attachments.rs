@@ -5,6 +5,7 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    Graphics::Gdi::{GetSysColorBrush, COLOR_WINDOW},
     System::LibraryLoader::GetModuleHandleW,
     UI::WindowsAndMessaging::*,
 };
@@ -43,9 +44,11 @@ impl AttachmentWindow {
             let mut existing = WNDCLASSW::default();
             if GetClassInfoW(instance, class.as_ptr(), &mut existing) == 0 {
                 let spec = WNDCLASSW {
+                    style: CS_HREDRAW | CS_VREDRAW,
                     lpfnWndProc: Some(procedure),
                     hInstance: instance,
                     hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+                    hbrBackground: GetSysColorBrush(COLOR_WINDOW),
                     lpszClassName: class.as_ptr(),
                     ..Default::default()
                 };
@@ -63,7 +66,7 @@ impl AttachmentWindow {
                 0,
                 class.as_ptr(),
                 wide("附件 · 草稿 / 历史 / 排队").as_ptr(),
-                WS_OVERLAPPEDWINDOW,
+                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 850,
@@ -167,6 +170,9 @@ impl AttachmentWindow {
             ShowWindow(self.hwnd, SW_SHOW);
             SetForegroundWindow(self.hwnd);
         }
+    }
+    pub fn hwnd(&self) -> HWND {
+        self.hwnd
     }
     pub fn route(&self, message: &MSG) -> bool {
         unsafe { IsDialogMessageW(self.hwnd, message) != 0 }
