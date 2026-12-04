@@ -36,6 +36,52 @@ fn interaction_long_error_is_complete_in_scrollable_details_and_draft_survives()
 }
 
 #[test]
+fn native_controls_show_only_actions_relevant_to_selected_request() {
+    let mut window = InteractionWindow::new(null_mut()).unwrap();
+    assert_eq!(unsafe { IsWindowVisible(window.state.control(APPROVE)) }, 0);
+    assert_eq!(unsafe { IsWindowVisible(window.state.control(SUBMIT)) }, 0);
+    let mut model = SessionInteraction::default();
+    model.pending.push(
+        Pending::approval(json!({
+            "approval":{"id":"a","riskLevel":"high","reason":"network_access"},
+            "toolName":"web_fetch",
+            "input":{"url":"https://example.com"}
+        }))
+        .unwrap(),
+    );
+    model.pending.push(
+        Pending::question(json!({
+            "id":"q","prompt":"请选择格式","options":["PDF","Word"]
+        }))
+        .unwrap(),
+    );
+    model.revision += 1;
+    window.sync(&model, true);
+
+    assert_eq!(read(window.state.control(APPROVE)), "允许本次操作");
+    assert_eq!(read(window.state.control(REJECT)), "不允许");
+    assert_ne!(unsafe { IsWindowVisible(window.state.control(APPROVE)) }, 0);
+    assert_eq!(unsafe { IsWindowVisible(window.state.control(SUBMIT)) }, 0);
+    assert!(read(window.state.control(DETAILS)).contains("访问并读取网页"));
+    assert!(read(window.state.control(STATUS)).contains("只允许上方这一项请求"));
+
+    unsafe {
+        SendMessageW(window.state.control(REQUESTS), LB_SETCURSEL, 1, 0);
+        SendMessageW(
+            window.hwnd,
+            WM_COMMAND,
+            REQUESTS | ((LBN_SELCHANGE as usize) << 16),
+            window.state.control(REQUESTS) as isize,
+        );
+    }
+    assert_eq!(read(window.state.control(SUBMIT)), "提交上述答案");
+    assert_eq!(unsafe { IsWindowVisible(window.state.control(APPROVE)) }, 0);
+    assert_ne!(unsafe { IsWindowVisible(window.state.control(SUBMIT)) }, 0);
+    assert!(read(window.state.control(DETAILS)).contains("问题：请选择格式"));
+    assert!(read(window.state.control(STATUS)).contains("发给智能助手"));
+}
+
+#[test]
 fn native_controls_resolve_over_local_websocket_and_retry() {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (client, server) = runtime.block_on(async {

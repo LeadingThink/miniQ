@@ -19,12 +19,36 @@ fn snapshot_contract_restores_all_interactions_queue_and_status() {
     assert_eq!(model.queue[0]["id"], "queued");
     assert_eq!(model.status, "waiting_approval");
     assert!(model.pending[0].details().contains("echo test"));
+    assert!(model.pending[0].details().contains("需要你的确认"));
+    assert!(model.pending[0].details().contains("运行系统命令"));
+    assert!(model.pending[0].details().contains("风险等级：高"));
+    assert!(model.pending[0].details().contains("技术详情（供排查）"));
     let question = &model.pending[1];
     assert_eq!(
         question.answer(&[0, 1], "custom").unwrap(),
         "one\ntwo\ncustom"
     );
     assert!(question.details().contains("second"));
+    assert!(question.details().contains("问题：choose"));
+    assert!(question.details().contains("two：second"));
+    assert_eq!(question.title(), "需要回答：choose");
+}
+
+#[test]
+fn interaction_details_explain_common_approval_without_hiding_payload() {
+    let pending = Pending::approval(json!({
+        "approval":{"id":"a","riskLevel":"high","reason":"network_access"},
+        "toolName":"web_fetch",
+        "input":{"url":"https://www.microsoft.com/download/details.aspx?id=49093"},
+        "futureField":{"kept":true}
+    }))
+    .unwrap();
+    let details = pending.details();
+    assert_eq!(pending.title(), "需要确认：访问并读取网页");
+    assert!(details.contains("智能助手想要：访问并读取网页"));
+    assert!(details.contains("网址：https://www.microsoft.com"));
+    assert!(details.contains("请选择“允许本次操作”或“不允许”"));
+    assert!(details.contains("futureField"));
 }
 
 #[test]

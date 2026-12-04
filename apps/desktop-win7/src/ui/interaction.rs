@@ -145,23 +145,26 @@ impl State {
                 pending.map_or("可关闭此窗口，不影响聊天", |p| {
                     if p.submitting {
                         "正在提交，请勿重复操作…"
+                    } else if p.error.is_some() {
+                        "提交失败，完整错误见上方详情；请检查后重试。"
+                    } else if p.key.question {
+                        "选择答案或填写补充内容后，点击“提交上述答案”发给智能助手。"
                     } else {
-                        if p.error.is_some() {
-                            "提交失败，完整错误见上方可滚动详情；可重试。"
-                        } else {
-                            "审批仅允许一次；回答可选择选项并补充文本。完整选项说明见上方详情。"
-                        }
+                        "“允许本次操作”只允许上方这一项请求；“不允许”会阻止本次操作。"
                     }
                 })
             },
         );
         let question = pending.is_some_and(|p| p.key.question);
+        let approval = pending.is_some_and(|p| !p.key.question);
         let enabled = self.connected && pending.is_some_and(|p| !p.submitting);
         unsafe {
             for id in [APPROVE, REJECT] {
-                EnableWindow(self.control(id), (enabled && !question) as i32);
+                ShowWindow(self.control(id), if approval { SW_SHOW } else { SW_HIDE });
+                EnableWindow(self.control(id), (enabled && approval) as i32);
             }
             for id in [SUBMIT, OPTIONS, ANSWER] {
+                ShowWindow(self.control(id), if question { SW_SHOW } else { SW_HIDE });
                 EnableWindow(self.control(id), (enabled && question) as i32);
             }
         }
@@ -358,9 +361,9 @@ unsafe fn create_controls(hwnd: HWND, state: &mut State) -> bool {
             base | WS_VSCROLL | WS_HSCROLL | LBS_EXTENDEDSEL as u32,
         ),
         (ANSWER, "EDIT", "", edit | ES_WANTRETURN as u32),
-        (APPROVE, "BUTTON", "允许一次", base),
-        (REJECT, "BUTTON", "拒绝", base),
-        (SUBMIT, "BUTTON", "提交回答", base),
+        (APPROVE, "BUTTON", "允许本次操作", base),
+        (REJECT, "BUTTON", "不允许", base),
+        (SUBMIT, "BUTTON", "提交上述答案", base),
         (STATUS, "STATIC", "", WS_CHILD | WS_VISIBLE),
     ] {
         let child = CreateWindowExW(
@@ -409,9 +412,9 @@ unsafe fn resize(hwnd: HWND, state: &State) {
         (DETAILS, 214, 12, w - 226, h - 328),
         (OPTIONS, 214, h - 304, w - 226, 100),
         (ANSWER, 214, h - 192, w - 226, 80),
-        (APPROVE, 214, h - 100, 100, 30),
-        (REJECT, 326, h - 100, 100, 30),
-        (SUBMIT, 438, h - 100, 110, 30),
+        (APPROVE, 214, h - 100, 130, 30),
+        (REJECT, 356, h - 100, 100, 30),
+        (SUBMIT, 214, h - 100, 130, 30),
         (STATUS, 214, h - 58, w - 226, 48),
     ] {
         MoveWindow(state.control(id), x, y, width, height, 1);

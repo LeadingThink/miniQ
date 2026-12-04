@@ -94,6 +94,15 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
         };
         assert!(!hwnd.is_null());
         assert!(unsafe { create_controls(hwnd, &mut state) });
+        state.model.messages = vec![
+            json!({"id":"empty","role":"assistant","content":""}),
+            json!({"id":"answer","role":"assistant","content":"安装已开始。"}),
+        ];
+        state.render();
+        let transcript = read_control(state.control(MESSAGES));
+        assert_eq!(transcript, "【助手】\r\n安装已开始。\r\n\r\n");
+        assert!(!transcript.contains("【助手】\r\n\r\n"));
+        state.model.messages.clear();
         unsafe {
             SetWindowTextW(state.control(EDITOR), wide("original").as_ptr());
         }

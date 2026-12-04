@@ -43,25 +43,109 @@ impl Pending {
     pub fn title(&self) -> String {
         if self.key.question {
             format!(
-                "回答 · {}",
-                self.data["header"].as_str().unwrap_or(&self.key.id)
+                "需要回答：{}",
+                self.data["header"]
+                    .as_str()
+                    .or_else(|| self.data["prompt"].as_str())
+                    .unwrap_or("智能助手提出的问题")
             )
         } else {
-            format!(
-                "审批 · {}",
-                self.data["toolName"].as_str().unwrap_or(&self.key.id)
-            )
+            format!("需要确认：{}", self.tool_label())
         }
     }
     pub fn details(&self) -> String {
-        // Include the complete original payload: reasons, input, option descriptions,
-        // defaults and any new daemon fields must remain inspectable without truncation.
+        let summary = if self.key.question {
+            self.question_summary()
+        } else {
+            self.approval_summary()
+        };
+        // Keep the complete payload for diagnostics and forward-compatible fields.
         let payload = serde_json::to_string_pretty(&self.data).unwrap_or_default();
         let details = match &self.error {
-            Some(error) => format!("提交失败：\n{error}\n\n请求详情：\n{payload}"),
-            None => payload,
+            Some(error) => {
+                format!("提交失败：\n{error}\n\n{summary}\n\n技术详情（供排查）：\n{payload}")
+            }
+            None => format!("{summary}\n\n技术详情（供排查）：\n{payload}"),
         };
         details.replace("\r\n", "\n").replace('\n', "\r\n")
+    }
+    fn tool_label(&self) -> String {
+        let name = self.data["toolName"].as_str().unwrap_or("未知操作");
+        match name {
+            "web_fetch" => "访问并读取网页".into(),
+            "web_search" => "搜索互联网".into(),
+            "shell" | "shell_run" => "运行系统命令".into(),
+            "file_read" => "读取文件".into(),
+            "file_write" => "写入文件".into(),
+            "file_edit" | "apply_patch" => "修改文件".into(),
+            "browser" | "browser_open" => "操作浏览器".into(),
+            "computer" | "computer_use" => "操作电脑界面".into(),
+            _ => format!("执行工具操作（{name}）"),
+        }
+    }
+    fn approval_summary(&self) -> String {
+        let approval = &self.data["approval"];
+        let risk = match approval["riskLevel"].as_str().unwrap_or("") {
+            "low" => "低",
+            "medium" => "中",
+            "high" => "高",
+            "blocked" => "已阻止",
+            _ => "未说明",
+        };
+        let reason = match approval["reason"].as_str().unwrap_or("") {
+            "network_access" => "需要访问网络",
+            "filesystem_write" => "需要写入文件",
+            "process_execution" => "需要运行程序或命令",
+            "computer_control" => "需要操作电脑界面",
+            "" => "未提供原因",
+            reason => reason,
+        };
+        let mut lines = vec![
+            "需要你的确认".into(),
+            format!("智能助手想要：{}", self.tool_label()),
+            format!("风险等级：{risk}"),
+            format!("请求原因：{reason}"),
+        ];
+        if let Some(input) = self.data.get("input").filter(|value| !value.is_null()) {
+            lines.push("操作内容：".into());
+            lines.extend(readable_value(input, 1));
+        }
+        lines.push("请选择“允许本次操作”或“不允许”。允许仅对这一次请求有效。".into());
+        lines.join("\n")
+    }
+    fn question_summary(&self) -> String {
+        let prompt = self.data["prompt"]
+            .as_str()
+            .or_else(|| self.data["header"].as_str())
+            .unwrap_or("智能助手需要你补充信息");
+        let mode = if self.data["multiSelect"] == true {
+            "可选择多项，也可在下方补充文字"
+        } else {
+            "请选择一项，或在下方输入自己的答案"
+        };
+        let mut lines = vec![
+            "需要你的回答".into(),
+            format!("问题：{prompt}"),
+            format!("回答方式：{mode}"),
+        ];
+        let descriptions = &self.data["optionDescriptions"];
+        let options = self.options();
+        if !options.is_empty() {
+            lines.push("可选答案：".into());
+            for option in options {
+                let description = descriptions[&option].as_str().unwrap_or("");
+                lines.push(if description.is_empty() {
+                    format!("  - {option}")
+                } else {
+                    format!("  - {option}：{description}")
+                });
+            }
+        }
+        if let Some(default) = self.data["default"].as_str() {
+            lines.push(format!("建议答案：{default}"));
+        }
+        lines.push("选择或填写后，请点击“提交上述答案”。".into());
+        lines.join("\n")
     }
     pub fn options(&self) -> Vec<String> {
         self.data["options"]
@@ -88,6 +172,47 @@ impl Pending {
             return Err("请选择选项或输入答案".into());
         }
         Ok(parts.join("\n"))
+    }
+}
+
+fn readable_value(value: &Value, depth: usize) -> Vec<String> {
+    let indent = "  ".repeat(depth);
+    match value {
+        Value::Null => vec![format!("{indent}未提供")],
+        Value::Bool(value) => vec![format!("{indent}{}", if *value { "是" } else { "否" })],
+        Value::Number(value) => vec![format!("{indent}{value}")],
+        Value::String(value) => vec![format!("{indent}{value}")],
+        Value::Array(values) => values
+            .iter()
+            .flat_map(|value| readable_value(value, depth))
+            .collect(),
+        Value::Object(values) => values
+            .iter()
+            .flat_map(|(key, value)| {
+                if matches!(value, Value::Array(_) | Value::Object(_)) {
+                    let mut lines = vec![format!("{indent}{}：", field_label(key))];
+                    lines.extend(readable_value(value, depth + 1));
+                    lines
+                } else {
+                    let rendered = readable_value(value, 0).join("");
+                    vec![format!("{indent}{}：{rendered}", field_label(key))]
+                }
+            })
+            .collect(),
+    }
+}
+
+fn field_label(key: &str) -> &str {
+    match key {
+        "url" => "网址",
+        "prompt" => "要求",
+        "command" => "命令",
+        "path" | "filePath" => "文件路径",
+        "query" => "搜索内容",
+        "method" => "请求方式",
+        "body" => "提交内容",
+        "content" => "内容",
+        _ => key,
     }
 }
 
