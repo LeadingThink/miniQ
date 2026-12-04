@@ -398,6 +398,9 @@ async fn unapproved_desktop_operations_never_reach_the_backend() {
     let session = store
         .create_session(&workspace.id, "approval gate")
         .unwrap();
+    store
+        .set_session_approval_mode(&session.id, Some(miniq_protocol::ApprovalMode::AlwaysAsk))
+        .unwrap();
     let state = AppState::new(
         store,
         "test".into(),
