@@ -129,6 +129,7 @@ async fn tool_list_reports_toolset() {
             "ask_user",
             "browser_automation",
             "computer_use",
+            "create_chart_artifact",
             "doc_read",
             "doc_write",
             "edit_image",
