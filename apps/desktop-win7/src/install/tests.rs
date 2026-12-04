@@ -24,9 +24,9 @@ impl Fixture {
         }
     }
     fn spawn(&mut self, sub: &str) -> (u32, std::path::PathBuf) {
-        self.spawn_mode(sub, false)
+        self.spawn_mode(sub, "none")
     }
-    fn spawn_mode(&mut self, sub: &str, native: bool) -> (u32, std::path::PathBuf) {
+    fn spawn_mode(&mut self, sub: &str, native: &str) -> (u32, std::path::PathBuf) {
         let directory = self.directory.join(sub);
         fs::create_dir_all(&directory).unwrap();
         let executable = directory.join("miniq-desktop-win7.exe");
@@ -39,7 +39,7 @@ impl Fixture {
                 "--nocapture",
             ])
             .env("MINIQ_INSTALL_TEST_READY", directory.join("ready"))
-            .env("MINIQ_INSTALL_TEST_NATIVE", if native { "1" } else { "0" })
+            .env("MINIQ_INSTALL_TEST_NATIVE", native)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -70,8 +70,9 @@ fn install_child_wait() {
     let Some(ready) = std::env::var_os("MINIQ_INSTALL_TEST_READY") else {
         return;
     };
-    if std::env::var("MINIQ_INSTALL_TEST_NATIVE").as_deref() == Ok("1") {
-        native_child(ready);
+    let native = std::env::var("MINIQ_INSTALL_TEST_NATIVE").unwrap_or_default();
+    if native != "none" {
+        native_child(ready, native == "current");
         return;
     }
     fs::write(ready, b"ready").unwrap();
@@ -117,9 +118,9 @@ async fn install_exact_path_timeout_no_force_then_opt_in_force() {
         .unwrap());
 }
 
-fn native_child(ready: OsString) {
+fn native_child(ready: OsString, supports_exit_message: bool) {
     use windows_sys::Win32::{Foundation::*, UI::WindowsAndMessaging::*};
-    unsafe extern "system" fn procedure(
+    unsafe extern "system" fn current_procedure(
         hwnd: HWND,
         message: u32,
         wp: WPARAM,
@@ -141,10 +142,28 @@ fn native_child(ready: OsString) {
             _ => DefWindowProcW(hwnd, message, wp, lp),
         }
     }
+    unsafe extern "system" fn legacy_procedure(
+        hwnd: HWND,
+        message: u32,
+        wp: WPARAM,
+        lp: LPARAM,
+    ) -> LRESULT {
+        match message {
+            WM_CLOSE => {
+                ShowWindow(hwnd, SW_HIDE);
+                0
+            }
+            _ => DefWindowProcW(hwnd, message, wp, lp),
+        }
+    }
     unsafe {
         let class: Vec<u16> = "miniQLegacyWindow\0".encode_utf16().collect();
         let wc = WNDCLASSW {
-            lpfnWndProc: Some(procedure),
+            lpfnWndProc: Some(if supports_exit_message {
+                current_procedure
+            } else {
+                legacy_procedure
+            }),
             lpszClassName: class.as_ptr(),
             ..std::mem::zeroed()
         };
@@ -176,7 +195,19 @@ fn native_child(ready: OsString) {
 #[tokio::test]
 async fn install_native_child_receives_normal_exit_without_force() {
     let mut fixture = Fixture::new();
-    let (pid, path) = fixture.spawn_mode("normal", true);
+    let (pid, path) = fixture.spawn_mode("normal", "current");
+    let process = Process::open(pid, &path, true).unwrap().unwrap();
+    process.request_exit().unwrap();
+    assert!(finish_processes(&[process], false, Duration::from_secs(5))
+        .await
+        .unwrap());
+    assert!(fixture.children[0].wait().unwrap().success());
+}
+
+#[tokio::test]
+async fn install_legacy_child_exits_when_new_message_is_ignored() {
+    let mut fixture = Fixture::new();
+    let (pid, path) = fixture.spawn_mode("legacy", "legacy");
     let process = Process::open(pid, &path, true).unwrap().unwrap();
     process.request_exit().unwrap();
     assert!(finish_processes(&[process], false, Duration::from_secs(5))

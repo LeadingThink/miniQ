@@ -161,7 +161,7 @@ impl Process {
             let state = &mut *(data as *mut SendState<'_>);
             let process = state.process;
             let mut pid = 0;
-            GetWindowThreadProcessId(hwnd, &mut pid);
+            let thread = GetWindowThreadProcessId(hwnd, &mut pid);
             let mut class = [0u16; 64];
             let count = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
             if pid == process.pid
@@ -179,8 +179,12 @@ impl Process {
                     state.error = Some(io::Error::last_os_error());
                     return 0;
                 }
-                // Old versions ignore EXIT_MESSAGE and only hide on WM_CLOSE.
-                // Do not mistake hiding for successful exit.
+                // 0.1.257 ignores EXIT_MESSAGE and WM_CLOSE only hides the window.
+                // End that verified UI thread's message loop without relying on its window proc.
+                if thread == 0 || PostThreadMessageW(thread, WM_QUIT, 0, 0) == 0 {
+                    state.error = Some(io::Error::last_os_error());
+                    return 0;
+                }
             }
             1
         }
