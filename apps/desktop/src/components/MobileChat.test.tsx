@@ -40,7 +40,11 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("selects an available text model, supports search, and sends the selected model", async () => {
   localStorage.setItem(MOBILE_MODEL_STORAGE_KEY, "obsolete-model");
-  const fetcher = vi.fn((url: unknown, _init?: RequestInit) => Promise.resolve(modelRequest(url) ? json({ data: catalog }) : doneResponse("已完成")));
+  const fetcher = vi.fn((url: unknown, _init?: RequestInit) => {
+    if (modelRequest(url)) return Promise.resolve(json({ data: catalog }));
+    if (String(url).endsWith("/chat/completions")) return Promise.resolve(doneResponse("已完成"));
+    return Promise.resolve(json({ code: "0", data: { total: 0, models: [] } }));
+  });
   vi.stubGlobal("fetch", fetcher);
   render(<MobileChat apiKey="test-key" onBack={() => {}} />);
   await screen.findByText("custom-chat");
@@ -52,8 +56,10 @@ it("selects an available text model, supports search, and sends the selected mod
   fireEvent.click(screen.getByRole("option", { name: "gemini-test" }));
   await enterQuestion();
   await screen.findByText("已完成");
-  const request = fetcher.mock.calls.find(([url]) => !modelRequest(url));
-  expect(JSON.parse((request?.[1] as RequestInit)?.body as string).model).toBe("gemini-test");
+  const chatCalls = fetcher.mock.calls.filter(([url, init]) =>
+    String(url).endsWith("/chat/completions") && init?.method === "POST");
+  expect(chatCalls).toHaveLength(1);
+  expect(JSON.parse(String(chatCalls[0][1]?.body)).model).toBe("gemini-test");
   expect(localStorage.getItem(MOBILE_MODEL_STORAGE_KEY)).toBe("gemini-test");
 });
 
