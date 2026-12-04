@@ -23,6 +23,17 @@ pub struct ProviderResponseInfo {
     pub stop_reason: Option<String>,
 }
 
+/// Input usage for the most recent request in `session.contextUsage`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentRequestUsage {
+    /// Total input, including cache reads and writes, when known.
+    pub actual_input_tokens: Option<u64>,
+    /// Input served from cache. Omitted when unreported; zero is a known miss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_input_tokens: Option<u64>,
+}
+
 impl ProviderResponseInfo {
     /// Merge cumulative provider snapshots, retaining omitted fields without
     /// adding counters (reasoning tokens are already part of output tokens).

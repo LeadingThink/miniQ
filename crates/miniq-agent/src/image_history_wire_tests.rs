@@ -343,6 +343,84 @@ async fn anthropic_wire_preserves_signed_thinking_and_all_archive_actions() {
 }
 
 #[tokio::test]
+async fn grok_wire_keeps_reread_user_pixels_in_the_original_attachment() {
+    let protocol = ApiProtocol::Responses;
+    let calls = sse(&[json!({"type":"response.completed","response":{"output":[
+        {"type":"function_call","id":"fc_size","call_id":"size","name":"view_image",
+         "arguments":"{}"},
+        {"type":"function_call","id":"fc_reread","call_id":"reread","name":"image_history",
+         "arguments":"{\"action\":\"read\",\"ids\":[\"img_1\"],\"detail\":\"original\"}"}
+    ]}})]);
+    let server = CaptureServer::start(vec![calls, final_response(protocol)]).await;
+    let provider = ResponsesProvider::new(ProviderConfig {
+        base_url: server.base_url.clone(),
+        api_key: String::new(),
+        model: "grok-4.7".into(),
+        api_protocol: protocol,
+        reasoning_effort: None,
+    });
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("attachment.png");
+    std::fs::write(&path, [0x89_u8, b'P', b'N', b'G']).unwrap();
+    let mut user = ChatMessage::user("Inspect my attached image");
+    user.images.push(ChatImage {
+        path: path.to_string_lossy().into(),
+        mime_type: "image/png".into(),
+        detail: ImageDetail::Auto,
+    });
+    let (events, _receiver) = tokio::sync::mpsc::channel(128);
+    let result = run_turn(
+        &provider,
+        &Executor::default(),
+        vec![user],
+        events,
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.final_text, "done");
+
+    let first = server.body(0);
+    let second = server.body(1);
+    let attachment = |body: &Value| {
+        body["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["role"] == "user")
+            .and_then(|item| item["content"].as_array())
+            .and_then(|parts| parts.iter().find(|part| part["type"] == "input_image"))
+            .cloned()
+            .expect("pixels belong in the original user message")
+    };
+    assert_eq!(attachment(&first)["detail"], "auto");
+    assert_eq!(attachment(&second)["detail"], "high");
+    assert_eq!(
+        attachment(&first)["image_url"],
+        attachment(&second)["image_url"]
+    );
+    assert_eq!(image_count(&second["input"]), 1);
+    let input = second["input"].as_array().unwrap();
+    for id in ["size", "reread"] {
+        assert!(input
+            .iter()
+            .any(|item| item["type"] == "function_call" && item["call_id"] == id));
+        assert!(input
+            .iter()
+            .any(|item| item["type"] == "function_call_output"
+                && item["call_id"] == id
+                && item["output"].is_string()));
+    }
+    let reread = input
+        .iter()
+        .find(|item| item["type"] == "function_call_output" && item["call_id"] == "reread")
+        .unwrap();
+    let metadata: Value = serde_json::from_str(reread["output"].as_str().unwrap()).unwrap();
+    assert_eq!(metadata["attached_image_references"], json!(["img_1"]));
+    assert_eq!(metadata["visualHistory"]["images"][0]["included"], false);
+}
+
+#[tokio::test]
 async fn responses_wire_keeps_valid_native_pairs_and_binds_only_the_latest_screenshot() {
     let tool_reply = sse(&[json!({"type":"response.completed","response":{"output":[{
         "type":"computer_call","id":"next-native","call_id":"next-call",

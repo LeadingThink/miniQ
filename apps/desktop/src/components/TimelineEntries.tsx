@@ -22,6 +22,7 @@ import {
 } from "react";
 import type {
   AnchoredTurnTiming,
+  Artifact,
   Message,
   MessageAttachment,
   ProcessSummary,
@@ -76,6 +77,7 @@ import { InterimReply } from "./InterimReply";
 import { SentMessageContent } from "./SentMessageContent";
 import { SentMessageEditor } from "./SentMessageEditor";
 import { MarkdownLocalFilesContext } from "../markdownPolicy";
+import { interactiveChartScope } from "../interactiveChartArtifacts";
 import type { ComposerSlashCommand } from "../composerSlash";
 
 /** An edit or regenerate that waits for the user to confirm stopping the run. */
@@ -127,6 +129,8 @@ function earlierCount(
 
 export function TimelineEntries(props: {
   client?: RpcClient;
+  sessionId?: string | null;
+  artifacts?: readonly Artifact[];
   items: TimelineGroup[];
   messages: Message[];
   goal?: SessionGoal | null;
@@ -171,6 +175,10 @@ export function TimelineEntries(props: {
     messageId: string;
   } | null>(null);
   const sessionId = props.messages[0]?.sessionId;
+  const htmlScope = useMemo(
+    () => interactiveChartScope(props.client, props.sessionId, props.artifacts),
+    [props.client, props.sessionId, props.artifacts],
+  );
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const voiceCapabilities = useVoiceCapabilities(props.client);
   const processes = useProcessRecords();
@@ -442,7 +450,10 @@ export function TimelineEntries(props: {
       item: TimelineGroup,
       artifactReply?: { userMessage: Message; latest: boolean },
       replyImage?: Extract<TimelineGroup, { kind: "artifact" }>["artifact"],
+      settledOutput = false,
     ) => {
+      // These artifacts are runnable only through an authorized reply fence.
+      if (item.kind === "artifact" && item.artifact.kind === "interactive-chart") return null;
       const finalReply =
         item.kind === "message" &&
         item.message.role === "assistant" &&
@@ -639,6 +650,8 @@ export function TimelineEntries(props: {
                   workspacePath={props.workspacePath}
                   onOpenFile={bridge.openFile}
                   onOpenUrl={bridge.openUrl}
+                  interactiveChart={settledOutput && finalReply && htmlScope?.sessionId === item.message.sessionId
+                    ? htmlScope : undefined}
                 >
                   {item.message.content}
                 </Md>
@@ -866,7 +879,7 @@ export function TimelineEntries(props: {
                     fileTypeInfo(candidate.artifact.path, candidate.artifact.kind).type === "image",
                 )?.artifact
             : undefined;
-        return renderGroup(group, artifactReply, replyImage);
+        return renderGroup(group, artifactReply, replyImage, settled);
       };
       // Folded work whose records stay on the daemon until the fold opens.
       const processKey = props.expandGroups
@@ -985,6 +998,7 @@ export function TimelineEntries(props: {
     props.expandGroups,
     props.compact,
     props.client,
+    htmlScope,
     editingMessageId,
     editingAttachments,
     editingAttachmentsPending,

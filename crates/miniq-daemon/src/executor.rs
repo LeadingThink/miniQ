@@ -386,7 +386,7 @@ impl SessionToolExecutor {
                 if checkpoint_ids.len() > 1 {
                     output["checkpointIds"] = json!(checkpoint_ids);
                 }
-                hooks::after_success(self, call, &output);
+                hooks::after_success(self, call, &mut output);
                 if run_user_hooks {
                     self.post_tool_use_hooks(call, &mut output).await;
                 }

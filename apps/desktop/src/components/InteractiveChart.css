@@ -1,0 +1,11 @@
+.interactive-chart { padding: .8rem 1rem; color: var(--text); overflow: auto; }
+.interactive-chart-controls, .interactive-chart-legend, .interactive-chart-readouts { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .85rem; }
+.interactive-chart-controls input { flex: 1 1 8rem; min-width: 5rem; accent-color: var(--accent); }
+.interactive-chart-controls button { border: 1px solid var(--border-strong); border-radius: .4rem; background: var(--surface); color: inherit; padding: .32rem .65rem; cursor: pointer; }
+.interactive-chart-svg { display: block; width: 100%; max-height: 65dvh; margin-block: .4rem; }
+.interactive-chart-tick path { fill: none; stroke: currentColor; opacity: .14; }
+.interactive-chart-tick text { fill: currentColor; font-size: 15px; }
+.interactive-chart-readouts { margin-block: .65rem 0; }
+.interactive-chart-readouts div { display: flex; gap: .5rem; }
+.interactive-chart-readouts dd { margin: 0; font-weight: 650; }
+.interactive-chart output, .interactive-chart-readouts dd { font-variant-numeric: tabular-nums; }

@@ -26,6 +26,7 @@ mod schedule;
 mod session;
 mod session_approval;
 mod session_attention;
+mod session_chart_artifact;
 mod session_context;
 mod session_diff;
 mod session_goal;
@@ -39,6 +40,8 @@ pub(crate) async fn chat_model_catalog(
 ) -> Result<serde_json::Value, miniq_protocol::RpcError> {
     session_model::catalog_for(config).await
 }
+#[cfg(test)]
+mod chart_artifact_tests;
 mod session_queue;
 mod session_turns;
 mod settings;
@@ -225,6 +228,9 @@ async fn dispatch_from(
         "session.fork" => session::fork(state, req.params),
         "session.list" => session::list(state, req.params),
         "session.open" => common::blocking_read(state, req.params, session::open).await,
+        "session.readChartArtifact" => {
+            common::blocking_read(state, req.params, session_chart_artifact::read).await
+        }
         "session.goal.get" => session_goal::get(state, req.params),
         "session.goal.update" => session_goal::update(state, req.params),
         "session.history" => common::blocking_read(state, req.params, session_history::page).await,

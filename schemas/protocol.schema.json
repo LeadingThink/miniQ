@@ -5096,6 +5096,32 @@
     "type": "object"
   },
   "protocolVersion": 2,
+  "recentRequestUsage": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Input usage for the most recent request in `session.contextUsage`.",
+    "properties": {
+      "actualInputTokens": {
+        "description": "Total input, including cache reads and writes, when known.",
+        "format": "uint64",
+        "minimum": 0.0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "cachedInputTokens": {
+        "description": "Input served from cache. Omitted when unreported; zero is a known miss.",
+        "format": "uint64",
+        "minimum": 0.0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      }
+    },
+    "title": "RecentRequestUsage",
+    "type": "object"
+  },
   "request": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "definitions": {

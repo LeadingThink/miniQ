@@ -125,7 +125,42 @@ impl VisualHistory {
             .rposition(|message| message.role == ChatRole::User && !message.images.is_empty());
         let active_tools = latest_tool_batches(messages);
         let mut seen = HashSet::new();
-        let mut keep = HashSet::new();
+        let mut keep = HashMap::new();
+        // A reread of the current attachment can change its requested detail,
+        // but should keep the pixels in the original user message. Moving
+        // them into a tool result makes Grok Responses replay unreliable.
+        if let Some(user_index) = latest_user_images {
+            let reread_calls = messages
+                .iter()
+                .flat_map(|message| &message.tool_calls)
+                .filter(|call| call.name == crate::image_history_tool::TOOL_NAME)
+                .map(|call| call.id.as_str())
+                .collect::<HashSet<_>>();
+            let mut reread_details = HashMap::new();
+            for (index, message) in messages.iter().enumerate() {
+                if active_tools.contains(&index)
+                    && message
+                        .tool_call_id
+                        .as_deref()
+                        .is_some_and(|id| reread_calls.contains(id))
+                {
+                    for image in &message.images {
+                        reread_details.insert(
+                            (image.path.as_str(), image.mime_type.as_str()),
+                            image.detail,
+                        );
+                    }
+                }
+            }
+            for (image_index, image) in messages[user_index].images.iter().enumerate().rev() {
+                let key = (image.path.as_str(), image.mime_type.as_str());
+                if let Some(&detail) = reread_details.get(&key) {
+                    if seen.insert(key) {
+                        keep.insert((user_index, image_index), detail);
+                    }
+                }
+            }
+        }
         for (index, message) in messages.iter().enumerate().rev() {
             let active = match message.role {
                 ChatRole::User => Some(index) == latest_user_images,
@@ -137,7 +172,7 @@ impl VisualHistory {
             }
             for (image_index, image) in message.images.iter().enumerate().rev() {
                 if seen.insert((image.path.as_str(), image.mime_type.as_str())) {
-                    keep.insert((index, image_index));
+                    keep.insert((index, image_index), image.detail);
                 }
             }
         }
@@ -190,11 +225,11 @@ impl VisualHistory {
         &self,
         message: &mut ChatMessage,
         index: usize,
-        keep: &HashSet<(usize, usize)>,
+        keep: &HashMap<(usize, usize), miniq_models::ImageDetail>,
     ) {
         let mut references = Vec::new();
         let mut images = Vec::new();
-        for (image_index, image) in message.images.drain(..).enumerate() {
+        for (image_index, mut image) in message.images.drain(..).enumerate() {
             let Some(entry) = self
                 .entries
                 .iter()
@@ -204,9 +239,11 @@ impl VisualHistory {
                 images.push(image);
                 continue;
             };
-            let included = keep.contains(&(index, image_index));
-            references.push(json!({"id":entry.id,"imageIndex":image_index,"included":included}));
-            if included {
+            let detail = keep.get(&(index, image_index));
+            references
+                .push(json!({"id":entry.id,"imageIndex":image_index,"included":detail.is_some()}));
+            if let Some(&detail) = detail {
+                image.detail = detail;
                 images.push(image);
             }
         }

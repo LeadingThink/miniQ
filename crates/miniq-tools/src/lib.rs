@@ -13,6 +13,7 @@ mod apply_patch;
 mod apply_patch_diff;
 mod browser;
 mod catalog;
+mod chart_artifact;
 #[cfg(feature = "desktop")]
 mod computer;
 #[cfg(not(feature = "desktop"))]
@@ -134,6 +135,7 @@ pub fn default_router() -> ToolRouter {
         std::sync::Arc::new(SkillReadTool),
         std::sync::Arc::new(DocReadTool),
         std::sync::Arc::new(DocWriteTool),
+        std::sync::Arc::new(chart_artifact::CreateChartArtifactTool),
         std::sync::Arc::new(TaskUpdateTool),
         std::sync::Arc::new(AskUserTool),
         std::sync::Arc::new(HttpRequestTool),

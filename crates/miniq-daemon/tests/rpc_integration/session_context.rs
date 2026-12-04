@@ -92,6 +92,10 @@ async fn context_usage_compact_and_undo_round_trip() {
         "tools must be counted: {usage}"
     );
     assert!(usage["result"].get("lastRequestActualTokens").is_some());
+    assert_eq!(
+        usage["result"]["recentRequest"],
+        json!({"actualInputTokens": null})
+    );
 
     let compact = call(
         &mut ws,
@@ -124,6 +128,47 @@ async fn context_usage_compact_and_undo_round_trip() {
     )
     .await;
     assert_eq!(reopened["result"]["messages"], json!([]));
+}
+
+#[tokio::test]
+async fn context_usage_preserves_reported_zero_cache_reads() {
+    use miniq_models::{mock::MockProvider, ChatDelta};
+    use miniq_protocol::ProviderResponseInfo;
+
+    let provider = MockProvider::new(vec![vec![
+        ChatDelta::ResponseInfo(ProviderResponseInfo {
+            usage: Some(json!({"input_tokens":20,"cache_creation_input_tokens":30,
+                              "cache_read_input_tokens":0})),
+            ..Default::default()
+        }),
+        ChatDelta::Text("hello".into()),
+    ]]);
+    let (port, token) = start_daemon_with(std::sync::Arc::new(provider)).await;
+    let mut ws = connect(port, &token).await;
+    let dir = tempfile::tempdir().unwrap();
+    let session = open_session(&mut ws, &dir).await;
+    let params = json!({"sessionId": session});
+
+    let empty = call(&mut ws, "empty", "session.contextUsage", params.clone()).await;
+    assert_eq!(empty["result"].get("recentRequest"), Some(&Value::Null));
+
+    let sent = call(
+        &mut ws,
+        "send",
+        "session.sendMessage",
+        json!({"sessionId": session, "message": {"role": "user", "content": "hi"}}),
+    )
+    .await;
+    assert!(sent.get("error").is_none(), "{sent}");
+    next_event_of(&mut ws, "turn_completed").await;
+
+    let usage = call(&mut ws, "ctx", "session.contextUsage", params).await;
+    assert_eq!(
+        usage["result"]["recentRequest"],
+        json!({"actualInputTokens":50,"cachedInputTokens":0}),
+        "{usage}"
+    );
+    assert_eq!(usage["result"]["lastRequestActualTokens"], 50, "{usage}");
 }
 
 #[tokio::test]

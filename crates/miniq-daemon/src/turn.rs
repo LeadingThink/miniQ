@@ -10,10 +10,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::state::AppState;
 
-/// Cap on advertised skills per turn. Enough to cover a broad request without
-/// reproducing the catalog.
-const SKILL_SHORTLIST_LIMIT: usize = 24;
-
 pub(crate) const HOST_APP_CONTEXT: &str =
     "Host app file references: whenever you reference a local \
 workspace file in a response, use a Markdown link with a concise filename label and the \
@@ -49,6 +45,7 @@ pub(crate) fn visible_message_to_chat(message: &Message) -> Option<ChatMessage> 
     Some(ChatMessage {
         role,
         content,
+        turn_skill_context: None,
         images: message
             .attachments
             .iter()
@@ -369,19 +366,7 @@ async fn execute_turn(
         .list_messages(session_id)
         .map_err(|e| TurnError::Fatal(e.to_string()))?;
 
-    // Rank skills by the words of the latest user message. Advertising a full
-    // catalog of a few hundred skills costs more prompt than it saves in
-    // discovery, so the block lists a shortlist and states the total.
-    let skills = state.skills.discover(Some(&workspace_path));
-    let latest_user_text = messages
-        .iter()
-        .rev()
-        .find(|message| message.role == miniq_protocol::Role::User)
-        .map_or("", |message| message.content.as_str());
-    let terms = miniq_skills::query_terms(latest_user_text);
-    let enabled_total = skills.iter().filter(|skill| skill.enabled).count();
-    let shortlist = miniq_skills::shortlist_skills(&skills, &terms, SKILL_SHORTLIST_LIMIT);
-    let skills_block = miniq_skills::shortlist_block(&shortlist, enabled_total);
+    let skills_block = crate::turn_context::skill_candidates(state, &workspace_path, &messages);
     let memory_generation = state
         .store
         .memory_generation()
@@ -395,8 +380,6 @@ async fn execute_turn(
         elapsed_ms = turn_started.elapsed().as_millis() as u64,
         messages = messages.len(),
         has_context_snapshot = snapshot.is_some(),
-        skills_enabled = enabled_total,
-        skills_shortlisted = shortlist.len(),
         skills_block_bytes = skills_block.len(),
         "turn input loaded"
     );
@@ -474,7 +457,6 @@ async fn execute_turn(
         session_id,
         elapsed_ms = turn_started.elapsed().as_millis() as u64,
         history_messages = history.len(),
-        skills = skills.len(),
         skills_block_bytes = skills_block.len(),
         context_bytes = context_state.total_bytes(),
         context_sources = context_state.sources().len(),
@@ -870,6 +852,7 @@ mod tests {
             ChatMessage {
                 role: ChatRole::Assistant,
                 content: String::new(),
+                turn_skill_context: None,
                 images: Vec::new(),
                 image_archive: Vec::new(),
                 working_memory: None,

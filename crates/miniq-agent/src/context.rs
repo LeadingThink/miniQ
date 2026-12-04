@@ -48,6 +48,10 @@ pub fn estimate_tokens(messages: &[ChatMessage]) -> usize {
             provider_tokens.unwrap_or_else(|| {
                 estimate_text_tokens(&message.content)
                     + message
+                        .turn_skill_context
+                        .as_deref()
+                        .map_or(0, estimate_text_tokens)
+                    + message
                         .tool_calls
                         .iter()
                         .map(|call| {

@@ -846,6 +846,7 @@ async fn run_turn_inner(
         let assistant_msg = ChatMessage {
             role: miniq_models::ChatRole::Assistant,
             content: text,
+            turn_skill_context: None,
             images: Vec::new(),
             image_archive: Vec::new(),
             working_memory: None,

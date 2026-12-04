@@ -478,20 +478,31 @@ fn load_artifacts(
     anchor_at: &str,
     anchor_id: &str,
 ) -> Result<Vec<(String, String, String, String, String)>> {
+    // Interactive previews are authorized in the original conversation. A
+    // fork copies message text but does not grant access to those preview IDs.
     let mut statement = transaction.prepare(
         "SELECT id, path, kind, title, created_at FROM artifacts
-         WHERE session_id = ?1 AND (created_at < ?2 OR (created_at = ?2 AND id <= ?3))
+         WHERE session_id = ?1 AND kind != ?4
+           AND (created_at < ?2 OR (created_at = ?2 AND id <= ?3))
          ORDER BY created_at ASC, id ASC",
     )?;
-    let rows = statement.query_map(params![session_id, anchor_at, anchor_id], |row| {
-        Ok((
-            row.get(0)?,
-            row.get(1)?,
-            row.get(2)?,
-            row.get(3)?,
-            row.get(4)?,
-        ))
-    })?;
+    let rows = statement.query_map(
+        params![
+            session_id,
+            anchor_at,
+            anchor_id,
+            super::records::CHART_ARTIFACT_KIND
+        ],
+        |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        },
+    )?;
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
@@ -503,6 +514,45 @@ mod tests {
         SessionModelSettings, ToolCallStatus,
     };
     use serde_json::json;
+
+    #[test]
+    fn fork_does_not_inherit_inline_chart_authorization() {
+        let store = Store::open_in_memory().unwrap();
+        let workspace = store.create_workspace("/work", "project").unwrap();
+        let source = store.create_session(&workspace.id, "Original").unwrap();
+        store
+            .append_message(&source.id, Role::User, "make a preview")
+            .unwrap();
+        let artifact = store
+            .create_chart_artifact(&source.id, "preview", "{\"series\":[]}")
+            .unwrap();
+        let assistant = store
+            .append_message(
+                &source.id,
+                Role::Assistant,
+                &format!("```miniq-chart\n{}\n```", artifact.id),
+            )
+            .unwrap();
+        let fork = store
+            .fork_session(
+                &source.id,
+                Some(&assistant.id),
+                None,
+                SessionForkMode::Branch,
+                None,
+            )
+            .unwrap();
+
+        assert!(store.list_artifacts(&fork.id).unwrap().is_empty());
+        assert!(store
+            .read_chart_artifact(&fork.id, &artifact.id)
+            .unwrap()
+            .is_none());
+        assert!(store
+            .read_chart_artifact(&source.id, &artifact.id)
+            .unwrap()
+            .is_some());
+    }
 
     #[test]
     fn forks_only_to_assistant_anchor_and_preserves_durable_context() {

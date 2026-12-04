@@ -378,6 +378,8 @@ export function SideConversationPanel({ ref, client, open, workspace, sourceSess
         <TimelineEntries
           compact
           client={client}
+          sessionId={conversation.sessionId}
+          artifacts={feed.artifacts}
           items={items}
           messages={messages}
           goal={feed.goal}

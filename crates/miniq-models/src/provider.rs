@@ -123,6 +123,9 @@ pub enum ChatRole {
 pub struct ChatMessage {
     pub role: ChatRole,
     pub content: String,
+    /// Advisory skill matches for this user message, frozen with its history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_skill_context: Option<String>,
     /// User attachments or trusted tool observations, read at request encoding.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<ChatImage>,
@@ -245,6 +248,7 @@ impl ChatMessage {
         Self {
             role: ChatRole::Tool,
             content: content.into(),
+            turn_skill_context: None,
             images: Vec::new(),
             image_archive: Vec::new(),
             working_memory: None,
@@ -257,6 +261,7 @@ impl ChatMessage {
         Self {
             role,
             content: content.into(),
+            turn_skill_context: None,
             images: Vec::new(),
             image_archive: Vec::new(),
             working_memory: None,

@@ -41,6 +41,7 @@ pub fn level(method: &str) -> Option<RemoteLevel> {
         | "session.open"
         | "session.sync"
         | "session.history"
+        | "session.readChartArtifact"
         | "session.processRecords"
         | "session.search"
         | "session.modelCalls"
@@ -363,6 +364,24 @@ mod tests {
     #[test]
     fn undeclared_methods_are_denied_by_default() {
         assert_eq!(reason(check("plugin.brandNew", None)), "undeclared");
+    }
+
+    #[test]
+    fn remote_chart_artifacts_expose_only_the_scoped_read() {
+        assert_eq!(
+            level("session.readChartArtifact"),
+            Some(RemoteLevel::ReadOnly)
+        );
+        for (method, allowed) in [
+            ("session.readChartArtifact", true),
+            ("session.createHtmlArtifact", false),
+            ("create_chart_artifact", false),
+        ] {
+            let params = json!({"sessionId":"s","artifactId":"art_a"});
+            assert_eq!(check(method, Some(&params)).is_ok(), allowed);
+            let forwarded = json!({"hostId":"h","method":method,"params":params});
+            assert_eq!(check("host.call", Some(&forwarded)).is_ok(), allowed);
+        }
     }
 
     #[test]

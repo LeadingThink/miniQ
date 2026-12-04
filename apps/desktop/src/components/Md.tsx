@@ -1,5 +1,5 @@
 import { FileText } from "lucide-react";
-import { isValidElement, memo, useContext, useMemo, useRef } from "react";
+import { createContext, isValidElement, memo, useContext, useMemo, useRef } from "react";
 import { MarkdownLocalFilesContext, webMarkdownUrl } from "../markdownPolicy";
 import { MarkdownImage } from "./MarkdownImage";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
@@ -21,7 +21,9 @@ import {
   resolveLocalFileReference,
   type LocalFileTarget,
 } from "../localFiles";
-import { normalizeMathDelimiters } from "../markdownMath";
+import { normalizeMathDelimiters, normalizeMathWithSourceLines } from "../markdownMath";
+import { closedChartArtifactId, type InteractiveChartScope } from "../interactiveChartArtifacts";
+import { ChartArtifact } from "./ChartArtifact";
 import { remarkHeadingIds } from "../markdownOutline";
 import { splitMarkdownBlocks } from "../markdownBlocks";
 import { remarkQuotedFileLinks } from "../markdownFileLinks";
@@ -184,12 +186,32 @@ function localFileUrlTransform(value: string): string {
   return "";
 }
 
-/** Markdown renderer for assistant output. */
-function DiagramMarkdownPre(
-  props: ComponentPropsWithoutRef<"pre"> & { node?: unknown },
-) {
+const InteractiveChartContext = createContext<{
+  scope: InteractiveChartScope;
+  originalLines: string[];
+  sourceLines: number[];
+} | null>(null);
+
+const MarkdownPre: NonNullable<Components["pre"]> = (props) => {
+  const interactive = useContext(InteractiveChartContext);
+  const position = props.node?.position;
+  const code = props.node?.children[0];
+  if (interactive && position && code?.type === "element" && code.tagName === "code"
+    && Array.isArray(code.properties.className) && code.properties.className.includes("language-miniq-chart")) {
+    const { scope, originalLines, sourceLines } = interactive;
+    const start = sourceLines[position.start.line - 1] - 1;
+    const end = sourceLines[position.end.line - 1] - 1;
+    if (end === start + 2 && position.end.line === position.start.line + 2) {
+      const body = hastText(code).replace(/\n$/, "");
+      const id = closedChartArtifactId(originalLines[start], body, originalLines[end]);
+      const title = id === undefined ? undefined : scope.titles.get(id);
+      if (id && title !== undefined) {
+        return <ChartArtifact key={`${scope.sessionId}:${id}`} scope={scope} artifactId={id} title={title || id} />;
+      }
+    }
+  }
   return <MarkdownCodeBlock {...props} diagrams />;
-}
+};
 
 export function Md(props: {
   children: string;
@@ -199,6 +221,8 @@ export function Md(props: {
   previewAssets?: { workspacePaths: readonly string[] };
   /** Text is still growing at its end; parse only the open last block. */
   streaming?: boolean;
+  /** Explicitly supplied by the transcript for settled assistant replies only. */
+  interactiveChart?: InteractiveChartScope;
   onOpenFile?: (target: LocalFileTarget) => void;
   onOpenUrl?: (url: string) => void;
 }) {
@@ -268,7 +292,7 @@ export function Md(props: {
         />
       ),
       table: MarkdownTable,
-      pre: DiagramMarkdownPre,
+      pre: MarkdownPre,
       ...(ImageRenderer ? { img: ImageRenderer } : {}),
     },
     remarkPlugins: props.headingAnchors ? HEADING_REMARK_PLUGINS : REMARK_PLUGINS,
@@ -277,7 +301,13 @@ export function Md(props: {
     workspacePath, referenceBasePath, props.headingAnchors,
     ImageRenderer, handlers, hasFileHandler, hasUrlHandler, allowLocalFiles,
   ]);
-  const source = normalizeMathDelimiters(props.children);
+  const scope = !props.streaming && allowLocalFiles ? props.interactiveChart : undefined;
+  const interactive = useMemo(() => {
+    if (!scope) return null;
+    const { content, sourceLines } = normalizeMathWithSourceLines(props.children);
+    return { scope, content, sourceLines, originalLines: props.children.split(/\r\n|\n|\r/) };
+  }, [scope, props.children]);
+  const source = interactive?.content ?? normalizeMathDelimiters(props.children);
   if (props.streaming) {
     // Streaming output grows at the end: completed blocks keep their parsed
     // subtree and only the open last block is parsed again for each frame.
@@ -289,7 +319,10 @@ export function Md(props: {
     </div>;
   }
   return <div className="md" onContextMenu={linkMenu.onContextMenu} onKeyDown={linkMenu.onKeyDown}>
-    <MarkdownBlock source={source} options={options} />{linkMenu.menu}
+    <InteractiveChartContext.Provider value={interactive}>
+      <MarkdownBlock source={source} options={options} />
+    </InteractiveChartContext.Provider>
+    {linkMenu.menu}
   </div>;
 }
 

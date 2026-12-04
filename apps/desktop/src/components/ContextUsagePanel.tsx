@@ -23,7 +23,12 @@ function clampPercent(percent: number): number {
 function UsageDetails({ usage }: { usage: ContextUsage }) {
   const capacity = usage.contextWindowTokens;
   const warning = usage.estimatedTokens >= usage.autoCompactTokens;
-  const actual = usage.lastRequestActualTokens ?? null;
+  const actual = usage.recentRequest?.actualInputTokens ?? usage.lastRequestActualTokens ?? null;
+  const cached = usage.recentRequest?.cachedInputTokens ?? null;
+  const hitPercent = actual !== null && actual > 0 && cached !== null && cached >= 0 && cached <= actual
+    ? (cached / actual) * 100
+    : null;
+  const hitRate = hitPercent === null ? "未知" : formatContextPercent(hitPercent);
   // Share of the model window when it is known; otherwise the raw estimate.
   const share = (tokens: number) =>
     capacity ? formatContextPercent((tokens / capacity) * 100) : formatCompactContextTokens(tokens);
@@ -34,6 +39,17 @@ function UsageDetails({ usage }: { usage: ContextUsage }) {
         ? "基础估算已达到自动压缩阈值，实际请求可能触发压缩。"
         : `达到 ${formatCompactContextTokens(usage.autoCompactTokens)} 时自动压缩`}
     </p>
+    <h3>最近请求</h3>
+    <dl>
+      {usage.lastRequestTokens !== null && <div><dt>本地估算</dt><dd>{formatContextTokens(usage.lastRequestTokens)}</dd></div>}
+      <div><dt>模型接口实际输入</dt><dd>{actual === null ? "暂无请求记录" : formatContextTokens(actual)}</dd></div>
+      <div><dt>缓存命中输入</dt><dd>{cached === null ? "未报告" : `${formatContextTokens(cached)} tokens`}</dd></div>
+      <div><dt>缓存命中率</dt><dd>{hitRate}</dd></div>
+    </dl>
+    {hitPercent !== null && <div className="context-usage-meter" role="meter" aria-label="最近请求缓存命中率"
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={hitPercent} aria-valuetext={hitRate}>
+      <span style={{ width: `${hitPercent}%` }} />
+    </div>}
     <h3>估算构成</h3>
     <ul>{categoryOrder.map((id) => {
       const tokens = usage.categories?.find(entry => entry.id === id)?.tokens ?? null;
@@ -44,11 +60,6 @@ function UsageDetails({ usage }: { usage: ContextUsage }) {
           : <small title={`${formatContextTokens(tokens)} tokens`}>{share(tokens)}</small>}
       </li>;
     })}</ul>
-    <h3>最近请求</h3>
-    <dl>
-      {usage.lastRequestTokens !== null && <div><dt>本地估算</dt><dd>{formatContextTokens(usage.lastRequestTokens)}</dd></div>}
-      <div><dt>模型接口实际输入</dt><dd>{actual === null ? "暂无请求记录" : formatContextTokens(actual)}</dd></div>
-    </dl>
   </>;
 }
 

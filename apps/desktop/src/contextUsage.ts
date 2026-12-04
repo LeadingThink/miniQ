@@ -13,6 +13,12 @@ export interface ContextUsage {
   lastRequestTokens: number | null;
   /** Provider-reported input tokens for the most recent request, if any. */
   lastRequestActualTokens?: number | null;
+  recentRequest?: {
+    /** Provider-reported total input tokens, including cached input. */
+    actualInputTokens?: number | null;
+    /** Input tokens served from cache. Omitted or null if unreported. */
+    cachedInputTokens?: number | null;
+  } | null;
   /** Estimate split by section; absent when the daemon predates the split. */
   categories?: ContextUsageCategory[] | null;
 }

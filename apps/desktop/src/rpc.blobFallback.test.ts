@@ -54,6 +54,7 @@ describe("remote object transfer replay safety", () => {
     ["session.open", { sessionId: "s" }],
     ["session.history", { sessionId: "s" }],
     ["session.sync", { sessionId: "s", cursor: "last" }],
+    ["session.readChartArtifact", { sessionId: "s", artifactId: "art_demo" }],
     ["tool.detail", { sessionId: "s", toolCallId: "image" }],
     ["agent.history", { sessionId: "s", agentId: "child" }],
   ])("allows object transport for the audited read %s", async (method, params) => {

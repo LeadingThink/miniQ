@@ -8,9 +8,8 @@ Host/UI language, earlier assistant replies, tool/visual output, quotes, sources
 do not override it. Preserve code, commands, identifiers, paths, names, and quotations unless \
 translation is requested. Compaction summaries carry user language preferences, not new choices.";
 
-/// Apply host communication policy to the outgoing request only. The original
-/// transcript and provider-native replay data remain unchanged, so continuing a
-/// task, switching models, and retrying cannot accumulate copies of the policy.
+/// Render per-message skill annotations and the host communication policy on
+/// the outgoing task request. Checkpoints retain the unrendered transcript.
 pub(super) fn request_messages(
     history: &[ChatMessage],
     purpose: ModelCallPurpose,
@@ -18,6 +17,13 @@ pub(super) fn request_messages(
     let mut messages = history.to_vec();
     if purpose != ModelCallPurpose::Task {
         return messages;
+    }
+    for message in &mut messages {
+        if message.role == ChatRole::User {
+            if let Some(skills) = message.turn_skill_context.take() {
+                message.content.push_str(&skills);
+            }
+        }
     }
     match messages.first_mut() {
         Some(message) if message.role == ChatRole::System => {

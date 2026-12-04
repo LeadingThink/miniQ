@@ -1,7 +1,7 @@
 //! Terminal-parity session maintenance: undo the last exchange, force a
 //! context compaction, and report how much of the model context is in use.
 
-use miniq_protocol::{ErrorCode, Event, Role, RpcError};
+use miniq_protocol::{ApiProtocol, ErrorCode, Event, RecentRequestUsage, Role, RpcError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -175,8 +175,6 @@ async fn compact_locked(
     let approval_mode = state
         .approval_mode_for_session(session_id)
         .map_err(|error| internal(error.to_string()))?;
-    let skills = state.skills.discover(Some(&workspace_path));
-    let skills_block = miniq_skills::available_skills_block(&skills);
     let previous_sections = crate::turn_context::previous(state, session_id);
     let context_state = crate::turn_context::build(
         state,
@@ -184,7 +182,7 @@ async fn compact_locked(
             workspace_path: &workspace_path,
             model: config.as_ref().map(|config| config.model.as_str()),
             roots: &roots,
-            skills_block: &skills_block,
+            skills_block: "",
             goal: None,
             plan: "",
             memory_target: None,
@@ -283,8 +281,7 @@ pub(super) async fn context_usage(state: &AppState, raw: Option<Value>) -> Resul
     let approval_mode = state
         .approval_mode_for_session(&input.session_id)
         .map_err(store_err)?;
-    let skills = state.skills.discover(Some(&workspace_path));
-    let skills_block = miniq_skills::available_skills_block(&skills);
+    let skills_block = crate::turn_context::skill_candidates(state, &workspace_path, &messages);
     let previous_sections = crate::turn_context::previous(state, &input.session_id);
     let config = state
         .provider_config_for_session(&input.session_id, None)
@@ -316,7 +313,7 @@ pub(super) async fn context_usage(state: &AppState, raw: Option<Value>) -> Resul
     // tool schemas are a large part of every request.
     let tools = crate::executor::session_tool_specs(state, config.as_ref());
     let estimated = miniq_agent::estimate_request_tokens(&history, &tools);
-    let categories = category_usage(&context_state, &history, &tools, estimated);
+    let categories = category_usage(&history, &tools, estimated);
     let last_call = state
         .store
         .model_calls_page(&miniq_protocol::ModelCallsParams {
@@ -326,7 +323,16 @@ pub(super) async fn context_usage(state: &AppState, raw: Option<Value>) -> Resul
             limit: 20,
         })
         .ok()
-        .and_then(|page| page.calls.into_iter().find(|call| call.agent_id.is_none()));
+        .and_then(|page| {
+            page.calls.into_iter().find(|call| {
+                call.agent_id.is_none()
+                    && call.trace.purpose == miniq_protocol::ModelCallPurpose::Task
+            })
+        });
+    let recent_request = last_call.as_ref().map(|call| {
+        let protocol = call.request.as_ref().map(|request| request.api_protocol);
+        reported_input_usage(protocol, call.response.usage.as_ref())
+    });
     let mut capabilities = match config {
         Some(config) => {
             let provider = state.provider_from_config(Some(config));
@@ -359,9 +365,10 @@ pub(super) async fn context_usage(state: &AppState, raw: Option<Value>) -> Resul
         "autoCompactTokens": soft_limit,
         "percentUsed": percent,
         "lastRequestTokens": last_call.as_ref().map(|call| call.estimated_input_tokens),
-        "lastRequestActualTokens": last_call
+        "lastRequestActualTokens": recent_request
             .as_ref()
-            .and_then(|call| reported_input_tokens(&call.response.usage)),
+            .and_then(|usage| usage.actual_input_tokens),
+        "recentRequest": recent_request,
         "categories": categories,
     }))
 }
@@ -372,20 +379,19 @@ pub(super) async fn context_usage(state: &AppState, raw: Option<Value>) -> Resul
 /// overhead and the image-history projection, so the parts always add up to the
 /// same total `estimatedTokens` reports.
 fn category_usage(
-    context: &miniq_agent::ContextState,
     history: &[miniq_models::ChatMessage],
     tools: &[miniq_models::ToolSpec],
     estimated: usize,
 ) -> Value {
-    let system_total = history
+    let system = history
         .first()
         .map(|message| miniq_agent::estimate_text_tokens(&message.content))
         .unwrap_or_default();
-    let skills = context
-        .get(miniq_agent::SectionId::Skills)
-        .map(|section| miniq_agent::estimate_text_tokens(section.body()))
-        .unwrap_or_default();
-    let system = system_total.saturating_sub(skills);
+    let skills = history
+        .iter()
+        .filter_map(|message| message.turn_skill_context.as_deref())
+        .map(miniq_agent::estimate_text_tokens)
+        .sum::<usize>();
     // `mcp_call` is the connector surface: its schema plus the servers it can
     // reach. Everything else is a native or plugin tool.
     let (mcp_specs, tool_specs) = tools
@@ -413,11 +419,57 @@ fn estimate_specs(specs: &[miniq_models::ToolSpec]) -> usize {
         .unwrap_or_default()
 }
 
-/// Provider-reported input tokens, whichever wire name the endpoint used.
-fn reported_input_tokens(usage: &Option<Value>) -> Option<u64> {
-    let usage = usage.as_ref()?;
-    usage
-        .get("input_tokens")
-        .or_else(|| usage.get("prompt_tokens"))
-        .and_then(Value::as_u64)
+fn reported_input_usage(
+    protocol: Option<ApiProtocol>,
+    usage: Option<&Value>,
+) -> RecentRequestUsage {
+    let Some(usage) = usage else {
+        return RecentRequestUsage::default();
+    };
+    let field = |key| usage[key].as_u64();
+    let anthropic = match protocol {
+        Some(ApiProtocol::AnthropicMessages) => true,
+        Some(ApiProtocol::ChatCompletions | ApiProtocol::Responses) => false,
+        None | Some(ApiProtocol::Auto) => {
+            usage.get("cache_read_input_tokens").is_some()
+                || usage.get("cache_creation_input_tokens").is_some()
+        }
+    };
+    if anthropic {
+        let read = field("cache_read_input_tokens");
+        // Anthropic counts non-cached input, writes and reads separately.
+        // A missing component leaves the full input total unknown.
+        let total = || {
+            field("input_tokens")?
+                .checked_add(field("cache_creation_input_tokens")?)?
+                .checked_add(read?)
+        };
+        return RecentRequestUsage {
+            actual_input_tokens: total(),
+            cached_input_tokens: read,
+        };
+    }
+
+    // OpenAI-compatible totals (including Grok, Gemini and DeepSeek) already
+    // include cache hits. Gemini's native usage fields can also be forwarded.
+    let gemini = usage
+        .get("usageMetadata")
+        .filter(|value| value.is_object())
+        .unwrap_or(usage);
+    let deepseek_hit = field("prompt_cache_hit_tokens");
+    let deepseek_total = || deepseek_hit?.checked_add(field("prompt_cache_miss_tokens")?);
+    let cached_detail = |path| usage.pointer(path).and_then(Value::as_u64);
+    RecentRequestUsage {
+        actual_input_tokens: field("input_tokens")
+            .or_else(|| field("prompt_tokens"))
+            .or_else(|| gemini["promptTokenCount"].as_u64())
+            .or_else(deepseek_total),
+        cached_input_tokens: cached_detail("/input_tokens_details/cached_tokens")
+            .or_else(|| cached_detail("/prompt_tokens_details/cached_tokens"))
+            .or(deepseek_hit)
+            .or_else(|| gemini["cachedContentTokenCount"].as_u64()),
+    }
 }
+
+#[cfg(test)]
+mod metrics_tests;

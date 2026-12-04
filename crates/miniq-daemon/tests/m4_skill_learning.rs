@@ -179,7 +179,7 @@ async fn full_learning_loop() {
     assert!(saved_path.ends_with("skills/inventory-report/SKILL.md"));
     assert_eq!(std::fs::read_to_string(&saved_path).unwrap(), content);
 
-    // 4. New session: the skill is advertised in the system prompt.
+    // 4. New session: the skill is suggested with the matching user message.
     let ws_resp = call(
         &mut ws,
         "r4b",
@@ -206,9 +206,10 @@ async fn full_learning_loop() {
     next_event_of(&mut ws, "turn_completed").await;
     {
         let requests = provider.requests.lock().unwrap();
-        let system = &requests[3].messages[0].content;
+        let user = requests[3].messages.last().unwrap();
+        assert_eq!(user.role, miniq_models::ChatRole::User);
         assert!(
-            system.contains("inventory-report"),
+            user.content.contains("inventory-report"),
             "learned skill must be advertised"
         );
     }

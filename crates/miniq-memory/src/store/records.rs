@@ -2,7 +2,9 @@ use miniq_protocol::Artifact;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
-use super::{new_id, now_iso, Result, Store};
+use super::{new_id, now_iso, MemoryError, Result, Store};
+
+pub const CHART_ARTIFACT_KIND: &str = "interactive-chart";
 
 impl Store {
     pub fn create_artifact(
@@ -12,7 +14,31 @@ impl Store {
         kind: &str,
         title: &str,
     ) -> Result<Artifact> {
-        let conn = self.conn.lock().unwrap();
+        if kind == CHART_ARTIFACT_KIND {
+            return Err(MemoryError::InvalidData("reserved artifact kind".into()));
+        }
+        self.insert_artifact(session_id, path, kind, title, None)
+    }
+
+    /// Persist generated chart data with its registration in one write. It has no
+    /// workspace path and cannot change underneath a previously approved ID.
+    pub fn create_chart_artifact(
+        &self,
+        session_id: &str,
+        title: &str,
+        content: &str,
+    ) -> Result<Artifact> {
+        self.insert_artifact(session_id, "", CHART_ARTIFACT_KIND, title, Some(content))
+    }
+
+    fn insert_artifact(
+        &self,
+        session_id: &str,
+        path: &str,
+        kind: &str,
+        title: &str,
+        chart_content: Option<&str>,
+    ) -> Result<Artifact> {
         let artifact = Artifact {
             id: new_id("art"),
             session_id: session_id.to_string(),
@@ -21,19 +47,38 @@ impl Store {
             title: title.to_string(),
             created_at: now_iso(),
         };
-        conn.execute(
-            "INSERT INTO artifacts (id, session_id, path, kind, title, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        self.conn.lock().unwrap().execute(
+            "INSERT INTO artifacts (id, session_id, path, kind, title, created_at, chart_content)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 artifact.id,
                 artifact.session_id,
                 artifact.path,
                 artifact.kind,
                 artifact.title,
-                artifact.created_at
+                artifact.created_at,
+                chart_content
             ],
         )?;
         Ok(artifact)
+    }
+
+    pub fn read_chart_artifact(
+        &self,
+        session_id: &str,
+        artifact_id: &str,
+    ) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT chart_content FROM artifacts
+             WHERE id = ?1 AND session_id = ?2 AND kind = ?3 AND chart_content IS NOT NULL",
+                params![artifact_id, session_id, CHART_ARTIFACT_KIND],
+                |row| row.get(0),
+            )
+            .optional()?)
     }
 
     pub fn list_artifacts(&self, session_id: &str) -> Result<Vec<Artifact>> {

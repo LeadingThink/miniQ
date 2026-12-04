@@ -84,6 +84,7 @@ pub(crate) async fn execute(
             ChatMessage {
                 role: ChatRole::System,
                 content: system.into(),
+                turn_skill_context: None,
                 images: vec![],
                 image_archive: vec![],
                 working_memory: None,
@@ -94,6 +95,7 @@ pub(crate) async fn execute(
             ChatMessage {
                 role: ChatRole::User,
                 content: input,
+                turn_skill_context: None,
                 images: vec![],
                 image_archive: vec![],
                 working_memory: None,

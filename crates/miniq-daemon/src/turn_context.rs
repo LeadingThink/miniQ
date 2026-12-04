@@ -21,6 +21,24 @@ const ROOTS_BUDGET: usize = 2_048;
 /// Budget for the memory-target routing hint.
 const MEMORY_TARGET_BUDGET: usize = 1_024;
 
+const SKILL_SHORTLIST_LIMIT: usize = 24;
+
+pub(crate) fn skill_candidates(
+    state: &AppState,
+    workspace_path: &Path,
+    messages: &[miniq_protocol::Message],
+) -> String {
+    let skills = state.skills.discover(Some(workspace_path));
+    let text = messages
+        .iter()
+        .rfind(|message| message.role == miniq_protocol::Role::User)
+        .map_or("", |message| message.content.as_str());
+    let terms = miniq_skills::query_terms(text);
+    let enabled = skills.iter().filter(|skill| skill.enabled).count();
+    let shortlist = miniq_skills::shortlist_skills(&skills, &terms, SKILL_SHORTLIST_LIMIT);
+    miniq_skills::shortlist_block(&shortlist, enabled)
+}
+
 /// Everything one turn needs to describe its own context.
 pub struct TurnContextInput<'a> {
     pub workspace_path: &'a Path,
@@ -99,15 +117,48 @@ pub fn build(state: &AppState, input: TurnContextInput<'_>) -> ContextState {
     context
 }
 
-/// Render the context into the single leading system message.
+/// Keep turn-specific skill matches with their user message, including in the
+/// checkpoint, so earlier requests retain their prefix when the topic changes.
 pub fn history(
     context: &ContextState,
     previous: Option<&[SectionFingerprint]>,
     messages: &[miniq_protocol::Message],
     snapshot: Option<miniq_memory::ModelContextSnapshot>,
 ) -> Vec<ChatMessage> {
-    let mut history = vec![ChatMessage::system(context.render_with_previous(previous))];
+    let mut stable = context.clone();
+    stable.remove(SectionId::Skills);
+    let previous = previous.map(|sections| {
+        sections
+            .iter()
+            .filter(|section| section.id != SectionId::Skills.as_str())
+            .cloned()
+            .collect::<Vec<_>>()
+    });
+    let mut history = vec![ChatMessage::system(
+        stable.render_with_previous(previous.as_deref()),
+    )];
     history.extend(crate::turn::restore_conversation(messages, snapshot));
+    if let Some(skills) = context.get(SectionId::Skills) {
+        let latest_user = messages
+            .iter()
+            .rfind(|message| message.role == miniq_protocol::Role::User)
+            .and_then(crate::turn::visible_message_to_chat);
+        if let (Some(latest_user), Some(user)) = (
+            latest_user,
+            history
+                .iter_mut()
+                .rfind(|message| message.role == ChatRole::User),
+        ) {
+            if user.content == latest_user.content && user.turn_skill_context.is_none() {
+                user.turn_skill_context = Some(format!(
+                    "\n\n<turn_skill_candidates>\nLocal skill suggestions for this user message. \
+                     Only use suggestions for the turn they accompany. Follow applicable skills by \
+                     reading their instructions. Use skill_search for other relevant skills.\n{}\n</turn_skill_candidates>",
+                    skills.body()
+                ));
+            }
+        }
+    }
     history
 }
 
@@ -449,6 +500,61 @@ mod tests {
         assert_eq!(prompt.matches("<miniq_runtime_bindings>").count(), 1);
         assert!(prompt.contains("Runtime environment:"));
         assert!(prompt.contains("Host app file references:"));
+    }
+
+    #[test]
+    fn skill_shortlists_do_not_rewrite_the_previous_turn_prefix() {
+        use miniq_protocol::Role;
+
+        let temp = tempfile::tempdir().unwrap();
+        let state = state();
+        let path = temp.path().to_str().unwrap();
+        let workspace = state.store.create_workspace(path, "workspace").unwrap();
+        let session = state.store.create_session(&workspace.id, "chat").unwrap();
+        let roots = vec![path.to_owned()];
+        let mut first_input = input(temp.path(), &roots);
+        first_input.skills_block = "first candidate";
+        let first = build(&state, first_input);
+        let user = state
+            .store
+            .append_message(&session.id, Role::User, "first topic")
+            .unwrap();
+        let first_history = history(&first, None, &[user], None);
+
+        let answer = state
+            .store
+            .append_message(&session.id, Role::Assistant, "first reply")
+            .unwrap();
+        state
+            .store
+            .append_message(&session.id, Role::User, "second topic")
+            .unwrap();
+        let mut stored = first_history[1..].to_vec();
+        stored.push(ChatMessage::assistant("first reply"));
+        let snapshot = miniq_memory::ModelContextSnapshot {
+            model_identity: None,
+            last_message_id: answer.id,
+            history: serde_json::to_value(stored).unwrap(),
+        };
+        let mut second_input = input(temp.path(), &roots);
+        second_input.skills_block = "second candidate";
+        let second = build(&state, second_input);
+        let rows = state.store.list_messages(&session.id).unwrap();
+        let second_history = history(&second, Some(&first.fingerprints()), &rows, Some(snapshot));
+        assert!(
+            first_history[0].content == second_history[0].content,
+            "the leading system prompt changed with the shortlist"
+        );
+        assert_eq!(
+            serde_json::to_value(&first_history[1]).unwrap(),
+            serde_json::to_value(&second_history[1]).unwrap()
+        );
+        assert!(serde_json::to_string(&second_history[1])
+            .unwrap()
+            .contains("first candidate"));
+        assert!(serde_json::to_string(second_history.last().unwrap())
+            .unwrap()
+            .contains("second candidate"));
     }
 
     #[test]

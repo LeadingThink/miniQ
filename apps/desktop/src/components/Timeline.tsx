@@ -563,6 +563,8 @@ export function Timeline(props: TimelineProps) {
           )}
         <TimelineEntries
           client={props.client}
+          sessionId={props.sessionId}
+          artifacts={props.artifacts}
           items={items}
           messages={props.messages}
           renderMessageSupplement={props.renderMessageSupplement}

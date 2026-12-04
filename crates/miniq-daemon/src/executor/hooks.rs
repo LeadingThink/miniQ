@@ -7,7 +7,7 @@ use super::SessionToolExecutor;
 pub(super) fn after_success(
     executor: &SessionToolExecutor,
     call: &ToolCallRequest,
-    output: &Value,
+    output: &mut Value,
 ) {
     crate::turn_continuation::note_process(
         &executor.state,
@@ -34,6 +34,18 @@ pub(super) fn after_success(
                     tasks,
                     super::plan_review::ReviewPlan::Graph(output["tasks"].clone()),
                 );
+            }
+        }
+        "create_chart_artifact" => {
+            if let Some(artifact) = output
+                .as_object_mut()
+                .and_then(|fields| fields.remove("artifact"))
+                .and_then(|metadata| serde_json::from_value(metadata).ok())
+            {
+                executor.state.emit(Event::ArtifactCreated {
+                    session_id: executor.session_id.clone(),
+                    artifact,
+                });
             }
         }
         "doc_write" => {

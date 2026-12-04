@@ -50,6 +50,10 @@ fn main() {
             schema_for!(miniq_protocol::ModelCallsPage),
         ),
         (
+            "recentRequestUsage",
+            schema_for!(miniq_protocol::RecentRequestUsage),
+        ),
+        (
             "executionEventsParams",
             schema_for!(miniq_protocol::ExecutionEventsParams),
         ),

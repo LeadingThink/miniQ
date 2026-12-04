@@ -1,4 +1,4 @@
-//! M2 acceptance: skills are advertised in the system prompt, readable via
+//! Acceptance: relevant skills are advertised with the current message, readable via
 //! the skill_read tool, and toggling enabled state takes effect immediately.
 
 use futures_util::{SinkExt, StreamExt};
@@ -256,15 +256,17 @@ async fn skills_injected_into_prompt_and_readable_by_agent() {
         .contains("file_glob"));
     next_event_of(&mut ws, "turn_completed").await;
 
-    // The system prompt advertised the skills.
     let requests = provider.requests.lock().unwrap();
-    let system = &requests[0].messages[0];
-    assert!(system.content.contains("<available_skills>"));
-    assert!(system.content.contains("organize-directory"));
+    assert!(!requests[0].messages[0]
+        .content
+        .contains("<available_skills>"));
+    let user = requests[0].messages.last().unwrap();
+    assert!(user.content.contains("<available_skills>"));
+    assert!(user.content.contains("organize-directory"));
     // "盘点这个目录" ranks organize-directory into the shortlist, so the block
     // stays scoped to this request and reports that it is a selection.
-    assert!(system.content.contains("skills match this request"));
-    assert!(!system.content.contains("summarize-changes"));
+    assert!(user.content.contains("skills match this request"));
+    assert!(!user.content.contains("summarize-changes"));
 }
 
 #[tokio::test]
@@ -305,11 +307,18 @@ async fn disabled_skill_leaves_prompt() {
     next_event_of(&mut ws, "turn_completed").await;
 
     let requests = provider.requests.lock().unwrap();
-    assert!(requests[0].messages[0]
+    let first = &requests[0].messages;
+    let second = &requests[1].messages;
+    assert!(first.last().unwrap().content.contains("organize-directory"));
+    assert!(!second
+        .last()
+        .unwrap()
         .content
         .contains("organize-directory"));
-    let system = &requests[1].messages[0];
-    assert!(!system.content.contains("organize-directory"));
+    assert!(first
+        .iter()
+        .zip(second)
+        .all(|(a, b)| a.role == b.role && a.content == b.content));
 }
 
 #[tokio::test]
@@ -330,7 +339,10 @@ async fn unmatched_request_omits_skills_but_keeps_discovery_tools() {
 
     let requests = provider.requests.lock().unwrap();
     let request = &requests[0];
-    assert!(!request.messages[0].content.contains("<available_skills>"));
+    assert!(request
+        .messages
+        .iter()
+        .all(|message| !message.content.contains("<available_skills>")));
     for name in ["skill_search", "skill_read", "tool_search"] {
         assert!(request.tools.iter().any(|tool| tool.name == name));
     }

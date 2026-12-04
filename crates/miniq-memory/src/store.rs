@@ -207,6 +207,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0036_pasted_text",
         include_str!("../../../migrations/0036_pasted_text.sql"),
     ),
+    (
+        "0037_chart_artifacts",
+        include_str!("../../../migrations/0037_chart_artifacts.sql"),
+    ),
 ];
 
 #[cfg(test)]

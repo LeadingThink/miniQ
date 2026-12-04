@@ -101,6 +101,7 @@ pub(super) fn mode(name: &str, arguments: &Value, origin: Option<ToolOrigin>) ->
         | "apply_patch"
         | "notebook_edit"
         | "doc_write"
+        | "create_chart_artifact"
         | "memory_write"
         | "memory_forget"
         | "scheduled_task_memory_write"
@@ -172,6 +173,7 @@ mod tests {
         for name in [
             "file_write",
             "file_edit",
+            "create_chart_artifact",
             "task_update",
             "browser_automation",
             "ask_user",
