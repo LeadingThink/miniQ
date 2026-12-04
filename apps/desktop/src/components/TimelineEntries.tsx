@@ -66,6 +66,8 @@ import { WINDOW_MIN_TURNS } from "../timelineWindow";
 import { useTurnWindow } from "../hooks/useTurnWindow";
 import { MessageAttachmentPreview } from "./MessageAttachmentPreview";
 import { TimelineTurnFrame } from "./TimelineTurnFrame";
+import { ReplyUsageControl } from "./ReplyUsageControl";
+import { useReplyUsage } from "../hooks/useReplyUsage";
 import { TurnChangesCard } from "./TurnChangesCard";
 import { replyFileArtifacts } from "../replyFiles";
 import { resolveWorkspacePath } from "../localFiles";
@@ -87,6 +89,12 @@ interface PendingRewrite {
   content: string;
   attachments?: string[];
   asGoal?: boolean;
+}
+
+function showReplyUsage(message: Message, running?: ReadonlySet<string> | null) {
+  return message.role === "assistant" && !running?.has(message.id) && (
+    message.assistantKind === undefined || message.assistantKind === "final" || message.assistantKind === "interrupted"
+  );
 }
 
 /** Lets the conversation mount a windowed-out turn before revealing a record. */
@@ -360,6 +368,13 @@ export function TimelineEntries(props: {
     // Search and filter results are short and stepped through element by element.
     enabled: !props.compact && !props.expandGroups && turns.length >= WINDOW_MIN_TURNS,
   });
+  const usageSessionId = props.sessionId ?? sessionId;
+  const replyIds = turns.flatMap((turn, index) => turnWindow.isMounted(index)
+    ? turn.groups.flatMap((group) => group.kind === "message"
+        && group.message.sessionId === usageSessionId && showReplyUsage(group.message, runningTurnMessageIds)
+      ? [group.message.id] : [])
+    : []);
+  const replyUsage = useReplyUsage(props.client, usageSessionId, replyIds);
   const windowState = useRef({ turns, turnWindow, processes });
   windowState.current = { turns, turnWindow, processes };
   const onLocated = props.onLocated;
@@ -460,6 +475,10 @@ export function TimelineEntries(props: {
         (item.message.assistantKind === "final" ||
           item.message.assistantKind === undefined) &&
         !runningTurnMessageIds?.has(item.message.id);
+      const usageControl = props.client && item.kind === "message" && usageSessionId
+        && item.message.sessionId === usageSessionId && showReplyUsage(item.message, runningTurnMessageIds)
+        ? <ReplyUsageControl usage={replyUsage.get(item.message.id)} />
+        : null;
       return (
         <Fragment key={timelineGroupKey(item)}>
           {item.kind === "message" ? (
@@ -766,8 +785,10 @@ export function TimelineEntries(props: {
                     </button>
                   )}
                 </div>
+                {usageControl}
                   </div>
                 )}
+                {!finalReply && usageControl && <div className="message-footer">{usageControl}</div>}
                 {!props.compact &&
                   finalReply &&
                   props.client &&
@@ -998,6 +1019,8 @@ export function TimelineEntries(props: {
     props.expandGroups,
     props.compact,
     props.client,
+    replyUsage,
+    usageSessionId,
     htmlScope,
     editingMessageId,
     editingAttachments,

@@ -1,0 +1,57 @@
+.reply-usage-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.reply-usage-trigger:hover,
+.reply-usage-trigger[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.reply-usage-popover {
+  width: min(320px, calc(100vw - 24px));
+  color: var(--text);
+  font-size: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.reply-usage-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.reply-usage-total { margin-inline-start: auto; }
+
+.reply-usage-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 7px 12px;
+  margin: 10px 0 0;
+}
+
+.reply-usage-details dt,
+.reply-usage-status { color: var(--text-dim); }
+
+.reply-usage-details dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.reply-usage-status { margin: 10px 0 0; }

@@ -45,6 +45,7 @@ pub fn level(method: &str) -> Option<RemoteLevel> {
         | "session.processRecords"
         | "session.search"
         | "session.modelCalls"
+        | "session.replyUsage"
         | "session.contextUsage"
         | "session.executionEvents"
         | "session.diff"

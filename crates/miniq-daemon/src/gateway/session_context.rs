@@ -419,7 +419,7 @@ fn estimate_specs(specs: &[miniq_models::ToolSpec]) -> usize {
         .unwrap_or_default()
 }
 
-fn reported_input_usage(
+pub(super) fn reported_input_usage(
     protocol: Option<ApiProtocol>,
     usage: Option<&Value>,
 ) -> RecentRequestUsage {

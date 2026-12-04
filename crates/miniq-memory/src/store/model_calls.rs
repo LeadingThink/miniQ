@@ -1,5 +1,6 @@
 use miniq_protocol::{HistoryCursor, ModelCallRecord, ModelCallsPage, ModelCallsParams};
 use rusqlite::params;
+use std::collections::BTreeMap;
 
 use super::{MemoryError, Result, Store};
 
@@ -58,6 +59,57 @@ impl Store {
             None
         };
         Ok(ModelCallsPage { calls, next_cursor })
+    }
+
+    /// Fetch main-conversation calls for the requested saved replies. A run starts
+    /// with the reply ID, but an interim message can consume that ID. In that case
+    /// recover the run from the latest task request in this reply's message span.
+    pub fn reply_model_calls(
+        &self,
+        session_id: &str,
+        reply_ids: &[String],
+    ) -> Result<BTreeMap<String, Vec<ModelCallRecord>>> {
+        let conn = self.conn.lock().unwrap();
+        let mut statement = conn.prepare_cached(
+            "WITH replies AS MATERIALIZED (
+                 SELECT r.id, r.created_at, coalesce(
+                     (SELECT r.id FROM model_calls c
+                      WHERE c.session_id = ?1 AND c.agent_id IS NULL
+                        AND json_extract(c.record_json, '$.turnId') = r.id LIMIT 1),
+                     (SELECT json_extract(c.record_json, '$.turnId') FROM model_calls c
+                      WHERE c.session_id = ?1 AND c.agent_id IS NULL
+                        AND c.started_at <= r.created_at
+                        AND c.started_at >= (SELECT m.created_at FROM messages m
+                            WHERE m.session_id = ?1 AND (m.created_at, m.id) < (r.created_at, r.id)
+                              AND ((m.role = 'user' AND m.steered = 0)
+                                OR (m.role = 'assistant' AND m.assistant_kind IN ('final', 'interrupted')))
+                            ORDER BY m.created_at DESC, m.id DESC LIMIT 1)
+                        AND json_extract(c.record_json, '$.trace.purpose') = 'task'
+                      ORDER BY c.started_at DESC, c.id DESC LIMIT 1)
+                 ) AS run_id
+                 FROM json_each(?2) ids JOIN messages r ON r.id = ids.value
+                 WHERE r.session_id = ?1 AND r.role = 'assistant' AND r.inherited = 0
+                   AND (r.assistant_kind IS NULL OR r.assistant_kind IN ('final', 'interrupted'))
+             )
+             SELECT r.id, c.record_json FROM replies r JOIN model_calls c
+             ON c.session_id = ?1 AND c.agent_id IS NULL
+               AND json_extract(c.record_json, '$.turnId') = r.run_id
+               AND c.started_at <= r.created_at
+             ORDER BY r.id, c.started_at, c.id",
+        )?;
+        let rows = statement.query_map(
+            params![session_id, serde_json::to_string(reply_ids)?],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )?;
+        let mut calls = BTreeMap::<_, Vec<_>>::new();
+        for row in rows {
+            let (reply_id, raw) = row?;
+            calls
+                .entry(reply_id)
+                .or_default()
+                .push(serde_json::from_str(&raw)?);
+        }
+        Ok(calls)
     }
 }
 
@@ -149,5 +201,62 @@ mod tests {
         params.before = None;
         params.agent_id = Some("absent-child".into());
         assert!(store.model_calls_page(&params).unwrap().calls.is_empty());
+    }
+
+    #[test]
+    fn reply_usage_finds_runs_after_interim_and_steering_without_crossing_reply_boundaries() {
+        use miniq_protocol::Role;
+        let store = Store::open_in_memory().unwrap();
+        let one = session(&store, "one");
+        let two = session(&store, "two");
+        for (id, role, kind, seconds) in [
+            ("prompt", Role::User, None, 1),
+            ("interim", Role::Assistant, Some("interim"), 3),
+            ("steer", Role::User, None, 5),
+            ("stopped", Role::Assistant, Some("interrupted"), 6),
+            ("reply", Role::Assistant, Some("final"), 8),
+            ("empty", Role::Assistant, Some("final"), 9),
+        ] {
+            store.append_message_with_id(id, &one, role, id).unwrap();
+            store
+                .conn
+                .lock()
+                .unwrap()
+                .execute(
+                    "UPDATE messages SET created_at=?2, assistant_kind=?3, steered=?4 WHERE id=?1",
+                    params![
+                        id,
+                        format!("2026-09-09T00:00:{seconds:02}Z"),
+                        kind,
+                        id == "steer"
+                    ],
+                )
+                .unwrap();
+        }
+        for (id, session, turn, agent, seconds) in [
+            ("first", &one, "interim", None, 2),
+            ("retry", &one, "interim", None, 4),
+            ("child", &one, "interim", Some("agent"), 4),
+            ("other", &two, "interim", None, 4),
+            ("second", &one, "reply", None, 7),
+        ] {
+            let mut call = record(id, session);
+            call.agent_id = agent.map(str::to_owned);
+            call.turn_id = turn.into();
+            call.started_at = format!("2026-09-09T00:00:{seconds:02}Z");
+            store.save_model_call(&call).unwrap();
+        }
+        let ids = ["interim", "stopped", "reply", "empty"].map(str::to_owned);
+        let calls = store.reply_model_calls(&one, &ids).unwrap();
+        assert_eq!(calls.keys().collect::<Vec<_>>(), &["reply", "stopped"]);
+        assert_eq!(
+            calls["stopped"]
+                .iter()
+                .map(|call| call.id.as_str())
+                .collect::<Vec<_>>(),
+            ["first", "retry"]
+        );
+        assert_eq!(calls["reply"][0].id, "second");
+        assert!(store.reply_model_calls(&two, &ids).unwrap().is_empty());
     }
 }

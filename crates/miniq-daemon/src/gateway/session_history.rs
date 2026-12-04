@@ -4,6 +4,8 @@ use serde_json::Value;
 use super::common::{history_err, params, store_err, to_value};
 use crate::state::AppState;
 
+pub(super) mod reply_usage;
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SyncParams {

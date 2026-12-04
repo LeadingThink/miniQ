@@ -122,6 +122,14 @@ async fn mcp_configure_list_and_call_through_agent() {
         .as_str()
         .unwrap()
         .to_string();
+    let response = call(
+        &mut ws,
+        "mode",
+        "session.approval.update",
+        json!({"sessionId": sess_id, "mode": "alwaysAsk"}),
+    )
+    .await;
+    assert_eq!(response["result"]["mode"], "alwaysAsk");
     call(
         &mut ws,
         "r5",

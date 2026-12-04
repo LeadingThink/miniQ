@@ -238,6 +238,9 @@ async fn dispatch_from(
             common::blocking_read(state, req.params, session_history::process_records).await
         }
         "session.modelCalls" => session_history::model_calls(state, req.params),
+        "session.replyUsage" => {
+            common::blocking_read(state, req.params, session_history::reply_usage::get).await
+        }
         "session.approval.get" => session_approval::get(state, req.params),
         "session.approval.update" => {
             session_approval::update(state, req.params, remote_actor.as_deref())
