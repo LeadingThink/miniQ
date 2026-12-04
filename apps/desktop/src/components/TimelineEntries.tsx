@@ -439,7 +439,7 @@ export function TimelineEntries(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turns, processes, props.busy, props.expandGroups]);
   const turnContents = useMemo(() => {
-    // The newest reply keeps its actions visible; older ones reveal on hover.
+    // Older replies cannot be regenerated while a turn is running.
     let latestAssistantId: string | undefined;
     for (let index = props.items.length - 1; index >= 0; index -= 1) {
       const candidate = props.items[index];
@@ -660,7 +660,7 @@ export function TimelineEntries(props: {
           ) : (
             <div
               key={item.message.id}
-              className={`message-entry assistant${finalReply ? " is-final" : " is-commentary"}${item.message.id === latestAssistantId ? " is-latest" : ""}`}
+              className={`message-entry assistant${finalReply ? " is-final" : " is-commentary"}`}
               data-history-anchor={`message:${item.message.id}`}
             >
               <div className="bubble assistant">

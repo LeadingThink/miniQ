@@ -1030,29 +1030,3 @@
   overflow-wrap: anywhere;
   font-size: var(--font-footnote);
 }
-
-/* Pointer devices: older message metadata stays quiet until the reader
-   engages with that message; touch devices keep every action visible. */
-@media (hover: hover) and (pointer: fine) {
-  .message-entry > .message-footer > .message-time,
-  .message-entry > .message-footer > .message-actions {
-    opacity: 0;
-    transition: opacity 120ms ease;
-  }
-  .message-entry:hover > .message-footer > .message-time,
-  .message-entry:hover > .message-footer > .message-actions,
-  .message-entry:focus-within > .message-footer > .message-time,
-  .message-entry:focus-within > .message-footer > .message-actions,
-  .message-entry.assistant.is-latest > .message-footer > .message-time,
-  .message-entry.assistant.is-latest > .message-footer > .message-actions,
-  .message-entry:has(.copy-control small) > .message-footer > .message-actions {
-    opacity: 1;
-  }
-}
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: reduce) {
-  .message-entry > .message-footer > .message-time,
-  .message-entry > .message-footer > .message-actions {
-    transition: none;
-  }
-}
