@@ -1,5 +1,10 @@
 import { accentForeground, LAST_THEME_STORAGE_KEY, LEGACY_THEMES, MODE_STORAGE_KEY, THEMES, THEME_STORAGE_KEY } from "./theme";
-import { FONT_SIZE_LIMITS, FONT_SIZE_STORAGE_KEY } from "./fontScale";
+import {
+  FONT_SIZE_LIMITS,
+  FONT_SIZE_STORAGE_KEY,
+  FONT_SIZE_VERSION,
+  FONT_SIZE_VERSION_STORAGE_KEY,
+} from "./fontScale";
 
 // Vite embeds this from the same catalog, before CSS/React load, so every
 // theme (including migrated IDs and "follow system") has a matching first paint.
@@ -31,8 +36,13 @@ export function buildThemeBootstrap(): string {
     }
     const [themeMode, page, text, accent, foreground] = palettes[id];
     const root = document.documentElement;
-    const interfaceSize = Number(get(${JSON.stringify(FONT_SIZE_STORAGE_KEY)}));
-    root.style.setProperty("--interface-font-size", String(Number.isInteger(interfaceSize) && interfaceSize >= ${FONT_SIZE_LIMITS.min} && interfaceSize <= ${FONT_SIZE_LIMITS.max} ? interfaceSize : ${FONT_SIZE_LIMITS.default}) + "px");
+    const storedSize = Number(get(${JSON.stringify(FONT_SIZE_STORAGE_KEY)}));
+    const storedSizeVersion = Number(get(${JSON.stringify(FONT_SIZE_VERSION_STORAGE_KEY)}));
+    const validSize = Number.isInteger(storedSize) && storedSize >= ${FONT_SIZE_LIMITS.min} && storedSize <= ${FONT_SIZE_LIMITS.max};
+    const interfaceSize = validSize
+      ? storedSizeVersion >= ${FONT_SIZE_VERSION} ? storedSize : Math.min(storedSize + 1, ${FONT_SIZE_LIMITS.max})
+      : ${FONT_SIZE_LIMITS.default};
+    root.style.setProperty("--interface-font-size", String(interfaceSize) + "px");
     root.dataset.theme = id;
     root.dataset.themeMode = themeMode;
     root.style.colorScheme = themeMode;

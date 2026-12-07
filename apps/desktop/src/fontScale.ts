@@ -1,9 +1,11 @@
 export const FONT_SIZE_STORAGE_KEY = "miniq.appearance.fontSize";
+export const FONT_SIZE_VERSION_STORAGE_KEY = "miniq.appearance.fontSizeVersion";
+export const FONT_SIZE_VERSION = 2;
 
 export const FONT_SIZE_LIMITS = {
   min: 11,
   max: 20,
-  default: 14,
+  default: 15,
 } as const;
 
 let current: number | undefined;
@@ -12,9 +14,11 @@ const listeners = new Set<() => void>();
 function readStoredSize(): number {
   try {
     const value = Number(window.localStorage.getItem(FONT_SIZE_STORAGE_KEY));
-    return Number.isInteger(value) && value >= FONT_SIZE_LIMITS.min && value <= FONT_SIZE_LIMITS.max
-      ? value
-      : FONT_SIZE_LIMITS.default;
+    if (!Number.isInteger(value) || value < FONT_SIZE_LIMITS.min || value > FONT_SIZE_LIMITS.max) {
+      return FONT_SIZE_LIMITS.default;
+    }
+    const version = Number(window.localStorage.getItem(FONT_SIZE_VERSION_STORAGE_KEY));
+    return version >= FONT_SIZE_VERSION ? value : Math.min(value + 1, FONT_SIZE_LIMITS.max);
   } catch {
     return FONT_SIZE_LIMITS.default;
   }
@@ -22,6 +26,7 @@ function readStoredSize(): number {
 function persist(size: number) {
   try {
     window.localStorage.setItem(FONT_SIZE_STORAGE_KEY, String(size));
+    window.localStorage.setItem(FONT_SIZE_VERSION_STORAGE_KEY, String(FONT_SIZE_VERSION));
   } catch {
     // Keep the in-memory preference usable in restricted webviews.
   }

@@ -20,7 +20,14 @@ import {
   themeById,
 } from "./theme";
 import { buildThemeBootstrap } from "./themeBootstrap";
-import { FONT_SIZE_STORAGE_KEY, getFontSize, initializeFontScale, storeFontSize } from "./fontScale";
+import {
+  FONT_SIZE_STORAGE_KEY,
+  FONT_SIZE_VERSION,
+  FONT_SIZE_VERSION_STORAGE_KEY,
+  getFontSize,
+  initializeFontScale,
+  storeFontSize,
+} from "./fontScale";
 
 let dark = false;
 let changeListeners: Array<() => void> = [];
@@ -115,6 +122,26 @@ describe("theme catalog", () => {
 });
 
 describe("appearance mode", () => {
+  it("uses the larger default interface font size for new users", () => {
+    expect(getFontSize()).toBe(15);
+    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("15px");
+    expect(localStorage.getItem(FONT_SIZE_STORAGE_KEY)).toBeNull();
+    expect(bootstrapTheme()).toBe("jade");
+    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("15px");
+  });
+
+  it("moves existing installations up one font size before the first paint", () => {
+    localStorage.setItem(FONT_SIZE_STORAGE_KEY, "14");
+    expect(bootstrapTheme()).toBe("jade");
+    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("15px");
+    initializeFontScale();
+    expect(getFontSize()).toBe(15);
+    expect(localStorage.getItem(FONT_SIZE_STORAGE_KEY)).toBe("15");
+    expect(localStorage.getItem(FONT_SIZE_VERSION_STORAGE_KEY)).toBe(String(FONT_SIZE_VERSION));
+    initializeFontScale();
+    expect(getFontSize()).toBe(15);
+  });
+
   it("persists the interface font size and applies it to the root", () => {
     storeFontSize(16);
     expect(getFontSize()).toBe(16);
@@ -122,11 +149,12 @@ describe("appearance mode", () => {
     expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("16px");
     localStorage.setItem(FONT_SIZE_STORAGE_KEY, "25");
     initializeFontScale();
-    expect(getFontSize()).toBe(14);
+    expect(getFontSize()).toBe(15);
   });
 
   it("applies stored font sizes during the first paint bootstrap", () => {
     localStorage.setItem(FONT_SIZE_STORAGE_KEY, "16");
+    localStorage.setItem(FONT_SIZE_VERSION_STORAGE_KEY, String(FONT_SIZE_VERSION));
     bootstrapTheme();
     expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("16px");
   });

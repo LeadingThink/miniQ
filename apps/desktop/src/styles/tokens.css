@@ -2,7 +2,7 @@
    Modeled on the macOS HIG: a small type ramp, a 4pt grid, three corner radii,
    and one family of easing curves. Colors live in base.css / themes.css. */
 :root {
-  --interface-font-size: 14px;
+  --interface-font-size: 15px;
   /* Type ramp (macOS): caption / footnote / body / callout / headline / title / large title */
   --font-caption: calc(var(--interface-font-size) * 0.846);
   --font-footnote: calc(var(--interface-font-size) * 0.923);
