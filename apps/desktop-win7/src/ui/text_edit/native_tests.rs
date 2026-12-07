@@ -67,7 +67,7 @@ fn wide(text: &str) -> Vec<u16> {
 }
 
 #[test]
-fn native_text_shortcuts_select_complete_unicode_and_undo_replacement() {
+fn native_text_shortcuts_select_complete_unicode_and_undo_insertion() {
     unsafe {
         let editor = Editor::new(ES_MULTILINE as u32 | ES_WANTRETURN as u32);
         let original = editor.text();
@@ -76,13 +76,39 @@ fn native_text_shortcuts_select_complete_unicode_and_undo_replacement() {
             editor.selection(),
             (0, original.encode_utf16().count() as u32)
         );
+        // Verify undo independently of selection deletion: standard EDIT does
+        // not promise that replacing a selection is one atomic undo operation.
+        let end = original.encode_utf16().count();
+        SendMessageW(editor.0, EM_SETSEL, end, end as isize);
         SendMessageW(editor.0, WM_CHAR, '改' as usize, 0);
-        assert_eq!(editor.text(), "改");
+        assert_eq!(editor.text(), format!("{original}改"));
         SendMessageW(editor.0, WM_CHAR, 26, 0);
         assert_eq!(editor.text(), original);
         SendMessageW(editor.0, EM_SETSEL, 0, 0);
         SendMessageW(editor.0, WM_CHAR, '字' as usize, 0);
         assert!(editor.text().starts_with('字'));
+    }
+}
+
+#[test]
+fn native_text_shortcuts_replacement_undo_matches_standard_edit() {
+    unsafe {
+        let editor = Editor::new(ES_MULTILINE as u32 | ES_WANTRETURN as u32);
+        let reference = Editor::new(ES_MULTILINE as u32 | ES_WANTRETURN as u32);
+        assert_ne!(RemoveWindowSubclass(reference.0, Some(procedure), 1), 0);
+
+        SendMessageW(editor.0, WM_CHAR, 1, 0);
+        SendMessageW(reference.0, EM_SETSEL, 0, -1);
+        for hwnd in [editor.0, reference.0] {
+            SendMessageW(hwnd, WM_CHAR, '改' as usize, 0);
+        }
+        assert_eq!(editor.text(), "改");
+        assert_eq!(reference.text(), "改");
+
+        SendMessageW(editor.0, WM_CHAR, 26, 0);
+        SendMessageW(reference.0, WM_UNDO, 0, 0);
+        assert_eq!(editor.text(), reference.text());
+        assert_eq!(editor.selection(), reference.selection());
     }
 }
 
