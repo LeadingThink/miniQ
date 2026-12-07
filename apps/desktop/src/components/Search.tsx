@@ -268,7 +268,7 @@ export function SearchOverlay(props: {
       )
         .slice(0, SESSION_LIMIT)
         .map((hit) => sessionEntry(hit.item, "会话", hit.indices)),
-      ...ranked(props.workspaces, (workspace) => [workspace.name, workspace.path])
+      ...ranked(props.workspaces, (workspace) => [workspace.name, workspace.path, ...workspace.additionalPaths])
         .map((hit) => projectEntry(hit.item, "项目", hit.indices))
         .filter((entry): entry is PaletteEntry => entry !== null),
     ];

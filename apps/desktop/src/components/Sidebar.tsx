@@ -28,7 +28,7 @@ import { EmptyState } from "./ui/EmptyState";
 import { SidebarPanel } from "./SidebarPanel";
 import { SidebarSessionList } from "./SidebarSessionList";
 import { SidebarAttention } from "./SidebarAttention";
-import { handleSidebarNavigation, SidebarFilters, SidebarSearchField, sidebarGroups, type SidebarFilter } from "./SidebarNavigation";
+import { handleSidebarNavigation, SidebarFilters, sidebarGroups, type SidebarFilter } from "./SidebarNavigation";
 import { useMobileLayout } from "../hooks/useMobileLayout";
 import { WorkspaceGroup } from "./WorkspaceGroup";
 import "./Sidebar.css";
@@ -216,11 +216,9 @@ export function Sidebar(props: SidebarProps) {
         <PencilLine className="nav-icon" size={16} /> 新对话
         <kbd className="sidebar-shortcut">⌘N</kbd>
       </button>
-      {mobile ? <SidebarSearchField query={query} active={query !== "" || filter !== "all"}
-        onQuery={setQuery} onClear={() => { setQuery(""); setFilter("all"); }}
-        placeholder="搜索项目或会话内容..." mobile /> : <button type="button" className="nav-item sidebar-nav-button sidebar-search-button" onClick={props.onShowSearch}>
+      <button type="button" className="nav-item sidebar-nav-button sidebar-search-button" onClick={props.onShowSearch}>
         <Search className="nav-icon" size={16} /> 搜索
-      </button>}
+      </button>
       {!mobile && <button type="button" className="nav-item sidebar-nav-button" onClick={props.onShowSchedule}>
         <Clock3 className="nav-icon" size={16} /> 已安排
       </button>}
@@ -322,9 +320,9 @@ export function Sidebar(props: SidebarProps) {
           onInstall={props.onInstallUpdate}
         />}
         {showSecondary && <div className="sidebar-secondary-actions" id="sidebar-secondary-footer">
-        <button type="button" className="nav-item sidebar-nav-button" onClick={props.onShowSearch}>
+        {!mobile && <button type="button" className="nav-item sidebar-nav-button" onClick={props.onShowSearch}>
           <Search className="nav-icon" size={16} /> 搜索会话内容
-        </button>
+        </button>}
         {mobile && <button type="button" className="nav-item sidebar-nav-button" onClick={props.onShowSchedule}>
           <Clock3 className="nav-icon" size={16} /> 已安排
         </button>}

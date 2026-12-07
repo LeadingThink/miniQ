@@ -322,6 +322,12 @@
 }
 
 @media (max-width: 720px), (pointer: coarse) and (max-height: 520px) {
+  .search-panel {
+    width: 100%;
+    max-height: 100%;
+    margin: 0;
+  }
+
   /* .statusbar.app-toolbar (shell.css) is more specific than .statusbar, so
      name it too or the desktop padding hides the Android status-bar inset. */
   .statusbar,

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Session, Workspace } from "../types";
+import type { RpcClient } from "../rpc";
+import type { Message, Session, Workspace } from "../types";
 import { PALETTE_RECENT_KEY, SearchOverlay, type PaletteCommand } from "./Search";
 
 const workspace: Workspace = {
@@ -32,7 +33,7 @@ const sessions = [
   session("s2", "修复设置页崩溃", "2024-03-01T00:00:00Z"),
 ];
 
-function setup(overrides: { commands?: PaletteCommand[] } = {}) {
+function setup(overrides: { commands?: PaletteCommand[]; client?: RpcClient; sessions?: Session[]; workspaces?: Workspace[] } = {}) {
   const onSelectSession = vi.fn();
   const onClose = vi.fn();
   const openSettings = vi.fn();
@@ -42,9 +43,10 @@ function setup(overrides: { commands?: PaletteCommand[] } = {}) {
   ];
   render(
     <SearchOverlay
-      sessions={sessions}
-      workspaces={[workspace]}
+      sessions={overrides.sessions ?? sessions}
+      workspaces={overrides.workspaces ?? [workspace]}
       commands={commands}
+      client={overrides.client}
       onSelectSession={onSelectSession}
       onClose={onClose}
     />,
@@ -92,6 +94,17 @@ it("moves through options with arrow keys, wraps, and activates with Enter", () 
   expect(JSON.parse(localStorage.getItem(PALETTE_RECENT_KEY) ?? "[]")).toEqual(["session:s2"]);
 });
 
+it("does not activate a result while a mobile IME composition is active", () => {
+  const { input, onSelectSession, onClose } = setup({ commands: [] });
+  fireEvent.change(input, { target: { value: "重构登录" } });
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(onSelectSession).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(onSelectSession).toHaveBeenCalledWith("s1");
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
 it("fuzzy filters across sections and resets the active item", () => {
   const { input, openSettings } = setup();
   fireEvent.change(input, { target: { value: "设置" } });
@@ -103,6 +116,28 @@ it("fuzzy filters across sections and resets the active item", () => {
   expect(listbox.querySelector("mark")?.textContent).toBe("设置");
   fireEvent.keyDown(input, { key: "Enter" });
   expect(openSettings).toHaveBeenCalledOnce();
+});
+
+it("finds an additional project path and a full long session title", () => {
+  const remoteWorkspace = {
+    ...workspace,
+    id: "remote-workspace",
+    path: "/srv/partner-project",
+    additionalPaths: ["/srv/customer-assets"],
+  };
+  const title = "检查远程电脑里的企业路演宣传视频最终完整版并修复最后一页的中文标题";
+  const remoteSession = { ...session("remote-session", title, "2024-03-03T00:00:00Z"), workspaceId: remoteWorkspace.id };
+  const { input, onSelectSession } = setup({
+    sessions: [remoteSession],
+    workspaces: [remoteWorkspace],
+  });
+
+  fireEvent.change(input, { target: { value: "customer-assets" } });
+  expect(screen.getByRole("option").textContent).toContain(remoteWorkspace.name);
+  fireEvent.change(input, { target: { value: "最后一页的中文标题" } });
+  expect(screen.getByRole("option").textContent).toContain(title);
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(onSelectSession).toHaveBeenCalledWith("remote-session");
 });
 
 it("shows recently used entries first", () => {
@@ -121,4 +156,22 @@ it("shows an empty state for no matches and closes on Escape", () => {
   expect(onClose).not.toHaveBeenCalled();
   fireEvent.keyDown(document, { key: "Escape" });
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("searches message content through the daemon in a coarse-pointer WebView", async () => {
+  vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: true }));
+  const match = {
+    id: "m1",
+    sessionId: "s1",
+    content: "远程手机也能找到这段部署说明",
+    createdAt: "2024-03-02T00:00:00Z",
+  } as Message;
+  const call = vi.fn().mockResolvedValue({ matches: [match] });
+  const { input } = setup({ client: { call } as unknown as RpcClient });
+
+  fireEvent.change(input, { target: { value: "部署说明" } });
+
+  await waitFor(() => expect(call).toHaveBeenCalledWith("session.search", { query: "部署说明", limit: 10 }));
+  expect(screen.getByText("消息内容")).toBeTruthy();
+  expect(screen.getByText(/远程手机也能找到这段部署说明/)).toBeTruthy();
 });

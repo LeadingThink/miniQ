@@ -485,21 +485,22 @@ describe("mobile Sidebar", () => {
     return media;
   }
 
-  it("makes title search available immediately and keeps less frequent actions accessible", () => {
+  it("opens the full desktop search directly and keeps less frequent actions accessible", () => {
     mobileViewport();
     const onShowSchedule = vi.fn();
     const onShowSearch = vi.fn();
     const onShowSkills = vi.fn();
     const onClose = vi.fn();
     render(<Sidebar {...sidebarProps({ onShowSchedule, onShowSearch, onShowSkills, onClose })} />);
-    expect(screen.getByRole("textbox", { name: "筛选会话、项目或电脑" })).not.toBeNull();
+    expect(screen.queryByRole("textbox", { name: "筛选会话、项目或电脑" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "搜索" }));
+    expect(onShowSearch).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "技能中心" }));
     expect(onShowSkills).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "已安排" })).toBeNull();
     expect(screen.getByRole("button", { name: "设置" })).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "更多功能" }));
-    fireEvent.click(screen.getByRole("button", { name: "搜索会话内容" }));
-    expect(onShowSearch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "搜索会话内容" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "已安排" }));
     expect(onShowSchedule).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "导入会话" })).not.toBeNull();
@@ -511,7 +512,7 @@ describe("mobile Sidebar", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("keeps one running filter in the tile and combines it with the search query", () => {
+  it("keeps the running tile mutually exclusive with detailed status filters", () => {
     mobileViewport();
     const otherWorkspace = { ...workspace, id: "other", name: "其他项目" };
     const sessions: Session[] = [session,
@@ -527,14 +528,6 @@ describe("mobile Sidebar", () => {
     expect(running.getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelectorAll(".session-select")).toHaveLength(2);
     expect(screen.queryByRole("button", { name: otherWorkspace.name })).toBeNull();
-    const query = screen.getByRole("textbox", { name: "筛选会话、项目或电脑" });
-    fireEvent.change(query, { target: { value: "完善预览" } });
-    expect(document.querySelectorAll(".session-select")).toHaveLength(1);
-    fireEvent.click(running);
-    expect((query as HTMLInputElement).value).toBe("完善预览");
-    expect(running.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "清除会话筛选" }));
-    expect(document.querySelectorAll(".session-select")).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "更多会话筛选" }));
     const filters = within(screen.getByRole("group", { name: "会话状态筛选" }));
     expect(filters.queryByRole("button", { name: /^(全部|进行中) / })).toBeNull();
@@ -565,76 +558,14 @@ describe("mobile Sidebar", () => {
     expect(document.querySelectorAll(".session-select")).toHaveLength(2);
   });
 
-  it("clears filtering and persists project collapse from the collapse-all control", () => {
+  it("clears status filtering and persists project collapse from the collapse-all control", () => {
     mobileViewport();
     render(<Sidebar {...sidebarProps()} />);
     fireEvent.click(screen.getByRole("button", { name: "快捷筛选：进行中 1" }));
-    const query = screen.getByRole("textbox", { name: "筛选会话、项目或电脑" });
-    fireEvent.change(query, { target: { value: "完善预览" } });
     fireEvent.click(screen.getByRole("button", { name: "全部折叠" }));
-    expect((query as HTMLInputElement).value).toBe("");
     expect(screen.getByRole("button", { name: "快捷筛选：进行中 1" }).getAttribute("aria-pressed")).toBe("false");
     expect(document.querySelectorAll(".session-select")).toHaveLength(0);
     expect(window.localStorage.getItem(`miniq.sidebar.project.${workspace.id}.collapsed`)).toBe("true");
-  });
-
-  it("preserves a filter when rotating between compact and desktop layouts", () => {
-    const media = mobileViewport();
-    render(<Sidebar {...sidebarProps()} />);
-    fireEvent.change(screen.getByRole("textbox", { name: "筛选会话、项目或电脑" }), { target: { value: "预览" } });
-    act(() => { media.matches = false; media.dispatchEvent(new Event("change")); });
-    expect(screen.getByRole("button", { name: "已安排" })).not.toBeNull();
-    expect(screen.queryByRole("textbox", { name: "筛选会话、项目或电脑" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "筛选项目和会话" }));
-    expect((screen.getByRole("textbox", { name: "筛选会话、项目或电脑" }) as HTMLInputElement).value).toBe("预览");
-    act(() => { media.matches = true; media.dispatchEvent(new Event("change")); });
-    expect((screen.getByRole("textbox", { name: "筛选会话、项目或电脑" }) as HTMLInputElement).value).toBe("预览");
-  });
-
-  it("dismisses the mobile keyboard on Search without clearing results or opening a session", () => {
-    mobileViewport();
-    const onSelectSession = vi.fn();
-    render(<Sidebar {...sidebarProps({ onSelectSession })} />);
-    const input = screen.getByRole("textbox", { name: "筛选会话、项目或电脑" });
-    input.focus();
-    fireEvent.change(input, { target: { value: "预览" } });
-    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
-    expect(document.activeElement).toBe(input);
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(document.activeElement).not.toBe(input);
-    expect(screen.getByRole("button", { name: "完善预览，执行中" })).not.toBeNull();
-    expect(onSelectSession).not.toHaveBeenCalled();
-  });
-
-  it("reveals a collapsed project during mobile search and preserves collapse after clearing", () => {
-    mobileViewport();
-    render(<Sidebar {...sidebarProps()} />);
-    fireEvent.click(screen.getByRole("button", { name: workspace.name }));
-    expect(screen.queryByRole("button", { name: "完善预览，执行中" })).toBeNull();
-    fireEvent.change(screen.getByRole("textbox", { name: "筛选会话、项目或电脑" }), { target: { value: "预览" } });
-    expect(screen.getByRole("button", { name: workspace.name }).getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("button", { name: "完善预览，执行中" })).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "清除会话筛选" }));
-    expect(screen.getByRole("button", { name: workspace.name }).getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("button", { name: "完善预览，执行中" })).toBeNull();
-  });
-
-  it("finds a remote computer, project path and full title using local catalog metadata", () => {
-    mobileViewport();
-    const remoteWorkspace = { ...workspace, id: "remote-workspace", name: "miniQ", path: "/srv/partner-project", additionalPaths: ["/srv/customer-assets"] };
-    const title = "检查远程电脑里的企业路演宣传视频最终完整版并修复最后一页的中文标题";
-    const remoteSession = { ...session, id: "remote-session", workspaceId: remoteWorkspace.id, title };
-    const onSelectSession = vi.fn();
-    render(<Sidebar {...sidebarProps({ workspaces: [workspace, remoteWorkspace], sessions: [session, remoteSession], onSelectSession,
-      hostGroups: [{ key: "remote", label: "青岛设计工作站", state: "connected", workspaceIds: [remoteWorkspace.id], selected: false, onSelect: noop }] })} />);
-    const query = screen.getByRole("textbox", { name: "筛选会话、项目或电脑" });
-    for (const value of ["青岛设计", "customer-assets", "最后一页的中文标题"]) {
-      fireEvent.change(query, { target: { value } });
-      expect(document.querySelectorAll(".session-select")).toHaveLength(1);
-      expect(screen.getByRole("button", { name: `${title}，执行中` }).textContent).toContain(title);
-    }
-    fireEvent.click(screen.getByRole("button", { name: `${title}，执行中` }));
-    expect(onSelectSession).toHaveBeenCalledWith("remote-session");
   });
 
   it("isolates tasks requiring confirmation from running and failed tasks", () => {
