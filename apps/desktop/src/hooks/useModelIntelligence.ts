@@ -8,14 +8,23 @@ export function useModelIntelligence(open: boolean, client?: RpcClient) {
   useEffect(() => {
     if (!open) return;
     let stale = false;
+    const controller = new AbortController();
     setResult(null);
     setStatus("loading");
-    void loadModelIntelligence(client).then((value) => {
-      if (!stale) { setResult(value); setStatus("ready"); }
-    }).catch(() => {
-      if (!stale) setStatus("error");
-    });
-    return () => { stale = true; };
+    void loadModelIntelligence(client, { signal: controller.signal })
+      .then((value) => {
+        if (!stale) {
+          setResult(value);
+          setStatus("ready");
+        }
+      })
+      .catch(() => {
+        if (!stale) setStatus("error");
+      });
+    return () => {
+      stale = true;
+      controller.abort();
+    };
   }, [open, client]);
   return { models: result?.models, status };
 }

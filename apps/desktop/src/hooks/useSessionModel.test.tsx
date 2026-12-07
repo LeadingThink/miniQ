@@ -21,6 +21,7 @@ function fakeClient(call: ReturnType<typeof vi.fn>) {
     call,
     connected: true,
     onStatus: () => () => {},
+    onResync: () => () => {},
     onEvent: (listener: (event: DaemonEvent) => void) => {
       events.add(listener);
       return () => events.delete(listener);
@@ -207,7 +208,7 @@ it("loads legacy session settings without writing them back", async () => {
   await waitFor(() => expect(hook.result.current.ready).toBe(true));
   expect(call).toHaveBeenCalledExactlyOnceWith("session.modelGet", {
     sessionId: "legacy",
-  });
+  }, { signal: expect.any(AbortSignal) });
   expect(hook.result.current.settings).toEqual(legacy.settings);
 });
 
@@ -221,7 +222,7 @@ it("loads the selected workspace model for a project draft", async () => {
   expect(hook.result.current.effective?.model).toBe("workspace-model");
   expect(call).toHaveBeenCalledExactlyOnceWith("workspace.modelGet", {
     workspaceId: "study",
-  });
+  }, { signal: expect.any(AbortSignal) });
   expect(call.mock.calls.some(([method]) => method === "model.list")).toBe(false);
 });
 

@@ -7,6 +7,8 @@ import {
 import type { RpcClient } from "../rpc";
 import { useSessionError } from "./useSessionError";
 
+const MODEL_READ_TIMEOUT_MS = 10_000;
+
 export function useSessionModel(
   client: RpcClient,
   sessionId: string | null,
@@ -17,7 +19,9 @@ export function useSessionModel(
     effective: null,
   });
   const [ready, setReady] = useState(false);
-  const modelContext = sessionId ? `session:${sessionId}` : `workspace:${workspaceId ?? ""}`;
+  const modelContext = sessionId
+    ? `session:${sessionId}`
+    : `workspace:${workspaceId ?? ""}`;
   const [loadedContext, setLoadedContext] = useState<string | undefined>();
   const currentContext = useRef(modelContext);
   currentContext.current = modelContext;
@@ -25,20 +29,37 @@ export function useSessionModel(
   const [error, setError] = useSessionError(modelContext);
   const generation = useRef(0);
   const updatePending = useRef(false);
+  const loadController = useRef<AbortController | null>(null);
 
   const reload = useCallback(async () => {
     const request = ++generation.current;
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    let timedOut = false;
+    // Cancel only this read. The generic RPC timeout also disconnects a local
+    // socket, so a stale read could otherwise restart every startup request.
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, MODEL_READ_TIMEOUT_MS);
+    const options = { signal: controller.signal };
     setReady(false);
+    setError(null);
     try {
       let next: SessionModelResult;
       if (sessionId) {
-        next = await client.call("session.modelGet", { sessionId });
+        next = await client.call("session.modelGet", { sessionId }, options);
       } else if (workspaceId)
-        next = await client.call("workspace.modelGet", { workspaceId });
+        next = await client.call(
+          "workspace.modelGet",
+          { workspaceId },
+          options,
+        );
       else {
         const defaults = await client.call<{
           provider: SessionModelResult["effective"];
-        }>("settings.get");
+        }>("settings.get", undefined, options);
         next = {
           settings: DEFAULT_MODEL_SETTINGS,
           effective: defaults.provider
@@ -56,7 +77,10 @@ export function useSessionModel(
       setError(null);
       setReady(true);
     } catch (cause) {
-      if (request === generation.current) setError(String(cause));
+      if (request === generation.current)
+        setError(timedOut ? "读取模型配置超时，请重试" : String(cause));
+    } finally {
+      window.clearTimeout(timeout);
     }
   }, [client, modelContext, sessionId, setError, workspaceId]);
 
@@ -66,21 +90,29 @@ export function useSessionModel(
       if (connected) void reload();
       else {
         generation.current++;
+        loadController.current?.abort();
         setReady(false);
       }
+    });
+    const stopResync = client.onResync(() => {
+      void reload();
     });
     const stopEvents = client.onEvent((event) => {
       if (
         (!sessionId && event.type === "global_model_settings_changed") ||
-        (event.type === "model_settings_changed" && event.sessionId === sessionId) ||
-        (!sessionId && event.type === "workspace_model_settings_changed" &&
+        (event.type === "model_settings_changed" &&
+          event.sessionId === sessionId) ||
+        (!sessionId &&
+          event.type === "workspace_model_settings_changed" &&
           event.workspaceId === workspaceId)
       )
         void reload();
     });
     return () => {
       generation.current++;
+      loadController.current?.abort();
       stopStatus();
+      stopResync();
       stopEvents();
     };
   }, [client, reload, sessionId, workspaceId]);

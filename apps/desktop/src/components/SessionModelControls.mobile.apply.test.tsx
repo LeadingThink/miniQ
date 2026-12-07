@@ -35,6 +35,7 @@ function setup(save = vi.fn(async (_settings: SessionModelSettings) => {})) {
   });
   const client = {
     call, connected: true, onStatus: () => () => {},
+    onResync: () => () => {},
     onEvent: (listener: (event: DaemonEvent) => void) => {
       events.add(listener);
       return () => events.delete(listener);

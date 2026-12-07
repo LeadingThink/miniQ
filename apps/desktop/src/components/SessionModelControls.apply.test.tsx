@@ -27,7 +27,7 @@ function setup(sessionId: string | null, save?: (settings: SessionModelSettings)
       return save ? save(params!.settings) : Promise.resolve(result(params!.settings));
     throw new Error(`Unexpected call: ${method}`);
   });
-  const client = { call, connected: true, onStatus: () => () => {}, onEvent: () => () => {} } as unknown as RpcClient;
+  const client = { call, connected: true, onStatus: () => () => {}, onResync: () => () => {}, onEvent: () => () => {} } as unknown as RpcClient;
   function Picker() {
     const model = useSessionModel(client, sessionId, "stock_news");
     return <SessionModelControls client={client} model={model} sessionId={sessionId} busy={false} placement="below" />;

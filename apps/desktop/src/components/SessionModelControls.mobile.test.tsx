@@ -33,7 +33,7 @@ it("shows the shared availability statistics in the native mobile dialog", async
   expect(call.mock.calls.some(([method]) => method === "model.list")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
   await screen.findByRole("option", { name: "gpt-5.6-sol" });
-  expect(call).toHaveBeenCalledWith("model.list");
+  expect(call).toHaveBeenCalledWith("model.list", undefined, { signal: expect.any(AbortSignal) });
   expect(screen.getByLabelText("gpt-5.6-sol 可用性 100%")).toBeTruthy();
   expect(screen.queryByText("吞吐")).toBeNull();
   expect(document.querySelector(".model-performance-chart")).toBeNull();

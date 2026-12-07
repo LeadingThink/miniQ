@@ -53,8 +53,9 @@ it("does not return partial scores when a later page fails", async () => {
 it("uses daemon RPC for local and remote workbenches", async () => {
   const result = { models: {} };
   const call = vi.fn().mockResolvedValue(result);
-  expect(await loadModelIntelligence({ call } as unknown as RpcClient)).toBe(result);
-  expect(call).toHaveBeenCalledWith("model.intelligence");
+  const controller = new AbortController();
+  expect(await loadModelIntelligence({ call } as unknown as RpcClient, { signal: controller.signal })).toBe(result);
+  expect(call).toHaveBeenCalledWith("model.intelligence", undefined, { signal: controller.signal });
 });
 
 it("uses native HTTP on Capacitor without account credentials", async () => {

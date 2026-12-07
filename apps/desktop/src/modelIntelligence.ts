@@ -28,8 +28,11 @@ export function sortModelsByIntelligence(models: readonly string[], metrics?: Re
 }
 
 /** Public metadata only: never send account cookies or model API keys. */
-export async function loadModelIntelligence(client?: RpcClient): Promise<ModelIntelligenceResult> {
-  if (client) return client.call<ModelIntelligenceResult>("model.intelligence");
+export async function loadModelIntelligence(
+  client?: RpcClient,
+  rpcOptions: { signal?: AbortSignal } = {},
+): Promise<ModelIntelligenceResult> {
+  if (client) return client.call<ModelIntelligenceResult>("model.intelligence", undefined, rpcOptions);
   const models: Record<string, ModelIntelligence> = Object.create(null);
   const seen = new Set<string>();
   let total: number | undefined;

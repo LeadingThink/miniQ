@@ -45,7 +45,10 @@ export function SessionModelControls({
   placement?: "above" | "below";
 }) {
   const [open, setOpen] = useState(false);
-  const intelligence = useModelIntelligence(open, client);
+  const [mobile, setMobile] = useState(needsModelDialog);
+  const [desktopKind, setDesktopKind] = useState<"agent" | MediaModelKind | null>(null);
+  const catalogOpen = open && (mobile || desktopKind === "agent");
+  const intelligence = useModelIntelligence(catalogOpen, client);
   const [models, setModels] = useState<string[]>([]);
   const [performance, setPerformance] = useState<ModelPerformanceResult | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -69,11 +72,9 @@ export function SessionModelControls({
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const descriptions = useRef(new Map<string, ModelDescription>());
-  const [mobile, setMobile] = useState(needsModelDialog);
   const [popoverMaxHeight, setPopoverMaxHeight] = useState<number | null>(null);
   const disabled = busy || model.pending || !model.ready;
 
-  const [desktopKind, setDesktopKind] = useState<"agent" | MediaModelKind | null>(null);
   const closeSubmenu = () => {
     setHovered("");
     setEditingMediaKind(null);
@@ -128,13 +129,15 @@ export function SessionModelControls({
   }, [model.settings.model, model.settings.reasoningEffort, model.effective?.model, model.effective?.reasoningEffort]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!catalogOpen) return;
     let stale = false;
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
     setLoading(true);
     setCatalogError(null);
     setPerformance(null);
     void client
-      .call<ModelPerformanceResult>("model.performance")
+      .call<ModelPerformanceResult>("model.performance", undefined, options)
       .then((result) => {
         if (!stale) setPerformance(result);
       })
@@ -142,7 +145,7 @@ export function SessionModelControls({
         if (!stale) setPerformance(null);
       });
     void client
-      .call<{ models: string[] }>("model.list")
+      .call<{ models: string[] }>("model.list", undefined, options)
       .then((result) => {
         if (stale) return;
         const nextModels = Array.isArray(result.models) ? result.models : [];
@@ -156,17 +159,20 @@ export function SessionModelControls({
       });
     return () => {
       stale = true;
+      controller.abort();
     };
-  }, [client, open, attempt, model.settings.model, model.effective?.model]);
+  }, [client, catalogOpen, attempt, model.settings.model, model.effective?.model]);
 
   useEffect(() => {
     if (!open) return;
     let stale = false;
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
     setMediaLoading(true);
     setMediaError(null);
     void Promise.all([
-      client.call<MediaCapabilitiesResult>("media.capabilities", sessionId ? { sessionId } : undefined),
-      client.call<MediaModelPreferences>("media.preferences.get"),
+      client.call<MediaCapabilitiesResult>("media.capabilities", sessionId ? { sessionId } : undefined, options),
+      client.call<MediaModelPreferences>("media.preferences.get", undefined, options),
     ])
       .then(([capabilities, preferences]) => {
         if (stale) return;
@@ -181,11 +187,12 @@ export function SessionModelControls({
       });
     return () => {
       stale = true;
+      controller.abort();
     };
   }, [client, open, attempt, sessionId]);
 
   // Model descriptions are cached while previewing reasoning levels in the catalog.
-  const describeTarget = open ? hovered || selectedModel : (model.effective?.model ?? "");
+  const describeTarget = catalogOpen && (!mobile || hovered) ? hovered || selectedModel : "";
   useEffect(() => {
     if (!describeTarget) return;
     const cached = descriptions.current.get(describeTarget);
@@ -197,19 +204,23 @@ export function SessionModelControls({
       return;
     }
     let stale = false;
+    const controller = new AbortController();
     setDescriptionLoading(true);
     setDescriptionFor(describeTarget);
     setDescription(null);
     setDescriptionError(null);
-    const protocol = open ? "auto" : (model.effective?.apiProtocol ?? "auto");
     void client
-      .call<ModelDescription>("model.describe", {
-        model: describeTarget,
-        apiProtocol: protocol,
-      })
+      .call<ModelDescription>(
+        "model.describe",
+        {
+          model: describeTarget,
+          apiProtocol: "auto",
+        },
+        { signal: controller.signal },
+      )
       .then((value) => {
-        descriptions.current.set(describeTarget, value);
         if (!stale) {
+          descriptions.current.set(describeTarget, value);
           setDescription(value);
           setDescriptionFor(describeTarget);
         }
@@ -222,8 +233,9 @@ export function SessionModelControls({
       });
     return () => {
       stale = true;
+      controller.abort();
     };
-  }, [client, describeTarget, model.effective?.apiProtocol, open, attempt]);
+  }, [client, describeTarget, attempt]);
 
   const applySelection = async (id: string | null, effort: ReasoningEffort | null) => {
     if (disabled || (id !== null && (loading || catalogError || !models.includes(id)))) return;

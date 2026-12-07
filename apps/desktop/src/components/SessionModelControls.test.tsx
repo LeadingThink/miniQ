@@ -62,7 +62,7 @@ it("opens the catalog at the current model and switches on click", async () => {
   expect(panel?.closest(".session-model-surface-portal")).toBeTruthy();
   expect(panel?.closest(".session-model-controls")).toBeNull();
   await waitFor(() => expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy());
-  expect(call).toHaveBeenCalledWith("model.list");
+  expect(call).toHaveBeenCalledWith("model.list", undefined, { signal: expect.any(AbortSignal) });
   expect(list.className).toContain("model-picker-list");
   expect(screen.getByRole("option", { name: "gpt-5.6-sol" }).getAttribute("aria-selected")).toBe("true");
   const selectedOption = screen.getByRole("option", { name: "gpt-5.6-sol" });
@@ -144,7 +144,7 @@ it("shows multimodal entries at the first level and persists a selection in the 
   expect(screen.queryByRole("listbox", { name: "会话模型列表" })).toBeNull();
   fireEvent.click(await screen.findByRole("option", { name: "image-new" }));
 
-  await waitFor(() => expect(call).toHaveBeenCalledWith("media.capabilities", { sessionId: "session-1" }));
+  await waitFor(() => expect(call).toHaveBeenCalledWith("media.capabilities", { sessionId: "session-1" }, { signal: expect.any(AbortSignal) }));
   await waitFor(() =>
     expect(call).toHaveBeenCalledWith("media.preferences.update", {
       ...preferences,
@@ -279,7 +279,7 @@ it("shows availability statistics beside every desktop model", async () => {
   expect(screen.getByLabelText("gpt-6-luna 暂无可用性统计")).toBeTruthy();
   expect(screen.queryByText("吞吐")).toBeNull();
   expect(document.querySelector(".model-performance-chart")).toBeNull();
-  expect(client.call).toHaveBeenCalledWith("model.performance");
+  expect(client.call).toHaveBeenCalledWith("model.performance", undefined, { signal: expect.any(AbortSignal) });
 });
 
 it("keeps model selection available when performance statistics fail", async () => {

@@ -165,6 +165,7 @@ it("updates the selected session and future defaults through the real session-mo
     call,
     connected: true,
     onStatus: () => () => {},
+    onResync: () => () => {},
     onEvent: () => () => {},
   } as unknown as RpcClient;
   const hook = renderHook(() =>
