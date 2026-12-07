@@ -6,25 +6,45 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use miniq_models::ProviderConfig;
 use miniq_protocol::{ErrorCode, RpcError};
 use miniq_tools::MediaConfig;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::state::AppState;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(60);
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MediaModelPreferences {
+    pub image: String,
+    pub video: String,
+    pub speech: String,
+    pub music: String,
+}
+
+impl Default for MediaModelPreferences {
+    fn default() -> Self {
+        Self {
+            image: "gpt-image-2.5-flare".into(),
+            video: "grok-imagine-video-1.5".into(),
+            speech: "grok-tts".into(),
+            music: "suno-v6".into(),
+        }
+    }
+}
+
 impl AppState {
-    /// Use the already resolved session provider for both parent and child tools.
-    /// Discovery never changes the paid generation defaults.
+    /// Use the resolved provider and persisted media defaults for parent and child tools.
     pub fn media_config_for(&self, provider: &ProviderConfig) -> MediaConfig {
+        let preferences = self.settings.lock().unwrap().media_models.clone();
         MediaConfig {
             base_url: provider.base_url.clone(),
             api_key: provider.api_key.clone(),
-            image_model: "gpt-image-2.5-flare".into(),
-            video_model: "grok-imagine-video-1.5".into(),
-            tts_model: "grok-tts".into(),
+            image_model: preferences.image,
+            video_model: preferences.video,
+            tts_model: preferences.speech,
             transcription_model: "grok-transcribe".into(),
-            music_model: "suno-v6".into(),
+            music_model: preferences.music,
             capabilities: Some(self.media_capabilities.clone()),
         }
     }
@@ -154,6 +174,43 @@ pub(crate) fn capabilities(state: &AppState, params: Option<Value>) -> Result<Va
         "lastError": last_error,
         "refreshIntervalSecs": miniq_tools::MEDIA_REFRESH_INTERVAL_SECS,
     }))
+}
+
+pub(crate) fn preferences(state: &AppState) -> Result<Value, RpcError> {
+    serde_json::to_value(&state.settings.lock().unwrap().media_models)
+        .map_err(|error| RpcError::new(ErrorCode::InternalError, error.to_string()))
+}
+
+pub(crate) fn update_preferences(
+    state: &AppState,
+    params: Option<Value>,
+) -> Result<Value, RpcError> {
+    let mut updated_preferences: MediaModelPreferences = serde_json::from_value(
+        params
+            .filter(|params| !params.is_null())
+            .ok_or_else(|| RpcError::new(ErrorCode::InvalidParams, "missing media preferences"))?,
+    )
+    .map_err(|error| RpcError::new(ErrorCode::InvalidParams, error.to_string()))?;
+    for model in [
+        &mut updated_preferences.image,
+        &mut updated_preferences.video,
+        &mut updated_preferences.speech,
+        &mut updated_preferences.music,
+    ] {
+        *model = model.trim().to_string();
+        if model.is_empty() || model.chars().count() > 256 {
+            return Err(RpcError::new(
+                ErrorCode::InvalidParams,
+                "media preference entries must contain 1 to 256 characters",
+            ));
+        }
+    }
+    let mut settings = state.settings.lock().unwrap().clone();
+    settings.media_models = updated_preferences;
+    state
+        .update_settings(settings)
+        .map_err(|error| RpcError::new(ErrorCode::InternalError, error))?;
+    preferences(state)
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ import SiMistralai from "@icons-pack/react-simple-icons/icons/SiMistralai";
 import SiMoonshotai from "@icons-pack/react-simple-icons/icons/SiMoonshotai";
 import SiQwen from "@icons-pack/react-simple-icons/icons/SiQwen";
 import SiX from "@icons-pack/react-simple-icons/icons/SiX";
-import { Boxes, BrainCircuit, Check, ChevronDown, Cpu, RefreshCw, Search, Sparkles, Star, X } from "lucide-react";
+import { AudioLines, Boxes, BrainCircuit, Check, ChevronDown, ChevronRight, Cpu, Image, Music, RefreshCw, Search, Sparkles, Star, Video, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -37,9 +37,16 @@ import {
   type ModelPickerCategory,
   type ModelProvider,
 } from "../modelPickerCatalog";
+import {
+  MEDIA_MODEL_CATEGORIES,
+  mediaModelsForKind,
+  type MediaCapabilitiesResult,
+  type MediaModelKind,
+  type MediaModelPreferences,
+} from "../mediaModelCatalog";
 
 const MODEL_DIALOG_QUERY = "(max-width: 720px), (pointer: coarse)";
-const SUBMENU_WIDTH = 164;
+const SUBMENU_WIDTH = 300;
 const SUBMENU_GAP = 6;
 
 function needsModelDialog() {
@@ -68,11 +75,13 @@ export function SessionModelControls({
   client,
   model,
   busy,
+  sessionId,
   placement = "above",
 }: {
   client: RpcClient;
   model: ReturnType<typeof useSessionModel>;
   busy: boolean;
+  sessionId?: string | null;
   placement?: "above" | "below";
 }) {
   const [open, setOpen] = useState(false);
@@ -83,6 +92,11 @@ export function SessionModelControls({
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ModelPickerCategory>("openai");
+  const [mediaCapabilities, setMediaCapabilities] = useState<MediaCapabilitiesResult | null>(null);
+  const [mediaPreferences, setMediaPreferences] = useState<MediaModelPreferences | null>(null);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaError, setMediaError] = useState<string | null>(null);
+  const [editingMediaKind, setEditingMediaKind] = useState<MediaModelKind | null>(null);
   const [favoriteModels, setFavoriteModels] = useState<string[]>(() => readFavoriteModelIds(window.localStorage));
   const [selectedModel, setSelectedModel] = useState("");
   const [hovered, setHovered] = useState("");
@@ -125,6 +139,7 @@ export function SessionModelControls({
     cancelClose();
     setHovered("");
     setMenuPos(null);
+    setEditingMediaKind(null);
     hoveredRow.current = null;
   }, [cancelClose]);
 
@@ -246,6 +261,31 @@ export function SessionModelControls({
     };
   }, [client, open, attempt, model.settings.model, model.effective?.model]);
 
+  useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    setMediaLoading(true);
+    setMediaError(null);
+    void Promise.all([
+      client.call<MediaCapabilitiesResult>("media.capabilities", sessionId ? { sessionId } : undefined),
+      client.call<MediaModelPreferences>("media.preferences.get"),
+    ])
+      .then(([capabilities, preferences]) => {
+        if (stale) return;
+        setMediaCapabilities(capabilities);
+        setMediaPreferences(preferences);
+      })
+      .catch((cause) => {
+        if (!stale) setMediaError(String(cause));
+      })
+      .finally(() => {
+        if (!stale) setMediaLoading(false);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [client, open, attempt, sessionId]);
+
   // 悬停的模型决定右侧档位菜单；描述按模型缓存，来回划过不发请求。
   const describeTarget = open ? hovered || selectedModel : (model.effective?.model ?? "");
   useEffect(() => {
@@ -342,6 +382,18 @@ export function SessionModelControls({
     setQuery("");
     setCategory(nextCategory);
   };
+  const applyMediaSelection = async (kind: MediaModelKind, id: string) => {
+    const available = mediaModelsForKind(mediaCapabilities, kind);
+    if (disabled || mediaLoading || mediaError || !mediaPreferences || !available.includes(id)) return;
+    try {
+      const next = { ...mediaPreferences, [kind]: id };
+      const saved = await client.call<MediaModelPreferences>("media.preferences.update", next);
+      setMediaPreferences(saved);
+      setEditingMediaKind(null);
+    } catch (cause) {
+      setMediaError(String(cause));
+    }
+  };
   const effortOptions = description?.reasoningEfforts ?? [];
   const selectEffort = (id: string, effort: ReasoningEffort | null) => {
     if (mobile) setSelectedEffort(effort);
@@ -378,6 +430,41 @@ export function SessionModelControls({
       : effortOptions.length
         ? effortList(hovered || selectedModel)
         : <p className="model-picker-status">该模型不支持调整</p>;
+
+  const mediaState = mediaLoading
+    ? <p className="model-picker-status" role="status">正在读取多模态模型</p>
+    : mediaError
+      ? <div className="model-picker-status" role="alert">读取失败<button type="button" className="ghost" onClick={() => setAttempt((value) => value + 1)}>重试</button></div>
+      : mediaPreferences && (
+        <div className="model-picker-media-options">
+          {MEDIA_MODEL_CATEGORIES.map((item) => {
+            const Icon = item.kind === "image" ? Image : item.kind === "video" ? Video : item.kind === "speech" ? AudioLines : Music;
+            const available = mediaModelsForKind(mediaCapabilities, item.kind);
+            const expanded = editingMediaKind === item.kind;
+            return (
+              <div className="model-picker-media-kind" key={item.kind}>
+                <button type="button" className="model-picker-media-current" aria-expanded={expanded} disabled={disabled || available.length === 0} onClick={() => setEditingMediaKind(expanded ? null : item.kind)}>
+                  <Icon size={15} aria-hidden="true" />
+                  <span className="model-picker-media-label">{item.label}</span>
+                  <span className="model-picker-media-name" title={mediaPreferences[item.kind]}>{mediaPreferences[item.kind]}</span>
+                  <span className="model-picker-media-default">默认</span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+                {expanded && (
+                  <div className="model-picker-media-list" role="listbox" aria-label={`${item.label}模型`}>
+                    {available.map((id) => (
+                      <button type="button" role="option" aria-selected={mediaPreferences[item.kind] === id} key={id} onClick={() => void applyMediaSelection(item.kind, id)}>
+                        <span title={id}>{id}</span>
+                        {mediaPreferences[item.kind] === id && <Check size={13} aria-hidden="true" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      );
 
   const modelError = model.error && (
     <span role="alert" className="model-error">
@@ -601,6 +688,8 @@ export function SessionModelControls({
                       <div className="model-picker-inline-effort" aria-label="思考强度">
                         <span className="model-picker-effort-title">思考强度</span>
                         {effortState}
+                        <span className="model-picker-effort-title">多模态模型</span>
+                        {mediaState}
                       </div>
                     )}
                   </div>
@@ -638,7 +727,7 @@ export function SessionModelControls({
           ref={submenuRef}
           className="model-picker-submenu"
           role="group"
-          aria-label="思考强度"
+          aria-label="模型设置"
           style={{ top: menuPos.top, left: menuPos.left }}
           onMouseEnter={cancelClose}
           onMouseLeave={scheduleClose}
@@ -653,6 +742,9 @@ export function SessionModelControls({
         >
           <div className="model-picker-submenu-title">思考强度</div>
           {effortState}
+          <div className="model-picker-submenu-divider" aria-hidden="true" />
+          <div className="model-picker-submenu-title">多模态模型</div>
+          {mediaState}
         </div>, document.body
       )}
     </div>

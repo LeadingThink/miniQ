@@ -91,6 +91,9 @@ pub struct DaemonSettings {
     /// Full-access automatic continuation behavior for interactive questions.
     #[serde(default)]
     pub question_preferences: QuestionPreferences,
+    /// Default models used by image, video, speech and music tools.
+    #[serde(default)]
+    pub media_models: crate::media_capabilities::MediaModelPreferences,
     /// Project instruction discovery (`AGENTS.md`) and its byte budget.
     #[serde(default)]
     pub instructions: crate::instructions::InstructionSettings,

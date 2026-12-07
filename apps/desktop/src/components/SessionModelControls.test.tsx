@@ -119,6 +119,62 @@ it("opens the catalog at the current model and switches on click", async () => {
   expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy();
 });
 
+it("shows multimodal models only while hovering a text model and persists a selection", async () => {
+  const preferences = {
+    image: "image-old",
+    video: "video-a",
+    speech: "speech-a",
+    music: "music-a",
+  };
+  const call = vi.fn((method: string, params?: unknown) => {
+    if (method === "model.list") return Promise.resolve({ models: ["gpt-5.6-sol"] });
+    if (method === "model.performance") return Promise.resolve({ models: {} });
+    if (method === "media.capabilities") return Promise.resolve({
+      configured: true,
+      freshness: "fresh",
+      lastError: null,
+      snapshot: { models: [
+        { id: "image-old", kind: "image" },
+        { id: "image-new", kind: "image" },
+        { id: "speech-a", kind: "tts" },
+        { id: "transcribe-a", kind: "transcription" },
+      ] },
+    });
+    if (method === "media.preferences.get") return Promise.resolve(preferences);
+    if (method === "media.preferences.update") return Promise.resolve(params);
+    return Promise.resolve({ reasoningEfforts: [] });
+  });
+  const client = { call } as unknown as RpcClient;
+  const model = {
+    settings: { ...DEFAULT_MODEL_SETTINGS }, effective: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol" },
+    ready: true, pending: false, error: null, update: vi.fn(), reload: vi.fn(),
+  } as unknown as ReturnType<typeof useSessionModel>;
+
+  render(<SessionModelControls client={client} model={model} busy={false} sessionId="session-1" />);
+  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
+  const textModel = await screen.findByRole("option", { name: "gpt-5.6-sol" });
+  expect(screen.queryByRole("button", { name: "图片" })).toBeNull();
+  expect(screen.queryByText("多模态模型")).toBeNull();
+
+  fireEvent.mouseEnter(textModel.querySelector(".model-picker-hover-target") as HTMLElement);
+  const modelSettings = await screen.findByRole("group", { name: "模型设置" });
+  expect(modelSettings.textContent).toContain("多模态模型");
+  expect(modelSettings.textContent).toContain("image-old");
+  expect(modelSettings.textContent).toContain("video-a");
+  expect(modelSettings.textContent).toContain("speech-a");
+  expect(modelSettings.textContent).toContain("music-a");
+  fireEvent.click(screen.getByRole("button", { name: /图片/ }));
+  fireEvent.click(await screen.findByRole("option", { name: "image-new" }));
+
+  await waitFor(() => expect(call).toHaveBeenCalledWith("media.capabilities", { sessionId: "session-1" }));
+  await waitFor(() => expect(call).toHaveBeenCalledWith("media.preferences.update", {
+    ...preferences,
+    image: "image-new",
+  }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "transcribe-a" })).toBeNull();
+});
+
 it("filters the model catalog as the user types and closes on Escape", async () => {
   const call = vi.fn((method: string) => method === "model.list"
     ? Promise.resolve({ models: ["gpt-5.6-sol", "claude-sonnet", "gpt-image-2"] })

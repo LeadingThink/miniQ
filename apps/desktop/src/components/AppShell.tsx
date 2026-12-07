@@ -418,6 +418,7 @@ function SessionPage({
               client={app.client}
               model={app.sessionModel}
               busy={!!app.busy}
+              sessionId={app.catalog.currentSessionId}
             />
           </>
         }

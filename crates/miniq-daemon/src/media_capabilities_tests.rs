@@ -95,6 +95,42 @@ async fn rpc_is_read_only_rejects_endpoints_and_reports_unconfigured() {
     assert!(capabilities(&state, Some(json!({"sessionId": "missing"}))).is_err());
 }
 
+#[test]
+fn media_preferences_rpc_normalizes_and_applies_tool_defaults() {
+    let state = state();
+    state.settings.lock().unwrap().provider =
+        Some(provider("https://service.test/v1", "session-key"));
+
+    let updated = update_preferences(
+        &state,
+        Some(json!({
+            "image": " image-selected ",
+            "video": "video-selected",
+            "speech": "speech-selected",
+            "music": "music-selected"
+        })),
+    )
+    .unwrap();
+    assert_eq!(updated["image"], "image-selected");
+    let provider = state.settings.lock().unwrap().provider.clone().unwrap();
+    let config = state.media_config_for(&provider);
+    assert_eq!(config.image_model, "image-selected");
+    assert_eq!(config.video_model, "video-selected");
+    assert_eq!(config.tts_model, "speech-selected");
+    assert_eq!(config.music_model, "music-selected");
+    assert_eq!(config.transcription_model, "grok-transcribe");
+    assert!(update_preferences(
+        &state,
+        Some(json!({
+            "image": "",
+            "video": "video-selected",
+            "speech": "speech-selected",
+            "music": "music-selected"
+        })),
+    )
+    .is_err());
+}
+
 #[tokio::test]
 async fn refresh_error_is_visible_without_disclosing_api_key() {
     let state = state();
@@ -179,6 +215,12 @@ fn parent_and_child_share_resolved_provider_defaults_and_registry() {
         .provider_config_for_session(&session.id, Some("child-chat-model"))
         .unwrap()
         .unwrap();
+    state.settings.lock().unwrap().media_models = MediaModelPreferences {
+        image: "image-selected".into(),
+        video: "video-selected".into(),
+        speech: "speech-selected".into(),
+        music: "music-selected".into(),
+    };
     let parent = state.media_config_for(&resolved);
     let bridge = crate::agent_tasks::DaemonAgentBridge {
         state: state.clone(),
@@ -204,9 +246,10 @@ fn parent_and_child_share_resolved_provider_defaults_and_registry() {
         .unwrap();
     assert_eq!(child.base_url, resolved.base_url);
     assert_eq!(child.api_key, resolved.api_key);
-    assert_eq!(child.image_model, "gpt-image-2.5-flare");
-    assert_eq!(child.video_model, "grok-imagine-video-1.5");
-    assert_eq!(child.music_model, "suno-v6");
+    assert_eq!(child.image_model, "image-selected");
+    assert_eq!(child.video_model, "video-selected");
+    assert_eq!(child.tts_model, "speech-selected");
+    assert_eq!(child.music_model, "music-selected");
     assert!(Arc::ptr_eq(
         child.capabilities.as_ref().unwrap(),
         parent.capabilities.as_ref().unwrap()

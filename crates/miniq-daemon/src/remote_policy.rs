@@ -87,6 +87,7 @@ pub fn level(method: &str) -> Option<RemoteLevel> {
         | "session.goal.update"
         | "session.acknowledgeFailure"
         | "session.modelUpdate"
+        | "media.preferences.update"
         | "session.delete"
         | "session.shareCreate"
         | "session.shareRevoke"
@@ -98,6 +99,7 @@ pub fn level(method: &str) -> Option<RemoteLevel> {
         "plugin.list"
         | "plugin.getDiagnostics"
         | "mcp.list"
+        | "media.preferences.get"
         | "approval.rules.list"
         | "features.get"
         | "hooks.list"
@@ -408,6 +410,23 @@ mod tests {
         let forwarded = json!({"hostId":"h", "method":"settings.providerKey"});
         assert_eq!(reason(check("host.call", Some(&forwarded))), "host_only");
         assert!(!audited("settings.providerKey"));
+    }
+
+    #[test]
+    fn remote_can_read_and_update_media_model_preferences() {
+        assert_eq!(level("media.preferences.get"), Some(RemoteLevel::ReadOnly));
+        assert_eq!(level("media.preferences.update"), Some(RemoteLevel::Allow));
+        assert!(check("media.preferences.get", None).is_ok());
+        assert!(check(
+            "media.preferences.update",
+            Some(&json!({
+                "image": "image-a",
+                "video": "video-a",
+                "speech": "speech-a",
+                "music": "music-a"
+            }))
+        )
+        .is_ok());
     }
 
     #[test]
