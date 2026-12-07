@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useSessionModel } from "../hooks/useSessionModel";
-import { DEFAULT_MODEL_SETTINGS, type SessionModelResult, type SessionModelSettings } from "../modelSelection";
+import { DEFAULT_MODEL_ID, DEFAULT_MODEL_SETTINGS, type SessionModelResult, type SessionModelSettings } from "../modelSelection";
 import type { RpcClient } from "../rpc";
 import { SessionModelControls } from "./SessionModelControls";
 
@@ -10,16 +10,19 @@ afterEach(cleanup);
 
 const result = (settings: SessionModelSettings): SessionModelResult => ({
   settings,
-  effective: { ...settings, model: settings.model ?? "gpt-5.6-sol" },
+  effective: { ...settings, model: settings.model ?? DEFAULT_MODEL_ID },
 });
 
 function setup(sessionId: string | null, save?: (settings: SessionModelSettings) => Promise<SessionModelResult>) {
   const call = vi.fn((method: string, params?: { settings: SessionModelSettings }) => {
     if (method === "workspace.modelGet" || method === "session.modelGet")
       return Promise.resolve(result(DEFAULT_MODEL_SETTINGS));
-    if (method === "model.list") return Promise.resolve({ models: ["gpt-5.6-sol", "claude-test"] });
+    if (method === "model.list") return Promise.resolve({ models: [DEFAULT_MODEL_ID, "claude-test"] });
     if (method === "model.describe") return Promise.resolve({ reasoningEfforts: [] });
     if (method === "model.performance") return Promise.resolve({ windowHours: 72, models: {} });
+    if (method === "media.capabilities") return Promise.resolve({ configured: false, freshness: "unconfigured", snapshot: null, lastError: null });
+    if (method === "media.preferences.get") return Promise.resolve({ image: "", video: "", speech: "", music: "" });
+    if (method === "model.intelligence") return Promise.resolve({ models: {} });
     if (method === "model.update")
       return save ? save(params!.settings) : Promise.resolve(result(params!.settings));
     throw new Error(`Unexpected call: ${method}`);
@@ -27,7 +30,7 @@ function setup(sessionId: string | null, save?: (settings: SessionModelSettings)
   const client = { call, connected: true, onStatus: () => () => {}, onEvent: () => () => {} } as unknown as RpcClient;
   function Picker() {
     const model = useSessionModel(client, sessionId, "stock_news");
-    return <SessionModelControls client={client} model={model} busy={false} placement="below" />;
+    return <SessionModelControls client={client} model={model} sessionId={sessionId} busy={false} placement="below" />;
   }
   render(<Picker />);
   return { call };
@@ -44,7 +47,7 @@ async function openPicker() {
 it("applies the picked model globally from a new conversation", async () => {
   const { call } = setup(null);
   const trigger = await openPicker();
-  expect(trigger.textContent).toContain("gpt-5.6-sol");
+  expect(trigger.textContent).toContain(DEFAULT_MODEL_ID);
   expect(trigger.textContent).toContain("默认");
   fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(screen.getByRole("option", { name: "claude-test" }));
@@ -65,21 +68,21 @@ it("waits for the save, shows failure, and closes only after a successful retry"
     .mockImplementation(async (settings) => result(settings));
   const { call } = setup("session-a", save);
   const trigger = await openPicker();
-  fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  fireEvent.click(screen.getByRole("option", { name: DEFAULT_MODEL_ID }));
   await waitFor(() => expect(document.querySelector(".session-model-popover")?.getAttribute("aria-busy")).toBe("true"));
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   await act(async () => reject(new Error("save failed")));
   expect(screen.getByRole("alert").textContent).toContain("save failed");
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  fireEvent.click(screen.getByRole("option", { name: DEFAULT_MODEL_ID }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(save).toHaveBeenCalledTimes(2);
   expect(call).toHaveBeenLastCalledWith("model.update", {
     sessionId: "session-a",
-    settings: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol" },
+    settings: { ...DEFAULT_MODEL_SETTINGS, model: DEFAULT_MODEL_ID },
   });
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(trigger.textContent).toContain("gpt-5.6-sol");
+  expect(trigger.textContent).toContain(DEFAULT_MODEL_ID);
   expect(trigger.textContent).toContain("默认");
 
   await openPicker();
@@ -88,8 +91,8 @@ it("waits for the save, shows failure, and closes only after a successful retry"
   expect(save).toHaveBeenCalledTimes(3);
   expect(save).toHaveBeenLastCalledWith({
     ...DEFAULT_MODEL_SETTINGS,
-    model: "gpt-5.6-sol",
+    model: DEFAULT_MODEL_ID,
   });
-  expect(trigger.textContent).toContain("gpt-5.6-sol");
+  expect(trigger.textContent).toContain(DEFAULT_MODEL_ID);
   expect(trigger.textContent).toContain("默认");
 });

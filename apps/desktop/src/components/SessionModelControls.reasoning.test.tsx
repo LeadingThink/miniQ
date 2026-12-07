@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RpcClient } from "../rpc";
@@ -18,7 +19,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(call: ReturnType<typeof vi.fn>) {
+function setup(modelRpc: ReturnType<typeof vi.fn>) {
+  const call = (method: string) => {
+    if (method === "model.list" || method === "model.describe") return modelRpc(method);
+    if (method === "model.performance") return Promise.resolve({ windowHours: 72, models: {} });
+    if (method === "media.capabilities") return Promise.resolve({ configured: false, freshness: "unconfigured", snapshot: null, lastError: null });
+    if (method === "media.preferences.get") return Promise.resolve({ image: "", video: "", speech: "", music: "" });
+    if (method === "model.intelligence") return Promise.resolve({ models: {} });
+    throw new Error(`Unexpected call: ${method}`);
+  };
   const client = { call } as unknown as RpcClient;
   const model = {
     settings: { ...DEFAULT_MODEL_SETTINGS },
@@ -58,8 +67,8 @@ it("states the provider default when a model exposes no reasoning levels", async
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
   await screen.findByRole("option", { name: "minimax-m3" });
   hoverModel("minimax-m3");
-  expect(await screen.findByRole("group", { name: "思考强度" })).toBeTruthy();
-  expect(screen.getByText("该模型不支持调整")).toBeTruthy();
+  expect(await screen.findByRole("group", { name: "模型设置" })).toBeTruthy();
+  expect(await screen.findByText("该模型不支持调整")).toBeTruthy();
   expect(model.update).not.toHaveBeenCalled();
 });
 
@@ -77,8 +86,9 @@ it("opens the effort menu for the hovered model and applies both together", asyn
   await screen.findByRole("option", { name: "gpt-5.6-sol" });
   expect(screen.queryByRole("button", { name: "高" })).toBeNull();
   hoverModel("gpt-5.6-sol");
-  const high = await screen.findByRole("button", { name: "高" });
-  const submenu = screen.getByRole("group", { name: "思考强度" });
+  const submenu = screen.getByRole("group", { name: "模型设置" });
+  const efforts = await within(submenu).findByRole("group", { name: "思考强度档位" });
+  const high = within(efforts).getByRole("button", { name: "高" });
   expect(submenu.parentElement).toBe(document.body);
   fireEvent.mouseDown(high);
   expect(screen.getByRole("dialog", { name: "选择会话模型" })).toBeTruthy();
@@ -105,11 +115,11 @@ it("does not treat blank space in a model row as a hover target", async () => {
   await vi.waitFor(() => expect(screen.getByRole("option", { name: "minimax-m3" })).toBeTruthy());
 
   const { option, target } = hoverModel("minimax-m3");
-  await screen.findByRole("group", { name: "思考强度" });
+  await screen.findByRole("group", { name: "模型设置" });
   fireEvent.mouseLeave(target, { relatedTarget: option });
-  await waitFor(() => expect(screen.queryByRole("group", { name: "思考强度" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull());
   fireEvent.mouseEnter(option);
-  expect(screen.queryByRole("group", { name: "思考强度" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull();
 });
 
 it("shows description failures and lets the hovered submenu retry", async () => {
@@ -124,13 +134,14 @@ it("shows description failures and lets the hovered submenu retry", async () => 
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
   await screen.findByRole("option", { name: "minimax-m3" });
   hoverModel("minimax-m3");
-  expect(await screen.findByRole("alert")).toBeTruthy();
+  const submenu = screen.getByRole("group", { name: "模型设置" });
+  const alert = await within(submenu).findByRole("alert");
   expect(screen.queryByText("读取档位…")).toBeNull();
   fail = false;
-  fireEvent.click(screen.getByRole("button", { name: "重试" }));
+  fireEvent.click(within(alert).getByRole("button", { name: "重试" }));
   const high = await screen.findByRole("button", { name: "高" });
   fireEvent.keyDown(high, { key: "Escape" });
-  expect(screen.queryByRole("group", { name: "思考强度" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull();
   expect(document.activeElement).toBe(
     screen.getByRole("textbox", { name: "模型 ID" }),
   );
@@ -152,7 +163,7 @@ it("dismisses the portal when clicking outside and when filtering its model away
   fireEvent.change(screen.getByRole("textbox", { name: "模型 ID" }), {
     target: { value: "other" },
   });
-  expect(screen.queryByRole("group", { name: "思考强度" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull();
   fireEvent.mouseDown(document.body);
   expect(screen.queryByRole("dialog")).toBeNull();
 });
@@ -168,11 +179,11 @@ it("dismisses the effort submenu before switching providers", async () => {
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
   await screen.findByRole("option", { name: "minimax-m3" });
   hoverModel("minimax-m3");
-  await screen.findByRole("group", { name: "思考强度" });
+  await screen.findByRole("group", { name: "模型设置" });
 
   fireEvent.click(screen.getByRole("button", { name: "OpenAI" }));
 
-  expect(screen.queryByRole("group", { name: "思考强度" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull();
   expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy();
   expect(model.update).not.toHaveBeenCalled();
 });
@@ -212,8 +223,8 @@ it("fits the submenu using its rendered height and keeps it on the right near th
     },
   );
   hoverModel("minimax-m3");
-  const submenu = await screen.findByRole("group", { name: "思考强度" });
+  const submenu = await screen.findByRole("group", { name: "模型设置" });
   expect(submenu.style.top).toBe(`${window.innerHeight - 328}px`);
-  expect(submenu.style.left).toBe(`${window.innerWidth - 172}px`);
+  expect(submenu.style.left).toBe(`${window.innerWidth - 300 - 8}px`);
   expect(await screen.findByRole("button", { name: "Ultra" })).toBeTruthy();
 });
