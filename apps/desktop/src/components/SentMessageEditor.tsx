@@ -1,5 +1,5 @@
 import { Clipboard, X } from "lucide-react";
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { clipboardFiles } from "../clipboardFiles";
 import type { ComposerSlashCommand } from "../composerSlash";
 import { useComposerSlash } from "../hooks/useComposerSlash";
@@ -13,6 +13,13 @@ import { ComposerPlusMenu } from "./ComposerPlusMenu";
 import { MessageAttachmentPreview } from "./MessageAttachmentPreview";
 import { PasteEditor } from "./PasteEditor";
 import { RemotePathDialog } from "./RemotePathDialog";
+
+function resizeEditor(field: HTMLTextAreaElement) {
+  const scrollTop = field.scrollTop;
+  field.style.height = "auto";
+  field.style.height = `${field.scrollHeight}px`;
+  field.scrollTop = scrollTop;
+}
 
 export function SentMessageEditor(props: {
   content: string;
@@ -42,6 +49,25 @@ export function SentMessageEditor(props: {
   const attachingRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const remoteHost = props.client?.sshHost || (props.client?.mode === "remote" ? "远程电脑" : null);
+
+  useLayoutEffect(() => {
+    if (textareaRef.current) resizeEditor(textareaRef.current);
+  }, [text]);
+
+  useLayoutEffect(() => {
+    const field = textareaRef.current;
+    if (!field || typeof ResizeObserver === "undefined") return;
+    let width = field.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = field.getBoundingClientRect().width;
+      // Height changes also notify the observer; only wrapping needs a remeasure.
+      if (nextWidth === width) return;
+      width = nextWidth;
+      resizeEditor(field);
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, []);
 
   const update = (nextPaste: string | null, nextText: string) => {
     setPaste(nextPaste);
@@ -171,28 +197,6 @@ export function SentMessageEditor(props: {
     </div>
   );
 
-  if (initialPaste === undefined) {
-    return <div className="message-edit-host" data-slash-host="true">
-      {attachments}
-      {slash.menu}
-      <textarea
-        ref={textareaRef}
-        {...slash.inputAttributes}
-        className="message-edit-input"
-        aria-label="修改消息内容"
-        value={text}
-        autoFocus
-        rows={Math.max(2, text.split("\n").length)}
-        onChange={(event) => update(null, event.target.value)}
-        onPaste={handlePaste}
-        onKeyDown={(event) => {
-          if (!slash.onKeyDown(event)) props.onKeyDown(event);
-        }}
-      />
-      {controls}
-    </div>;
-  }
-
   const label = paste === null ? null : `粘贴内容 ${charCount(paste)} 字`;
   return (
     <div className="message-edit-host" data-slash-host="true">
@@ -224,10 +228,11 @@ export function SentMessageEditor(props: {
         <textarea
           ref={textareaRef}
           {...slash.inputAttributes}
+          className="message-edit-input"
           aria-label="修改消息内容"
           value={text}
           autoFocus
-          rows={1}
+          rows={6}
           onChange={(event) => update(paste, event.target.value)}
           onPaste={handlePaste}
           onKeyDown={(event) => {

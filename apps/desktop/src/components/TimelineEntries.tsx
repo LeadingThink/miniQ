@@ -514,7 +514,7 @@ export function TimelineEntries(props: {
               data-user-message-id={item.message.id}
               data-history-anchor={`message:${item.message.id}`}
             >
-              <div className="bubble user">
+              <div className={`bubble user${editingMessageId === item.message.id ? " is-editing" : ""}`}>
                     {editingMessageId !== item.message.id && item.message.attachments &&
                       item.message.attachments.length > 0 && (
                         <div className="message-attachments">

@@ -439,6 +439,15 @@ describe("Timeline execution flow", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
+    const field = screen.getByRole("textbox", { name: "修改消息内容" });
+    expect(field.closest(".bubble")?.classList.contains("is-editing")).toBe(true);
+    fireEvent.change(field, { target: { value: "尚未保存的修改" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "修改消息内容" })).toBeNull();
+    expect(screen.getByText("原内容").closest(".bubble")?.classList.contains("is-editing")).toBe(false);
+    expect(onRewrite).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "修改消息" }));
     fireEvent.change(screen.getByRole("textbox", { name: "修改消息内容" }), {
       target: { value: "修改后的内容" },
     });

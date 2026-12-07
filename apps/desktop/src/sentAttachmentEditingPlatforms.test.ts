@@ -34,7 +34,19 @@ it("keeps many sent-message attachments in a compact scroll strip above the edit
   expect(conversationStyles).toMatch(/\.message-edit-attachment\s*\{[^}]*flex:\s*0 0 96px;[^}]*width:\s*96px;[^}]*height:\s*72px;[^}]*overflow:\s*hidden;/s);
   expect(conversationStyles).toMatch(/\.message-edit-attachment > \.attach-remove\s*\{[^}]*position:\s*absolute;[^}]*top:\s*4px;[^}]*right:\s*4px;/s);
   expect(experienceStyles).toMatch(/\.message-edit-host\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%;/s);
-  expect(experienceStyles).toMatch(/\.message-edit-input\s*\{[^}]*min-height:\s*3\.4em;/s);
+  expect(experienceStyles).toMatch(/\.message-edit-input\s*\{[^}]*min-height:\s*min\(10\.2em,/s);
+});
+
+it("expands history editing without changing the existing platform attachment boundary", () => {
+  const bubble = experienceStyles.match(/\.bubble\.user\.is-editing\s*\{([^}]*)\}/)?.[1] ?? "";
+  expect(bubble).toMatch(/width:\s*100%/);
+  expect(bubble).toMatch(/max-width:\s*100%/);
+  const input = experienceStyles.match(/\.message-edit-input\s*\{([^}]*)\}/)?.[1] ?? "";
+  expect(input).toMatch(/width:\s*100%/);
+  expect(input).toMatch(/max-height:\s*min\(640px,\s*calc\(var\(--app-height,\s*100dvh\)\s*\*\s*0\.6\)\)/);
+  expect(input).toMatch(/overflow-y:\s*auto/);
+  expect(input).toMatch(/resize:\s*vertical/);
+  expect(conversationStyles).not.toMatch(/\.message-edit-composer\s*>\s*textarea/);
 });
 
 it("records the separate Capacitor mobile chat capability boundary", () => {

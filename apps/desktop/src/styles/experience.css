@@ -954,6 +954,10 @@
   opacity: 0.45;
   cursor: default;
 }
+.bubble.user.is-editing {
+  width: 100%;
+  max-width: 100%;
+}
 .message-edit-host {
   min-width: 0;
   max-width: 100%;
@@ -964,9 +968,12 @@
   display: block;
   width: 100%;
   min-width: 0;
-  min-height: 3.4em;
+  min-height: min(10.2em, calc(var(--app-height, 100dvh) * 0.6));
+  max-height: min(640px, calc(var(--app-height, 100dvh) * 0.6));
+  padding: 0;
   max-width: 100%;
   resize: vertical;
+  overflow-y: auto;
   border: 0;
   outline: 0;
   background: transparent;
