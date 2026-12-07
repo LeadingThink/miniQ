@@ -33,6 +33,7 @@ pub use reviews::ReviewSnapshot;
 mod scheduled_tasks;
 mod session_fork;
 mod session_list;
+mod session_search;
 mod session_settings;
 mod session_titles;
 mod turn_activity;
@@ -49,6 +50,7 @@ pub use memory_jobs::MemoryJob;
 pub use memory_write::MemoryEvidence;
 pub use miniq_protocol::MemoryRecord as MemoryRow;
 pub use model_context::ModelContextSnapshot;
+pub use session_search::{SessionSearchMatch, SessionSearchPage};
 pub use turn_activity::TurnActivity;
 pub use turn_context::TurnContextSnapshot;
 

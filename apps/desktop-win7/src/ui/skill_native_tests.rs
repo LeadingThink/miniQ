@@ -1,0 +1,161 @@
+use super::*;
+use crate::connection::LocalDaemonEndpoint;
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio_tungstenite::tungstenite::Message;
+
+fn content(name: &str) -> String {
+    format!(
+        "---\nname: {name}\ndescription: 复用文档工作流\n---\n\n{}最后一行🦀",
+        "完整步骤。\n".repeat(5000)
+    )
+}
+struct Fixture {
+    window: SkillWindow,
+    server: JoinHandle<()>,
+    _data: tempfile::TempDir,
+    _runtime: tokio::runtime::Runtime,
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        self.server.abort();
+    }
+}
+fn fixture(deny_save: bool) -> Fixture {
+    let data = tempfile::tempdir().unwrap();
+    let store = Arc::new(miniq_skills::SkillStore::new(data.path(), vec![]));
+    store.save(&content("existing-skill")).unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (client, server) = runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = LocalDaemonEndpoint { port: listener.local_addr().unwrap().port(), token: "test".into() };
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            while let Some(Ok(Message::Text(text))) = socket.next().await {
+                let request: Value = serde_json::from_str(&text).unwrap();
+                let p = &request["params"];
+                let mut response = json!({"jsonrpc":"2.0","id":request["id"]});
+                let result = match request["method"].as_str().unwrap() {
+                    "skill.list" => json!({"skills":store.discover(None)}),
+                    "skill.read" => serde_json::to_value(store.read(None, p["name"].as_str().unwrap()).unwrap()).unwrap(),
+                    "skill.distill" => json!({"id":"job","sessionId":p["sessionId"],"state":"running"}),
+                    "skill.job.get" => json!({"id":"job","sessionId":p["sessionId"],"state":"completed","result":{"skipped":false,"content":content("summarized-skill")}}),
+                    "skill.save" if deny_save => {
+                        response["error"] = json!({"code":-32603,"message":"save denied"});
+                        Value::Null
+                    }
+                    "skill.save" => {
+                        let meta = store.save(p["content"].as_str().unwrap()).unwrap();
+                        json!({"name":meta.name,"path":store.user_root().join(&meta.name).join("SKILL.md"),"scope":"user"})
+                    }
+                    method => panic!("unexpected {method}"),
+                };
+                if response.get("error").is_none() { response["result"] = result; }
+                socket.send(Message::Text(response.to_string().into())).await.unwrap();
+            }
+        });
+        (RpcClient::connect(&endpoint).await.unwrap(), server)
+    });
+    let window = SkillWindow::new(null_mut(), client, runtime.handle().clone()).unwrap();
+    let mut fixture = Fixture {
+        window,
+        server,
+        _data: data,
+        _runtime: runtime,
+    };
+    wait(&mut fixture.window);
+    fixture
+}
+fn wait(window: &mut SkillWindow) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while window.state.pending.is_some() {
+        assert!(Instant::now() < deadline, "skill RPC did not finish");
+        window.sync(Some("original-session".into()), true);
+        std::thread::yield_now();
+    }
+}
+fn click(window: &SkillWindow, id: usize) {
+    unsafe {
+        SendMessageW(window.state.control(id), BM_CLICK, 0, 0);
+    }
+}
+fn select_first(window: &SkillWindow) {
+    unsafe {
+        SendMessageW(window.state.control(LIST), LB_SETCURSEL, 0, 0);
+        SendMessageW(
+            window.hwnd,
+            WM_COMMAND,
+            LIST | ((LBN_SELCHANGE as usize) << 16),
+            0,
+        );
+    }
+}
+#[test]
+fn skill_native_failed_save_keeps_full_draft_and_use_captures_current_session() {
+    let mut f = fixture(true);
+    select_first(&f.window);
+    wait(&mut f.window);
+    let text = read(f.window.state.control(EDIT));
+    assert!(text.ends_with("最后一行🦀"));
+    unsafe {
+        crate::ui::text_edit::assert_select_all(f.window.state.control(EDIT));
+        SetWindowTextW(
+            f.window.state.control(EDIT),
+            wide(&format!("{text}\r\n新增内容")).as_ptr(),
+        );
+    }
+    let draft = read(f.window.state.control(EDIT));
+    click(&f.window, SAVE);
+    wait(&mut f.window);
+    assert_eq!(read(f.window.state.control(EDIT)), draft);
+    assert!(read(f.window.state.control(STATUS)).contains("save denied"));
+    f.window.sync(Some("another-session".into()), true);
+    click(&f.window, USE);
+    let action = f.window.actions.try_recv().unwrap();
+    assert_eq!(action.session, "another-session");
+    assert_eq!(action.prompt, "使用技能「existing-skill」：");
+    f.window.sync(None, false);
+    click(&f.window, SAVE);
+    assert!(f.window.state.pending.is_none());
+    assert_eq!(read(f.window.state.control(EDIT)), draft);
+    assert_eq!(
+        unsafe {
+            windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(
+                f.window.state.control(USE),
+            )
+        },
+        0
+    );
+}
+#[test]
+fn skill_native_distilled_draft_requires_save_then_is_selectable_and_invocable() {
+    let mut f = fixture(false);
+    f.window.sync(Some("original-session".into()), true);
+    click(&f.window, DISTILL);
+    wait(&mut f.window);
+    assert!(f.window.state.selected.is_none());
+    assert_eq!(
+        f.window.state.skills.len(),
+        1,
+        "summarizing must not install"
+    );
+    let draft = read(f.window.state.control(EDIT));
+    assert_eq!(draft.replace("\r\n", "\n"), content("summarized-skill"));
+    click(&f.window, USE);
+    assert!(f.window.actions.try_recv().is_err());
+    click(&f.window, SAVE);
+    wait(&mut f.window);
+    assert_eq!(f.window.state.selected.as_deref(), Some("summarized-skill"));
+    assert!(read(f.window.state.control(INFO)).contains("SKILL.md"));
+    click(&f.window, USE);
+    assert_eq!(
+        f.window.actions.try_recv().unwrap().prompt,
+        "使用技能「summarized-skill」："
+    );
+    assert_eq!(read(f.window.state.control(EDIT)), draft);
+}

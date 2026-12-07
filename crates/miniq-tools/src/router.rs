@@ -172,7 +172,10 @@ impl ToolContext {
             let path = std::path::Path::new(requested);
             if path.is_absolute() {
                 if let Ok(canonical) = dunce::canonicalize(path) {
-                    if canonical.is_file() && self.readable_files.contains(&canonical) {
+                    if canonical.is_file()
+                        && (self.readable_files.contains(&canonical)
+                            || crate::skill::can_read_resource(self, &canonical))
+                    {
                         return Ok(canonical);
                     }
                 }

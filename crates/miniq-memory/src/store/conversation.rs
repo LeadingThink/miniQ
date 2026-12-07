@@ -316,35 +316,6 @@ impl Store {
         })
     }
 
-    /// Case-insensitive substring search across message contents. Returns the
-    /// most recent match per session, newest first.
-    pub fn search_messages(&self, query: &str, limit: usize) -> Result<Vec<Message>> {
-        let conn = self.conn.lock().unwrap();
-        let pattern = format!(
-            "%{}%",
-            query
-                .replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_")
-        );
-        let mut stmt = conn.prepare(
-            // SQLite bare-column semantics: with MAX() in the select list,
-            // the other columns come from the row where the max occurs, so
-            // this yields the latest matching message per session.
-            "SELECT id, session_id, role, content, attachments_json, MAX(created_at) AS created_at, steered, assistant_kind, reasoning, pasted_text_json
-             FROM messages
-             WHERE content LIKE ?1 ESCAPE '\\' AND role IN ('user', 'assistant')
-               AND inherited = 0
-             GROUP BY session_id
-             ORDER BY created_at DESC
-             LIMIT ?2",
-        )?;
-        let rows = stmt.query_map(params![pattern, limit as i64], row_to_message)?;
-        let mut messages = rows.collect::<std::result::Result<Vec<_>, _>>()?;
-        super::turn_timing::attach(&conn, &mut messages)?;
-        Ok(messages)
-    }
-
     pub fn create_tool_call(
         &self,
         session_id: &str,

@@ -22,10 +22,14 @@ mod interaction_host;
 mod model_status;
 #[path = "requests.rs"]
 mod requests;
+#[path = "search_host.rs"]
+mod search_host;
 #[path = "session_dialog.rs"]
 mod session_dialog;
 #[path = "session_host.rs"]
 mod session_host;
+#[path = "skill_host.rs"]
+mod skill_host;
 #[path = "transcript.rs"]
 mod transcript;
 use super::attachments;
@@ -55,6 +59,8 @@ struct Window {
     requests: Requests,
     interactions: SessionInteraction,
     interaction_window: Option<super::interaction::InteractionWindow>,
+    skill_window: Option<super::skills::SkillWindow>,
+    search_window: Option<super::search::SearchWindow>,
     attachments: attachment_host::Host,
     sessions: crate::sessions::Sessions,
     dialogs: session_dialog::Dialogs,
@@ -65,10 +71,27 @@ pub fn wide(text: &str) -> Vec<u16> {
 }
 
 impl Window {
+    fn route_auxiliary(&self, message: &MSG) -> bool {
+        self.interaction_window
+            .as_ref()
+            .is_some_and(|window| window.route(message))
+            || self
+                .skill_window
+                .as_ref()
+                .is_some_and(|window| window.route(message))
+            || self.attachments.route(message)
+            || self
+                .search_window
+                .as_ref()
+                .is_some_and(|window| window.route(message))
+            || unsafe { super::settings::route(message) }
+    }
     fn poll(&mut self, hwnd: HWND) {
         self.drain();
         self.poll_interactions(hwnd);
         self.poll_attachments(hwnd);
+        self.poll_skills();
+        self.poll_search(hwnd);
         self.settings_snapshot.poll();
         self.sync_controls();
         if !self.requests.disconnected && self.settings_snapshot.should_prompt() {

@@ -93,6 +93,8 @@ fn fixture() -> Fixture {
         requests: Requests::default(),
         interactions: SessionInteraction::default(),
         interaction_window: None,
+        skill_window: None,
+        search_window: None,
         attachments: Default::default(),
         sessions: Default::default(),
         dialogs: Default::default(),

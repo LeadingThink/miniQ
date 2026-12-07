@@ -16,6 +16,8 @@ pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
             }
         }
         SETTINGS => state.show_settings(hwnd),
+        SKILLS => state.show_skills(hwnd),
+        SEARCH => state.show_search(hwnd),
         INTERACTIONS => state.show_interactions(hwnd),
         RENAME | DELETE => state.manage_dialog(hwnd, wparam & 0xffff == DELETE),
         SEND if state.sessions.pending.is_none()

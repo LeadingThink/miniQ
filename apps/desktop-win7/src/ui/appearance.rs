@@ -141,6 +141,8 @@ pub fn run_native_chat_window(
         requests: Requests::default(),
         interactions: crate::interaction::SessionInteraction::default(),
         interaction_window: None,
+        skill_window: None,
+        search_window: None,
         attachments: Default::default(),
         sessions: Default::default(),
         dialogs: Default::default(),
@@ -195,15 +197,7 @@ pub fn run_native_chat_window(
             if result == 0 {
                 break;
             }
-            let interaction_routed = state
-                .interaction_window
-                .as_ref()
-                .is_some_and(|window| window.route(&message));
-            if !interaction_routed
-                && !state.attachments.route(&message)
-                && !settings::route(&message)
-                && IsDialogMessageW(hwnd, &message) == 0
-            {
+            if !state.route_auxiliary(&message) && IsDialogMessageW(hwnd, &message) == 0 {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
             }
@@ -226,6 +220,8 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
             WS_CHILD | WS_VISIBLE,
         ),
         (SETTINGS, "BUTTON", "模型设置", base),
+        (SKILLS, "BUTTON", "技能库 · 总结 / 导入 / 调用", base),
+        (SEARCH, "BUTTON", "搜索全部会话", base),
         (SESSION_TITLE, "STATIC", "我的会话", WS_CHILD | WS_VISIBLE),
         (
             EMPTY_SESSIONS,

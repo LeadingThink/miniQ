@@ -22,6 +22,10 @@ mod pause_tests;
 #[path = "session/streaming_tests.rs"]
 mod streaming_tests;
 
+#[cfg(test)]
+#[path = "session/search_tests.rs"]
+mod search_tests;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateParams {
@@ -769,6 +773,8 @@ struct SearchParams {
     query: String,
     #[serde(default)]
     limit: Option<usize>,
+    #[serde(default)]
+    before: Option<miniq_protocol::HistoryCursor>,
 }
 
 /// Full-text search across message contents. Returns the latest matching
@@ -777,14 +783,14 @@ pub(super) fn search(state: &AppState, raw: Option<Value>) -> Result<Value, RpcE
     let input: SearchParams = params(raw)?;
     let query = input.query.trim();
     if query.is_empty() {
-        return to_value(json!({ "matches": [] }));
+        return to_value(json!({ "matches": [], "nextCursor": null }));
     }
     let limit = input.limit.unwrap_or(20).min(100);
     let matches = state
         .store
-        .search_messages(query, limit)
+        .search_sessions_page(query, limit, input.before.as_ref())
         .map_err(store_err)?;
-    to_value(json!({ "matches": matches }))
+    to_value(matches)
 }
 
 #[derive(Deserialize)]

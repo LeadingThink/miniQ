@@ -9,6 +9,6 @@ mod store;
 pub use store::{
     cap_stored_output, new_id, now_iso, AgentTaskRow, CheckpointRow, ExternalImportOutcome,
     MemoryError, MemoryEvidence, MemoryJob, MemoryPage, MemoryRow, ModelContextSnapshot,
-    ReviewSnapshot, SessionRecovery, StartupRecovery, Store, TurnActivity, TurnCheckpoints,
-    TurnContextSnapshot,
+    ReviewSnapshot, SessionRecovery, SessionSearchMatch, SessionSearchPage, StartupRecovery, Store,
+    TurnActivity, TurnCheckpoints, TurnContextSnapshot,
 };

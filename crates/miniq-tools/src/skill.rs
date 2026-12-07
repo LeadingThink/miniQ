@@ -12,8 +12,28 @@ pub struct SkillReadTool;
 
 pub struct SkillSearchTool;
 
+/// Registered, enabled skill packages own readable templates/references even
+/// when installed outside the current workspace. This never grants write or
+/// shell access, and canonical containment rejects symlink escapes.
+pub(crate) fn can_read_resource(ctx: &ToolContext, canonical: &std::path::Path) -> bool {
+    let Some(store) = &ctx.skills else {
+        return false;
+    };
+    store
+        .discover(Some(&ctx.workspace))
+        .into_iter()
+        .filter(|skill| skill.enabled)
+        .filter_map(|skill| skill.dir)
+        .filter_map(|dir| dunce::canonicalize(dir).ok())
+        .any(|dir| canonical.starts_with(dir))
+}
+
 const DEFAULT_SEARCH_LIMIT: usize = 20;
 const MAX_SEARCH_LIMIT: usize = 100;
+
+#[cfg(test)]
+#[path = "skill_resource_tests.rs"]
+mod resource_tests;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

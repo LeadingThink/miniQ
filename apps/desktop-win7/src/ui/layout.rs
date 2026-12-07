@@ -20,6 +20,8 @@ pub const RENAME: usize = 1018;
 pub const DELETE: usize = 1019;
 pub const DIRECTORY_LABEL: usize = 1020;
 pub const DIRECTORY: usize = 1021;
+pub const SKILLS: usize = 1022;
+pub const SEARCH: usize = 1023;
 pub const MIN_WIDTH: i32 = 840;
 pub const MIN_HEIGHT: i32 = 620;
 
@@ -63,8 +65,10 @@ pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
         (REFRESH, 132, 122, 100, 34),
         (RENAME, left, 164, 100, 34),
         (DELETE, 132, 164, 100, 34),
-        (SESSIONS, left, 208, 208, h - 260),
-        (EMPTY_SESSIONS, left + 12, 228, 184, 90),
+        (SKILLS, left, 208, 208, 34),
+        (SEARCH, left, 252, 208, 34),
+        (SESSIONS, left, 296, 208, h - 348),
+        (EMPTY_SESSIONS, left + 12, 316, 184, 90),
         (OLDER, chat, 82, 116, 32),
         (PREVIEW, chat + 128, 82, 116, 32),
         (INTERACTIONS, chat + 256, 82, 116, 32),
@@ -106,6 +110,8 @@ mod tests {
                     );
                 }
                 let get = |id| controls.iter().find(|item| item.id == id).unwrap();
+                assert!(get(SKILLS).y + get(SKILLS).height < get(SEARCH).y);
+                assert!(get(SEARCH).y + get(SEARCH).height < get(SESSIONS).y);
                 assert!(get(SESSIONS).x + get(SESSIONS).width < get(MESSAGES).x);
                 assert!(get(INTERACTIONS).y + get(INTERACTIONS).height < get(DIRECTORY).y);
                 assert!(get(DIRECTORY_LABEL).x + get(DIRECTORY_LABEL).width < get(DIRECTORY).x);
