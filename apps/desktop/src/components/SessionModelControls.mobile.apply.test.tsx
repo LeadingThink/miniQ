@@ -20,6 +20,8 @@ function setup(save = vi.fn(async (_settings: SessionModelSettings) => {})) {
   const result = (): SessionModelResult => ({ settings, effective: { ...settings, model: settings.model! } });
   const call = vi.fn(async (method: string, params?: { settings: SessionModelSettings }) => {
     if (method === "session.modelGet") return result();
+    if (method === "media.capabilities") return { configured: false, freshness: "unconfigured", snapshot: null, lastError: null };
+    if (method === "media.preferences.get") return { image: "", video: "", speech: "", music: "" };
     if (method === "model.list") return { models: ["claude-opus-4.8", "gpt-5.6-sol"] };
     if (method === "model.describe") return { reasoningEfforts: ["low", "high"] };
     if (method === "model.update") {
