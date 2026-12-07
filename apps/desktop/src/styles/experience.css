@@ -150,71 +150,6 @@
 .model-picker-search input:focus {
   outline: none;
 }
-.model-picker-body {
-  display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  height: min(336px, 46vh);
-  overflow: hidden;
-}
-.model-picker-nav {
-  display: flex;
-  flex-direction: column;
-  align-content: start;
-  gap: 2px;
-  padding: 6px 6px 6px 0;
-  border-right: 1px solid var(--hairline);
-  overflow-y: auto;
-}
-.model-picker-nav button {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  min-height: 34px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-mid);
-  font: inherit;
-  text-align: left;
-}
-.model-picker-nav button svg {
-  flex: none;
-}
-.model-picker-nav button span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.model-picker-nav button:hover,
-.model-picker-nav button.active {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-.model-picker-nav button.active {
-  font-weight: 600;
-}
-.model-picker-nav-divider {
-  height: 1px;
-  margin: 4px 8px;
-  background: var(--hairline);
-}
-.model-picker-results {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  padding-left: 8px;
-}
-.model-picker-group-title {
-  padding: 6px 8px 2px;
-  color: var(--text-dim);
-  font-size: var(--font-caption);
-  font-weight: 600;
-}
 .model-picker-list {
   flex: 1;
   min-height: 0;
@@ -323,29 +258,6 @@
   align-items: center;
   justify-content: flex-end;
   color: var(--text-faint);
-}
-/* 二级菜单固定在悬停行右侧，临近窗口边缘时向内收。 */
-.model-picker-submenu {
-  max-height: calc(100dvh - 16px);
-  overflow-y: auto;
-  position: fixed;
-  z-index: 1300;
-  width: 300px;
-  padding: 6px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--bg);
-  box-shadow: var(--shadow-lg);
-}
-.model-picker-submenu-title {
-  padding: 2px 8px 4px;
-  color: var(--text-dim);
-  font-size: var(--font-caption);
-}
-.model-picker-submenu-divider {
-  height: 1px;
-  margin: 6px 8px;
-  background: var(--hairline);
 }
 .model-picker-media-options {
   display: grid;

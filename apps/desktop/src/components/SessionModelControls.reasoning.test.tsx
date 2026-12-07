@@ -1,12 +1,5 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RpcClient } from "../rpc";
 import type { useSessionModel } from "../hooks/useSessionModel";
@@ -14,82 +7,67 @@ import { DEFAULT_MODEL_SETTINGS } from "../modelSelection";
 import { SessionModelControls } from "./SessionModelControls";
 
 afterEach(() => {
-  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
 });
 
-function setup(modelRpc: (method: string) => Promise<unknown>) {
-  const call = (method: string) => {
-    if (method === "model.list" || method === "model.describe") return modelRpc(method);
-    if (method === "model.performance") return Promise.resolve({ windowHours: 72, models: {} });
-    if (method === "media.capabilities") return Promise.resolve({ configured: false, freshness: "unconfigured", snapshot: null, lastError: null });
+function setup(describe: (id: string) => Promise<unknown> = async () => ({ reasoningEfforts: ["low", "high"] })) {
+  const call = vi.fn((method: string, params?: { model: string }) => {
+    if (method === "model.list") return Promise.resolve({ models: ["minimax-m3", "gpt-5.6-sol"] });
+    if (method === "model.describe") return describe(params!.model);
+    if (method === "model.performance") return Promise.resolve({ models: {} });
+    if (method === "media.capabilities") return Promise.resolve({ configured: false, snapshot: null });
     if (method === "media.preferences.get") return Promise.resolve({ image: "", video: "", speech: "", music: "" });
-    if (method === "model.intelligence") return Promise.resolve({ models: {} });
-    throw new Error(`Unexpected call: ${method}`);
-  };
-  const client = { call } as unknown as RpcClient;
+    return Promise.resolve({ models: {} });
+  });
   const model = {
     settings: { ...DEFAULT_MODEL_SETTINGS },
-    effective: {
-      model: "minimax-m3",
-      apiProtocol: "chat_completions",
-      reasoningEffort: null,
-    },
+    effective: { ...DEFAULT_MODEL_SETTINGS, model: "minimax-m3" },
     ready: true,
     pending: false,
     error: null,
     update: vi.fn().mockResolvedValue(undefined),
     reload: vi.fn(),
   } as unknown as ReturnType<typeof useSessionModel>;
-  render(<SessionModelControls client={client} model={model} busy={false} />);
-  return model;
-}
-
-function hoverModel(name: string) {
-  const option = screen.getByRole("option", { name });
-  const target = option.querySelector<HTMLElement>(".model-picker-hover-target");
-  expect(target).toBeTruthy();
-  fireEvent.mouseEnter(target!);
-  return { option, target: target! };
-}
-
-it("states the provider default when a model exposes no reasoning levels", async () => {
-  const model = setup(
-    vi.fn((method: string) =>
-      Promise.resolve(
-        method === "model.list"
-          ? { models: ["minimax-m3"] }
-          : { reasoningEfforts: [] },
-      ),
-    ),
-  );
+  render(<SessionModelControls client={{ call } as unknown as RpcClient} model={model} busy={false} />);
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
-  await screen.findByRole("option", { name: "minimax-m3" });
-  hoverModel("minimax-m3");
-  expect(await screen.findByRole("group", { name: "模型设置" })).toBeTruthy();
+  return { model, call };
+}
+
+function openAgent() {
+  fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
+}
+
+it("opens only the first level until the Agent entry is activated", async () => {
+  setup();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("listbox")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
+  expect(await screen.findByRole("option", { name: "minimax-m3" })).toBeTruthy();
+  const root = document.querySelector(".model-picker-primary")!;
+  const catalog = screen.getByRole("region", { name: "Agent 模型选择" });
+  expect(root.nextElementSibling).toBe(catalog);
+  expect(root.contains(catalog)).toBe(false);
+  expect(screen.getByRole("group", { name: "模型设置" }).closest(".model-picker-catalog")).toBe(catalog);
+  expect(document.querySelector(".model-picker-submenu")).toBeNull();
+});
+
+it("shows the provider default when reasoning levels are unavailable", async () => {
+  const { model } = setup(async () => ({ reasoningEfforts: [] }));
+  openAgent();
   expect(await screen.findByText("该模型不支持调整")).toBeTruthy();
   expect(model.update).not.toHaveBeenCalled();
 });
 
-it("opens the effort menu for the hovered model and applies both together", async () => {
-  const call = vi.fn((method: string) =>
-    method === "model.list"
-      ? Promise.resolve({ models: ["minimax-m3", "gpt-5.6-sol"] })
-      : Promise.resolve({ reasoningEfforts: ["low", "high"] }),
-  );
-  const model = setup(call);
-  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
+it("previews a different model and applies its effort from the second-level footer", async () => {
+  const { model } = setup(async (id) => ({ reasoningEfforts: id.startsWith("gpt") ? ["high"] : ["low"] }));
+  openAgent();
   await screen.findByRole("option", { name: "minimax-m3" });
-  expect(screen.queryByRole("option", { name: "gpt-5.6-sol" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "OpenAI" }));
-  await screen.findByRole("option", { name: "gpt-5.6-sol" });
-  expect(screen.queryByRole("button", { name: "高" })).toBeNull();
-  hoverModel("gpt-5.6-sol");
-  const submenu = screen.getByRole("group", { name: "模型设置" });
-  const efforts = await within(submenu).findByRole("group", { name: "思考强度档位" });
-  const high = within(efforts).getByRole("button", { name: "高" });
-  expect(submenu.parentElement).toBe(document.body);
+  fireEvent.mouseEnter(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  const settings = screen.getByRole("group", { name: "模型设置" });
+  const high = await within(settings).findByRole("button", { name: "高" });
+  expect(settings.textContent).toContain("gpt-5.6-sol");
   fireEvent.mouseDown(high);
   expect(screen.getByRole("dialog", { name: "选择会话模型" })).toBeTruthy();
   fireEvent.click(high);
@@ -97,134 +75,68 @@ it("opens the effort menu for the hovered model and applies both together", asyn
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
       ...DEFAULT_MODEL_SETTINGS,
       model: "gpt-5.6-sol",
-      apiProtocol: "auto",
       reasoningEffort: "high",
     }),
   );
 });
 
-it("does not treat blank space in a model row as a hover target", async () => {
-  setup(
-    vi.fn(async (method: string) =>
-      method === "model.list"
-        ? { models: ["minimax-m3"] }
-        : { reasoningEfforts: ["high"] },
-    ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
-  await vi.waitFor(() => expect(screen.getByRole("option", { name: "minimax-m3" })).toBeTruthy());
-
-  const { option, target } = hoverModel("minimax-m3");
-  await screen.findByRole("group", { name: "模型设置" });
-  fireEvent.mouseLeave(target, { relatedTarget: option });
-  await waitFor(() => expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull());
+it("keeps the catalog open across pointer movement and provider changes", async () => {
+  const { model } = setup();
+  openAgent();
+  const option = await screen.findByRole("option", { name: "minimax-m3" });
   fireEvent.mouseEnter(option);
-  expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull();
+  fireEvent.mouseLeave(option);
+  fireEvent.click(screen.getByRole("button", { name: "OpenAI" }));
+  expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy();
+  expect(screen.getByRole("group", { name: "模型设置" })).toBeTruthy();
+  expect(model.update).not.toHaveBeenCalled();
 });
 
-it("shows description failures and lets the hovered submenu retry", async () => {
+it("retries reasoning failures and returns keyboard focus one level on Escape", async () => {
   let fail = true;
-  setup(
-    vi.fn(async (method: string) => {
-      if (method === "model.list") return { models: ["minimax-m3"] };
-      if (fail) throw new Error("temporarily unavailable");
-      return { reasoningEfforts: ["high"] };
-    }),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
-  await screen.findByRole("option", { name: "minimax-m3" });
-  hoverModel("minimax-m3");
-  const submenu = screen.getByRole("group", { name: "模型设置" });
-  const alert = await within(submenu).findByRole("alert");
-  expect(screen.queryByText("读取档位…")).toBeNull();
+  setup(async () => {
+    if (fail) throw new Error("offline");
+    return { reasoningEfforts: ["high"] };
+  });
+  openAgent();
+  const alert = await within(screen.getByRole("group", { name: "模型设置" })).findByRole("alert");
   fail = false;
   fireEvent.click(within(alert).getByRole("button", { name: "重试" }));
-  const high = await screen.findByRole("button", { name: "高" });
-  fireEvent.keyDown(high, { key: "Escape" });
-  expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull();
-  expect(document.activeElement).toBe(
-    screen.getByRole("textbox", { name: "模型 ID" }),
-  );
+  fireEvent.keyDown(await screen.findByRole("button", { name: "高" }), { key: "Escape" });
+  expect(screen.queryByRole("region", { name: "Agent 模型选择" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Agent 模型" }));
   expect(screen.getByRole("dialog")).toBeTruthy();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("dismisses the portal when clicking outside and when filtering its model away", async () => {
-  setup(
-    vi.fn(async (method: string) =>
-      method === "model.list"
-        ? { models: ["minimax-m3"] }
-        : { reasoningEfforts: ["high"] },
-    ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
+it("keeps search inside the second level and closes both levels on outside clicks", async () => {
+  setup();
+  openAgent();
   await screen.findByRole("option", { name: "minimax-m3" });
-  hoverModel("minimax-m3");
-  await screen.findByRole("button", { name: "高" });
-  fireEvent.change(screen.getByRole("textbox", { name: "模型 ID" }), {
-    target: { value: "other" },
-  });
-  expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull();
+  fireEvent.change(screen.getByRole("textbox", { name: "模型 ID" }), { target: { value: "gpt" } });
+  expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "minimax-m3" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Agent 模型" }).getAttribute("aria-expanded")).toBe("true");
   fireEvent.mouseDown(document.body);
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("dismisses the effort submenu before switching providers", async () => {
-  const model = setup(
-    vi.fn(async (method: string) =>
-      method === "model.list"
-        ? { models: ["minimax-m3", "gpt-5.6-sol"] }
-        : { reasoningEfforts: ["high"] },
-    ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
+it("distinguishes loading from unavailable reasoning levels", async () => {
+  setup(() => new Promise(() => {}));
+  openAgent();
   await screen.findByRole("option", { name: "minimax-m3" });
-  hoverModel("minimax-m3");
-  await screen.findByRole("group", { name: "模型设置" });
-
-  fireEvent.click(screen.getByRole("button", { name: "OpenAI" }));
-
-  expect(screen.queryByRole("group", { name: "模型设置" })).toBeNull();
-  expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy();
-  expect(model.update).not.toHaveBeenCalled();
-});
-
-it("distinguishes loading from unavailable reasoning settings", async () => {
-  setup(
-    vi.fn((method: string) =>
-      method === "model.list"
-        ? Promise.resolve({ models: ["minimax-m3"] })
-        : new Promise(() => {}),
-    ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
-  await screen.findByRole("option", { name: "minimax-m3" });
-  hoverModel("minimax-m3");
   expect(screen.getByText("读取档位…")).toBeTruthy();
+  expect(screen.queryByText("该模型不支持调整")).toBeNull();
 });
 
-it("fits the submenu using its rendered height and keeps it on the right near the viewport edge", async () => {
-  setup(
-    vi.fn(async (method: string) =>
-      method === "model.list"
-        ? { models: ["minimax-m3"] }
-        : { reasoningEfforts: ["high", "ultra"] },
-    ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
-  const row = await screen.findByRole("option", { name: "minimax-m3" });
-  vi.spyOn(row, "getBoundingClientRect").mockReturnValue({
-    top: window.innerHeight - 40,
-    left: window.innerWidth - 220,
-    right: window.innerWidth - 20,
-  } as DOMRect);
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
-    function (this: HTMLElement) {
-      return this.classList.contains("model-picker-submenu") ? 320 : 0;
-    },
-  );
-  hoverModel("minimax-m3");
-  const submenu = await screen.findByRole("group", { name: "模型设置" });
-  expect(submenu.style.top).toBe(`${window.innerHeight - 328}px`);
-  expect(submenu.style.left).toBe(`${window.innerWidth - 300 - 8}px`);
-  expect(await screen.findByRole("button", { name: "Ultra" })).toBeTruthy();
+it("opens the catalog with the keyboard and searches all providers", async () => {
+  setup();
+  const agent = screen.getByRole("button", { name: "Agent 模型" });
+  fireEvent.keyDown(agent, { key: "ArrowRight" });
+  await screen.findByRole("option", { name: "minimax-m3" });
+  fireEvent.keyDown(agent, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "模型 ID" }));
+  fireEvent.click(screen.getByRole("button", { name: "全部模型" }));
+  expect(screen.getAllByRole("option")).toHaveLength(2);
 });

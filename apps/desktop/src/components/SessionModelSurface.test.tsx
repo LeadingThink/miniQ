@@ -28,9 +28,11 @@ it("keeps the desktop model picker outside the native browser surface", () => {
   const triggerRef = createRef<HTMLButtonElement>();
   triggerRef.current = trigger;
 
-  render(<SessionModelSurface mobile={false} trigger={triggerRef} onClose={() => undefined}>
-    <div className="session-model-popover">Models</div>
-  </SessionModelSurface>);
+  render(
+    <SessionModelSurface mobile={false} trigger={triggerRef} onClose={() => undefined}>
+      <div className="session-model-popover">Models</div>
+    </SessionModelSurface>,
+  );
 
   const portal = document.querySelector<HTMLElement>(".session-model-surface-portal");
   expect(portal?.style.left).toBe("16px");
@@ -50,12 +52,50 @@ it.each([
   const triggerRef = createRef<HTMLButtonElement>();
   triggerRef.current = trigger;
 
-  render(<SessionModelSurface mobile={false} trigger={triggerRef} onClose={() => undefined}>
-    <div className="session-model-popover">Models</div>
-  </SessionModelSurface>);
+  render(
+    <SessionModelSurface mobile={false} trigger={triggerRef} onClose={() => undefined}>
+      <div className="session-model-popover">Models</div>
+    </SessionModelSurface>,
+  );
 
   const portal = document.querySelector<HTMLElement>(".session-model-surface-portal");
   expect(portal?.style.width).toBe(`${width}px`);
   expect(portal?.style.left).toBe(`${left}px`);
   expect(left + width).toBeLessThanOrEqual(viewport - 16);
+});
+
+it.each([
+  { viewport: 1440, boundary: 1440 },
+  { viewport: 900, boundary: 900 },
+  { viewport: 1200, boundary: 630 },
+])("fits both menu levels before the native browser at $boundary px", ({ viewport, boundary }) => {
+  vi.stubGlobal("innerWidth", viewport);
+  const browser = document.createElement("div");
+  browser.className = "browser-panel";
+  const surface = document.createElement("div");
+  surface.className = "browser-surface";
+  vi.spyOn(surface, "getBoundingClientRect").mockReturnValue(bounds(boundary, 170, viewport - boundary, 730));
+  browser.append(surface);
+  document.body.append(browser);
+  const trigger = document.createElement("button");
+  vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(bounds(boundary - 140, 720, 120, 24));
+  const triggerRef = createRef<HTMLButtonElement>();
+  triggerRef.current = trigger;
+  const view = render(
+    <SessionModelSurface mobile={false} desktopWidth={320} trigger={triggerRef} onClose={() => undefined}>
+      <div>第一级</div>
+    </SessionModelSurface>,
+  );
+  const portal = document.querySelector<HTMLElement>(".session-model-surface-portal")!;
+  expect(portal.style.width).toBe("320px");
+  view.rerender(
+    <SessionModelSurface mobile={false} desktopWidth={973} trigger={triggerRef} onClose={() => undefined}>
+      <div>第一级和第二级</div>
+    </SessionModelSurface>,
+  );
+  expect(portal.style.width).toBe(`${Math.min(973, boundary - 32)}px`);
+  expect(Number.parseFloat(portal.style.left) + Number.parseFloat(portal.style.width)).toBeLessThanOrEqual(
+    boundary - 16,
+  );
+  browser.remove();
 });

@@ -40,6 +40,7 @@ async function openPicker() {
   const trigger = screen.getByRole<HTMLButtonElement>("button", { name: "选择模型和思考强度" });
   await waitFor(() => expect(trigger.disabled).toBe(false));
   fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
   await screen.findByRole("button", { name: "Anthropic" });
   return trigger;
 }

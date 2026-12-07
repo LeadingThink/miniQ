@@ -150,9 +150,11 @@ it.each([
   }));
   setup();
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
+  if (!dialog) fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
   await screen.findByRole("textbox", { name: "模型 ID" });
   expect(document.querySelector("dialog.session-model-dialog") !== null).toBe(dialog);
   const panel = document.querySelector(".session-model-popover");
   expect(panel?.closest(dialog ? ".session-model-dialog" : ".session-model-surface-portal")).toBeTruthy();
   expect(panel?.closest(".session-model-controls")).toBeNull();
+  if (dialog) expect(panel?.parentElement).toBe(document.querySelector("dialog.session-model-dialog"));
 });
