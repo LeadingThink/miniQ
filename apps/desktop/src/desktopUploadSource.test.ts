@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stageDesktopUploadSources } from "./desktopUploadSource";
@@ -31,7 +32,7 @@ it("snapshots full desktop originals through bounded IPC without sending a local
   ]);
   expect(sources[0]).toMatchObject({ name: "完整原件.bin", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
   if (sources[0].kind !== "browser") throw new Error("expected disk snapshot");
-  expect(new Uint8Array(await sources[0].file.arrayBuffer())).toEqual(bytes);
+  expect(Buffer.from(await sources[0].file.arrayBuffer()).equals(bytes)).toBe(true);
   expect(sources[0]).not.toHaveProperty("path");
   await releaseUploadSources(sources);
   expect(await disk.entries()).toEqual(["miniq-upload-cache"]);

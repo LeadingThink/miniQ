@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { releaseUploadSources, stageBrowserUploadSources, UPLOAD_CHUNK_BYTES } from "./remoteUploadSource";
@@ -20,7 +21,7 @@ it("snapshots every queued original once to disk and hashes the identical bounde
   slice.mockImplementation(() => { throw new DOMException("Permission expired", "NotReadableError"); });
   expect(sources[0].kind).toBe("browser");
   if (sources[0].kind !== "browser") throw new Error("browser cache expected");
-  expect(new Uint8Array(await sources[0].file.arrayBuffer())).toEqual(bytes);
+  expect(Buffer.from(await sources[0].file.arrayBuffer()).equals(bytes)).toBe(true);
   await releaseUploadSources(sources);
   await releaseUploadSources(sources);
   expect(disk.removed).toHaveLength(2);
@@ -43,7 +44,7 @@ it.each([["视频.mov", "video/quicktime"], ["视频.mp4", "video/mp4"]])("stage
   expect(sources).toHaveLength(1);
   expect(sources[0]).toMatchObject({ name, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") });
   if (sources[0].kind !== "browser") throw new Error("browser cache expected");
-  expect(new Uint8Array(await sources[0].file.arrayBuffer())).toEqual(bytes);
+  expect(Buffer.from(await sources[0].file.arrayBuffer()).equals(bytes)).toBe(true);
   expect(wholeRead).not.toHaveBeenCalled();
   expect(disk.writes).toEqual([UPLOAD_CHUNK_BYTES, 19]);
   await releaseUploadSources(sources);

@@ -112,8 +112,9 @@ it("ships the shared frontend through the Tauri and Capacitor WebView entry poin
     new URL("./styles/experience.css", import.meta.url),
     "utf8",
   );
-  expect(experienceCss).toMatch(
-    /\.model-picker-body\s*\{[^}]*height:\s*min\(336px, 46vh\);/,
+  const pickerCss = readFileSync(new URL("./components/SessionModelDesktopPicker.css", import.meta.url), "utf8");
+  expect(pickerCss).toMatch(
+    /\.model-picker-catalog\s*\{[^}]*height:\s*min\(520px, calc\(100dvh - 32px\)\);/,
   );
   expect(experienceCss).toMatch(
     /\.model-picker-list\s*\{[^}]*flex:\s*1;[^}]*min-height:\s*0;/,
@@ -189,14 +190,18 @@ it("ships the shared frontend through the Tauri and Capacitor WebView entry poin
     new URL("./components/SessionModelControls.tsx", import.meta.url),
     "utf8",
   );
-  expect(modelControls).toContain('call<ModelPerformanceResult>("model.performance")');
-  expect(modelControls).toContain("<ModelPerformanceIndicator");
-  expect(modelControls.match(/<ModelIntelligenceBadge/g)).toHaveLength(2);
-  expect(modelControls).toMatch(/model-picker-name[^\n]+\n\s*<ModelIntelligenceBadge[^\n]+\n\s*<ModelPerformanceIndicator/);
+  expect(modelControls).toContain('call<ModelPerformanceResult>("model.performance",');
+  for (const component of ["SessionModelDesktopPicker", "SessionModelMobilePicker"]) {
+    expect(modelControls).toContain(`<${component}`);
+    const picker = readFileSync(new URL(`./components/${component}.tsx`, import.meta.url), "utf8");
+    expect(picker).toMatch(/model-picker-name[^\n]+\n\s*<ModelIntelligenceBadge[^\n]+\n\s*<ModelPerformanceIndicator/);
+  }
   const mobilePicker = readFileSync(new URL("./components/MobileModelPicker.tsx", import.meta.url), "utf8");
   expect(mobilePicker).toContain("<ModelIntelligenceBadge");
-  expect(modelControls).toContain('className="model-picker-hover-target"');
-  expect(modelControls).toContain("onMouseLeave={scheduleClose}");
+  const desktopPicker = readFileSync(new URL("./components/SessionModelDesktopPicker.tsx", import.meta.url), "utf8");
+  expect(desktopPicker).toContain('import "./SessionModelDesktopPicker.css"');
+  expect(desktopPicker).toContain("onMouseEnter={() => props.onPreview(id)}");
+  expect(desktopPicker).toContain("onFocus={() => props.onPreview(id)}");
   const performanceIndicator = readFileSync(
     new URL("./components/ModelPerformanceIndicator.tsx", import.meta.url),
     "utf8",
