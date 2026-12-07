@@ -19,7 +19,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(modelRpc: ReturnType<typeof vi.fn>) {
+function setup(modelRpc: (method: string) => Promise<unknown>) {
   const call = (method: string) => {
     if (method === "model.list" || method === "model.describe") return modelRpc(method);
     if (method === "model.performance") return Promise.resolve({ windowHours: 72, models: {} });
