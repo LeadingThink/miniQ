@@ -20,7 +20,7 @@ const props = {
   referenceBasePath: "/work/docs",
   alt: "样例",
 };
-it("resolves relative assets through the workspace-scoped reader and revokes URLs", async () => {
+it("resolves relative assets through the local reader and revokes URLs", async () => {
   read.mockResolvedValue({
     kind: "image",
     mimeType: "image/png",
@@ -29,9 +29,8 @@ it("resolves relative assets through the workspace-scoped reader and revokes URL
   });
   const view = render(<MarkdownImage {...props} src="images/%E5%9B%BE.png" />);
   await screen.findByRole("img");
-  expect(read).toHaveBeenCalledWith("/work/docs/images/图.png", "/work", [
-    "/attached",
-  ], expect.objectContaining({ signal: expect.any(AbortSignal), download: true }), []);
+  expect(read).toHaveBeenCalledWith("/work/docs/images/图.png", "/work",
+    expect.objectContaining({ signal: expect.any(AbortSignal), download: true }));
   view.unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
 });
@@ -79,11 +78,11 @@ it("does not reread images when the Markdown outline rerenders", async () => {
   expect(read).toHaveBeenCalledTimes(1);
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
 });
-it("rejects executable schemes and surfaces workspace denials", async () => {
+it("rejects executable schemes and surfaces operating system read errors", async () => {
   const view = render(<MarkdownImage {...props} src="javascript:alert(1)" />);
   await screen.findByText(/图片路径无效/);
   expect(read).not.toHaveBeenCalled();
-  read.mockRejectedValue(new Error("拒绝打开工作区外的文件"));
+  read.mockRejectedValue(new Error("无法访问文件 /outside.png: Permission denied"));
   view.rerender(<MarkdownImage {...props} src="../../outside.png" />);
-  await screen.findByText(/拒绝打开工作区外/);
+  await screen.findByText(/Permission denied/);
 });

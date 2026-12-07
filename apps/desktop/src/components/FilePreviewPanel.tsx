@@ -75,7 +75,6 @@ interface FilePreviewPanelProps {
   preview: FilePreviewState;
   workspacePath: string;
   workspacePaths: readonly string[];
-  authorizedFiles?: readonly string[];
   onClose: () => void;
   onOpenFile: (target: NonNullable<FilePreviewState["target"]>) => void;
   onRetry: () => void;
@@ -134,7 +133,6 @@ function PreviewPanelContent({
   preview,
   workspacePath,
   workspacePaths,
-  authorizedFiles = [],
   onClose,
   onOpenFile,
   onRetry,
@@ -170,11 +168,10 @@ function PreviewPanelContent({
   const viewCache = usePreviewCache();
   const target = preview.target;
   const path = preview.resolvedPath ?? target?.path ?? "";
-  const deniedExternalFile = preview.error?.includes("拒绝打开工作区外的文件") ?? false;
   const missingLocalFile = preview.error?.includes("无法访问文件") ?? false;
   const canAuthorizeTarget = Boolean(
     target && onAuthorizeFile && !preview.loading && !preview.authorization &&
-    (remote ? preview.canAuthorize : deniedExternalFile || missingLocalFile),
+    (remote ? preview.canAuthorize : missingLocalFile),
   );
   const selection = usePreviewSelection(path, preview.content ?? preview.dataBase64);
   const line = target?.line ?? 1;
@@ -610,7 +607,7 @@ function PreviewPanelContent({
             disabled={!path}
             onClick={() =>
               void runAction(() =>
-                openLocalFile(path, workspacePath, workspacePaths, authorizedFiles),
+                openLocalFile(path, workspacePath),
               )
             }
           >
@@ -627,7 +624,7 @@ function PreviewPanelContent({
             onReveal={
               remote
                 ? undefined
-                : () => revealLocalFile(path, workspacePath, workspacePaths, authorizedFiles)
+                : () => revealLocalFile(path, workspacePath)
             }
             onGoToLine={sourceVisible && preview.content !== null ? openGoToLine : undefined}
             onFind={sourceVisible && preview.content !== null ? findInFile : undefined}
@@ -686,7 +683,7 @@ function PreviewPanelContent({
               onClick={() => onAuthorizeFile(target, !remote && missingLocalFile)}
             >
               <FolderOpen size={14} />
-              {remote || deniedExternalFile ? "允许并打开" : "选择并打开"}
+              {remote ? "允许并打开" : "选择并打开"}
             </button>
           )}
           {(renderError || preview.error) && (
@@ -765,7 +762,7 @@ function PreviewPanelContent({
           />
         ) : renderable && !markdownSource && preview.content !== null ? (
           <HtmlPreview
-            file={{ path, workspacePath, workspacePaths }}
+            file={{ path, workspacePath }}
             key={path}
             content={preview.content}
             label={fileName(path)}
@@ -828,8 +825,6 @@ function PreviewPanelContent({
               key={renderAttempt}
               path={path}
               workspacePath={workspacePath}
-              workspacePaths={workspacePaths}
-              authorizedFiles={authorizedFiles}
               onError={reportRenderError}
             />
           ) : preview.kind === "officeLegacy" ? (

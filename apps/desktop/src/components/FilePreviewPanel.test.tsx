@@ -195,7 +195,7 @@ it("retries reading after a read failure without exposing the transfer route", (
   expect(screen.queryByText(/传输方式/)).toBeNull();
 });
 
-it("offers explicit authorization for a file outside the workspace", () => {
+it("offers a replacement picker for a missing local file", () => {
   Object.defineProperty(window, "__TAURI_INTERNALS__", {
     configurable: true,
     value: {},
@@ -213,7 +213,7 @@ it("offers explicit authorization for a file outside the workspace", () => {
         dataBase64: null,
         size: null,
         loading: false,
-        error: "拒绝打开工作区外的文件: D:/outside/report.jsonl",
+        error: "无法访问文件 D:/outside/report.jsonl: not found",
         open: true,
       }}
       workspacePath="D:/workspace"
@@ -225,8 +225,8 @@ it("offers explicit authorization for a file outside the workspace", () => {
     />,
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "允许并打开" }));
-  expect(authorize).toHaveBeenCalledWith(target, false);
+  fireEvent.click(screen.getByRole("button", { name: "选择并打开" }));
+  expect(authorize).toHaveBeenCalledWith(target, true);
 });
 
 it("offers mobile authorization only for a session permission refusal", () => {

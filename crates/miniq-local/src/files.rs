@@ -1,4 +1,4 @@
-//! Workspace-scoped file previews shared by the desktop shell and daemon.
+//! Local file resolution and previews, with a separate scope check for public shares.
 use base64::Engine;
 use std::path::{Path, PathBuf};
 
@@ -130,7 +130,7 @@ pub fn preview_format(path: &Path) -> (&'static str, &'static str) {
     }
 }
 
-/// A canonical path inside the session's authorized roots. Callers pick the
+/// A canonical local path. Callers pick the
 /// operation from the kind: previews read [`LocalTarget::File`], while the
 /// system opener also accepts [`LocalTarget::Directory`].
 #[derive(Debug, PartialEq, Eq)]
@@ -149,12 +149,6 @@ pub enum LocalTargetKind {
 }
 
 impl LocalTarget {
-    pub fn path(&self) -> &Path {
-        match self {
-            Self::File(path) | Self::Directory(path) => path,
-        }
-    }
-
     pub fn kind(&self) -> LocalTargetKind {
         match self {
             Self::File(_) => LocalTargetKind::File,
@@ -169,91 +163,61 @@ impl LocalTarget {
     }
 }
 
-pub fn validated_target(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-) -> Result<LocalTarget, String> {
-    validated_target_with_authorization(path, workspace_path, workspace_paths, &[])
-}
-
-pub fn validated_target_with_authorization(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<LocalTarget, String> {
-    let workspace = dunce::canonicalize(workspace_path)
-        .map_err(|error| format!("无法访问工作区 {workspace_path}: {error}"))?;
-    if !workspace.is_dir() {
-        return Err(format!("工作区不是目录: {}", workspace.display()));
-    }
-
-    let resolved = dunce::canonicalize(workspace.join(path))
-        .map_err(|error| format!("无法访问文件 {path}: {error}"))?;
-    let target = if resolved.is_file() {
-        LocalTarget::File(resolved)
-    } else if resolved.is_dir() {
-        LocalTarget::Directory(resolved)
+/// Resolve user-selected paths without imposing a workspace permission boundary.
+/// The workspace supplies only the base for relative paths.
+pub fn resolve_target(path: &str, workspace_path: &str) -> Result<LocalTarget, String> {
+    let path = Path::new(path);
+    let resolved = if path.is_absolute() {
+        path.to_owned()
     } else {
-        return Err(format!("目标不是文件或目录: {}", resolved.display()));
+        if workspace_path.is_empty() {
+            return Err("相对路径需要工作区目录".into());
+        }
+        Path::new(workspace_path).join(path)
     };
-    let target_path = target.path();
-    let attached = workspace_paths.iter().any(|root| {
-        dunce::canonicalize(root).is_ok_and(|root| root.is_dir() && target_path.starts_with(root))
-    });
-    let authorized = authorized_files.iter().any(|authorized| {
-        dunce::canonicalize(authorized)
-            .is_ok_and(|authorized| authorized.is_file() && target_path == authorized)
-    });
-    if !target_path.starts_with(&workspace) && !attached && !authorized {
-        return Err(format!("拒绝打开工作区外的文件: {}", target_path.display()));
+    let resolved = dunce::canonicalize(&resolved)
+        .map_err(|error| format!("无法访问文件 {}: {error}", resolved.display()))?;
+    if resolved.is_file() {
+        Ok(LocalTarget::File(resolved))
+    } else if resolved.is_dir() {
+        Ok(LocalTarget::Directory(resolved))
+    } else {
+        Err(format!("目标不是文件或目录: {}", resolved.display()))
     }
-    Ok(target)
 }
 
-/// File-only assertion for previews and text reads.
-pub fn validated_file(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-) -> Result<PathBuf, String> {
-    validated_file_with_authorization(path, workspace_path, workspace_paths, &[])
-}
-
-pub fn validated_file_with_authorization(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<PathBuf, String> {
-    match validated_target_with_authorization(
-        path,
-        workspace_path,
-        workspace_paths,
-        authorized_files,
-    )? {
+/// File-only assertion for previews, copying and text editing.
+pub fn resolve_file(path: &str, workspace_path: &str) -> Result<PathBuf, String> {
+    match resolve_target(path, workspace_path)? {
         LocalTarget::File(file) => Ok(file),
         LocalTarget::Directory(directory) => Err(format!("目标不是文件: {}", directory.display())),
     }
 }
 
-pub fn read_text(
+/// Public shares export only files inside the session's workspace roots.
+/// Local desktop access deliberately does not use this export policy.
+pub fn workspace_file(
     path: &str,
     workspace_path: &str,
     workspace_paths: &[String],
-) -> Result<LocalTextFile, String> {
-    read_text_with_authorization(path, workspace_path, workspace_paths, &[])
+) -> Result<PathBuf, String> {
+    let workspace = dunce::canonicalize(workspace_path)
+        .map_err(|error| format!("无法访问工作区 {workspace_path}: {error}"))?;
+    if !workspace.is_dir() {
+        return Err(format!("工作区不是目录: {}", workspace.display()));
+    }
+    let file = resolve_file(path, workspace_path)?;
+    let attached = workspace_paths.iter().any(|root| {
+        dunce::canonicalize(root).is_ok_and(|root| root.is_dir() && file.starts_with(root))
+    });
+    if !file.starts_with(&workspace) && !attached {
+        return Err(format!("拒绝分享工作区外的文件: {}", file.display()));
+    }
+    Ok(file)
 }
 
-pub fn read_text_with_authorization(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<LocalTextFile, String> {
-    let file =
-        validated_file_with_authorization(path, workspace_path, workspace_paths, authorized_files)?;
+pub fn read_text(path: &str, workspace_path: &str) -> Result<LocalTextFile, String> {
+    let file = resolve_file(path, workspace_path)?;
     let content = std::fs::read_to_string(&file)
         .map_err(|error| format!("无法读取 UTF-8 文本文件 {}: {error}", file.display()))?;
     Ok(LocalTextFile {
@@ -262,22 +226,8 @@ pub fn read_text_with_authorization(
     })
 }
 
-pub fn read_preview(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-) -> Result<LocalFilePreview, String> {
-    read_preview_with_authorization(path, workspace_path, workspace_paths, &[])
-}
-
-pub fn read_preview_with_authorization(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<LocalFilePreview, String> {
-    let file =
-        validated_file_with_authorization(path, workspace_path, workspace_paths, authorized_files)?;
+pub fn read_preview(path: &str, workspace_path: &str) -> Result<LocalFilePreview, String> {
+    let file = resolve_file(path, workspace_path)?;
     let metadata = file
         .metadata()
         .map_err(|error| format!("无法读取文件信息 {}: {error}", file.display()))?;
@@ -334,35 +284,71 @@ mod tests {
     use super::*;
 
     #[test]
-    fn authorizes_only_the_explicitly_selected_file() {
+    fn reads_external_files_without_individual_authorization() {
         let workspace = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         let selected = outside.path().join("selected.jsonl");
         let neighbor = outside.path().join("neighbor.jsonl");
         std::fs::write(&selected, "selected\n").unwrap();
         std::fs::write(&neighbor, "neighbor\n").unwrap();
-        let authorized = vec![selected.display().to_string()];
+        for (file, content) in [(selected, "selected\n"), (neighbor, "neighbor\n")] {
+            let path = file.to_str().unwrap();
+            assert_eq!(
+                read_text(path, workspace.path().to_str().unwrap())
+                    .unwrap()
+                    .content,
+                content
+            );
+            assert_eq!(
+                read_preview(path, "").unwrap().content.as_deref(),
+                Some(content)
+            );
+        }
+    }
 
+    #[test]
+    fn resolves_parent_paths_but_requires_a_base_for_relative_paths() {
+        let directory = tempfile::tempdir().unwrap();
+        let workspace = directory.path().join("workspace");
+        std::fs::create_dir(&workspace).unwrap();
+        let external = directory.path().join("报销.xlsx");
+        std::fs::write(&external, b"PK\x03\x04sheet").unwrap();
         assert_eq!(
-            read_text_with_authorization(
-                selected.to_str().unwrap(),
-                workspace.path().to_str().unwrap(),
-                &[],
-                &authorized,
-            )
-            .unwrap()
-            .content,
-            "selected\n"
+            resolve_file("../报销.xlsx", workspace.to_str().unwrap()).unwrap(),
+            dunce::canonicalize(&external).unwrap()
         );
-        let error = read_text_with_authorization(
-            neighbor.to_str().unwrap(),
-            workspace.path().to_str().unwrap(),
-            &[],
-            &authorized,
-        )
-        .err()
-        .expect("neighboring file must remain unauthorized");
-        assert!(error.contains("工作区外"));
+        assert!(resolve_file("报销.xlsx", "")
+            .unwrap_err()
+            .contains("相对路径"));
+        assert!(resolve_file("missing.txt", workspace.to_str().unwrap())
+            .unwrap_err()
+            .contains("无法访问文件"));
+        assert!(resolve_file(workspace.to_str().unwrap(), "")
+            .unwrap_err()
+            .contains("目标不是文件"));
+        // Absolute paths still work after the session's workspace is removed.
+        assert!(resolve_file(external.to_str().unwrap(), "/missing-workspace").is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn local_access_follows_external_symlinks_while_shares_stay_scoped() {
+        let workspace = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let file = outside.path().join("external.txt");
+        std::fs::write(&file, "complete external content").unwrap();
+        std::os::unix::fs::symlink(&file, workspace.path().join("linked.txt")).unwrap();
+        let root = workspace.path().to_str().unwrap();
+        assert_eq!(
+            read_text("linked.txt", root).unwrap().content,
+            "complete external content"
+        );
+        assert!(workspace_file("linked.txt", root, &[])
+            .unwrap_err()
+            .contains("工作区外"));
+        assert!(
+            workspace_file("linked.txt", root, &[outside.path().display().to_string()]).is_ok()
+        );
     }
 
     #[test]
@@ -386,9 +372,7 @@ mod tests {
             .unwrap()
             .set_len(MAX_PREVIEW_BYTES + 1)
             .unwrap();
-        let error = read_preview(big_pdf.to_str().unwrap(), root, &[])
-            .err()
-            .unwrap();
+        let error = read_preview(big_pdf.to_str().unwrap(), root).err().unwrap();
         assert!(error.contains("128 MB"), "{error}");
 
         let big_text = workspace.path().join("big.txt");
@@ -396,7 +380,7 @@ mod tests {
             .unwrap()
             .set_len(MAX_TEXT_PREVIEW_BYTES + 1)
             .unwrap();
-        let error = read_preview(big_text.to_str().unwrap(), root, &[])
+        let error = read_preview(big_text.to_str().unwrap(), root)
             .err()
             .unwrap();
         assert!(error.contains("16 MB"), "{error}");
@@ -408,12 +392,8 @@ mod tests {
         let path = workspace.path().join("mid.pdf");
         // 70 MB: over the old 64 MB limit, under the new 128 MB limit.
         std::fs::write(&path, vec![0u8; 70 * 1024 * 1024]).unwrap();
-        let preview = read_preview(
-            path.to_str().unwrap(),
-            workspace.path().to_str().unwrap(),
-            &[],
-        )
-        .unwrap();
+        let preview =
+            read_preview(path.to_str().unwrap(), workspace.path().to_str().unwrap()).unwrap();
         assert_eq!(preview.kind, "pdf");
         assert!(preview.data_base64.is_some());
     }
@@ -424,12 +404,8 @@ mod tests {
         let path = workspace.path().join("weather.docx");
         std::fs::write(&path, "上海今日天气情况\n").unwrap();
 
-        let preview = read_preview(
-            path.to_str().unwrap(),
-            workspace.path().to_str().unwrap(),
-            &[],
-        )
-        .unwrap();
+        let preview =
+            read_preview(path.to_str().unwrap(), workspace.path().to_str().unwrap()).unwrap();
 
         assert_eq!(preview.kind, "text");
         assert_eq!(preview.mime_type, "text/plain; charset=utf-8");
@@ -443,12 +419,8 @@ mod tests {
         let path = workspace.path().join("weather.docx");
         std::fs::write(&path, b"PK\x03\x04document").unwrap();
 
-        let preview = read_preview(
-            path.to_str().unwrap(),
-            workspace.path().to_str().unwrap(),
-            &[],
-        )
-        .unwrap();
+        let preview =
+            read_preview(path.to_str().unwrap(), workspace.path().to_str().unwrap()).unwrap();
 
         assert_eq!(preview.kind, "docx");
         assert!(preview.content.is_none());

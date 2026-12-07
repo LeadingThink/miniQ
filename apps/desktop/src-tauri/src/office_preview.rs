@@ -163,15 +163,8 @@ pub fn convert(
     app: &AppHandle,
     path: &str,
     workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
 ) -> Result<OfficePdfPreview, String> {
-    let source = miniq_local::files::validated_file_with_authorization(
-        path,
-        workspace_path,
-        workspace_paths,
-        authorized_files,
-    )?;
+    let source = miniq_local::files::resolve_file(path, workspace_path)?;
     let family = document_family(&source)
         .ok_or_else(|| "此文件不是支持的旧版 Office/WPS 格式".to_string())?;
     let directory = app

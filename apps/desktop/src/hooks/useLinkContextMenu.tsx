@@ -66,7 +66,7 @@ export function useLinkContextMenu(options: {
       key={target.target.path} variant="link" target={{ path: target.target.path, directory: anchor.current?.dataset.fileDirectory === "true" }}
       anchorRef={anchor} point={state!.point} onClose={close} local={local}
       roots={[workspacePath, ...workspacePaths]} workspacePath={workspacePath} workspacePaths={workspacePaths}
-      authorizedFiles={access?.authorizedFiles} onOpen={options.onOpenFile ? () => options.onOpenFile?.(target.target) : undefined}
+      onOpen={options.onOpenFile ? () => options.onOpenFile?.(target.target) : undefined}
       onDownload={!local && access?.client && access.sessionId ? () => downloadFileToDevice(target.target.path, access) : undefined}
       onError={reportError}
     /> : target?.kind === "url" ? <LinkContextMenu url={target.url} anchorRef={anchor} point={state!.point}

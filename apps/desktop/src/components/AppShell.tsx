@@ -351,11 +351,7 @@ function SessionPage({
             onResolveQuestion={app.actions.resolveQuestion}
             onRollback={app.actions.rollbackCheckpoint}
             onOpenFile={onOpenFile}
-                onOpenAttachment={(target) => {
-                  onOpenFile(target);
-                  if (app.client.mode !== "remote")
-                    void app.preview.authorizeFile(target);
-                }}
+            onOpenAttachment={onOpenFile}
             onOpenUrl={onOpenUrl}
             onSteerQueued={app.actions.steerQueued}
             onRemoveQueued={app.actions.removeQueued}
@@ -449,8 +445,6 @@ function SessionPage({
         onOpenAttachment={(path) => {
           const target = { path, line: null, column: null };
           onOpenFile(target);
-          if (app.client.mode !== "remote")
-            void app.preview.authorizeFile(target);
         }}
         onError={app.setError}
       />

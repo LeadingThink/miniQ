@@ -12,16 +12,12 @@ type Props = { dataBase64?: string; blob?: Blob | null; onError: (message: strin
 type LegacyProps = {
   path: string;
   workspacePath: string;
-  workspacePaths: readonly string[];
-  authorizedFiles: readonly string[];
   onError: (message: string) => void;
 };
 
 export function LegacyOfficePreview({
   path,
   workspacePath,
-  workspacePaths,
-  authorizedFiles,
   onError,
 }: LegacyProps) {
   const report = useRef(onError);
@@ -30,7 +26,7 @@ export function LegacyOfficePreview({
   useEffect(() => {
     let cancelled = false;
     setDataBase64(null);
-    void convertOfficePreview(path, workspacePath, workspacePaths, authorizedFiles)
+    void convertOfficePreview(path, workspacePath)
       .then((preview) => {
         if (!cancelled) setDataBase64(preview.dataBase64);
       })
@@ -40,7 +36,7 @@ export function LegacyOfficePreview({
     return () => {
       cancelled = true;
     };
-  }, [authorizedFiles, path, workspacePath, workspacePaths]);
+  }, [path, workspacePath]);
   if (!dataBase64) {
     return <div className="document-loading" role="status">正在调用 WPS/Office 转换为 PDF...</div>;
   }

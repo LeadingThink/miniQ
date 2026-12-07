@@ -21,20 +21,20 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-it.each([false, true])("loads chat images using the session roots and authorized files (streaming=%s)", async (streaming) => {
+it.each([false, true])("loads chat images outside the workspace without local grants (streaming=%s)", async (streaming) => {
   const client = { mode: "local" } as RpcClient;
-  render(<SessionFileAccess client={client} sessionId="main" workspacePath="/work" workspacePaths={["/attached"]} authorizedFiles={["/output/chart.png"]}>
+  render(<SessionFileAccess client={client} sessionId="main" workspacePath="/work" workspacePaths={["/attached"]}>
     <Md workspacePath="/work" streaming={streaming}>{"![图表](/output/chart.png)\n\n![相对图片](images/chart.png)"}</Md>
   </SessionFileAccess>);
   await waitFor(() => expect(screen.getByRole("img", { name: "图表" }).getAttribute("src")).toBe("blob:chat-image"));
-  expect(read).toHaveBeenCalledWith("/output/chart.png", "/work", ["/attached"], expect.objectContaining({ client, sessionId: "main", signal: expect.any(AbortSignal), download: true }), ["/output/chart.png"]);
-  expect(read).toHaveBeenCalledWith("/work/images/chart.png", "/work", ["/attached"], expect.anything(), ["/output/chart.png"]);
+  expect(read).toHaveBeenCalledWith("/output/chart.png", "/work", expect.objectContaining({ client, sessionId: "main", signal: expect.any(AbortSignal), download: true }));
+  expect(read).toHaveBeenCalledWith("/work/images/chart.png", "/work", expect.anything());
 });
 
 it("loads a Windows image from a chat with only a workspace path", async () => {
   render(<Md workspacePath="D:/work">{"![标记](D:/work/图.png)"}</Md>);
   await waitFor(() => expect(screen.getByRole("img").getAttribute("src")).toBe("blob:chat-image"));
-  expect(read).toHaveBeenCalledWith("D:/work/图.png", "D:/work", [], expect.anything(), []);
+  expect(read).toHaveBeenCalledWith("D:/work/图.png", "D:/work", expect.anything());
 });
 
 it("keeps external images on their original URL", () => {
@@ -45,7 +45,7 @@ it("keeps external images on their original URL", () => {
 
 it.each([false, true])("keeps cloud images outside the local file scope (streaming=%s)", (streaming) => {
   const client = { mode: "local" } as RpcClient;
-  render(<SessionFileAccess client={client} sessionId="main" workspacePath="/work" workspacePaths={["/attached"]} authorizedFiles={["/output/chart.png"]}>
+  render(<SessionFileAccess client={client} sessionId="main" workspacePath="/work" workspacePaths={["/attached"]}>
     <MarkdownLocalFilesContext.Provider value={false}>
       <Md workspacePath="/work" streaming={streaming}>{"![本地图片](/output/chart.png)\n\n![相对图片](images/chart.png)\n\n![网页图片](https://example.com/chart.png)"}</Md>
     </MarkdownLocalFilesContext.Provider>

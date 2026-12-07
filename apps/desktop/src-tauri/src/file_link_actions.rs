@@ -1,28 +1,11 @@
-//! Native actions for authorized file links in a conversation.
+//! Native actions for local file links in a conversation.
 use std::path::{Path, PathBuf};
 
-use miniq_local::files::{validated_target_with_authorization, LocalTarget};
+use miniq_local::files::resolve_file;
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 
 use crate::file_link_apps::{self, FileOpenApplication};
-
-fn validated_source(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<PathBuf, String> {
-    match validated_target_with_authorization(
-        path,
-        workspace_path,
-        workspace_paths,
-        authorized_files,
-    )? {
-        LocalTarget::File(file) => Ok(file),
-        LocalTarget::Directory(directory) => Err(format!("目标不是文件: {}", directory.display())),
-    }
-}
 
 /// Stage the complete binary copy beside the destination before replacing it.
 /// This also protects the source if the destination is another hard link to it.
@@ -62,11 +45,9 @@ pub async fn save_local_file_as(
     app: AppHandle,
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let source = validated_source(&path, &workspace_path, &workspace_paths, &authorized_files)?;
+        let source = resolve_file(&path, &workspace_path)?;
         let file_name = source
             .file_name()
             .and_then(|name| name.to_str())
@@ -85,7 +66,7 @@ pub async fn save_local_file_as(
             .into_path()
             .map_err(|error| format!("无法使用所选位置: {error}"))?;
         // A dialog may stay open while the workspace or a symlink changes.
-        let source = validated_source(&path, &workspace_path, &workspace_paths, &authorized_files)?;
+        let source = resolve_file(&path, &workspace_path)?;
         copy_to_destination(&source, Some(destination))
     })
     .await
@@ -97,14 +78,10 @@ pub async fn file_open_applications(
     app: AppHandle,
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<Vec<FileOpenApplication>, String> {
-    let file = tauri::async_runtime::spawn_blocking(move || {
-        validated_source(&path, &workspace_path, &workspace_paths, &authorized_files)
-    })
-    .await
-    .map_err(|error| error.to_string())??;
+    let file = tauri::async_runtime::spawn_blocking(move || resolve_file(&path, &workspace_path))
+        .await
+        .map_err(|error| error.to_string())??;
     file_link_apps::applications(app, file).await
 }
 
@@ -113,15 +90,11 @@ pub async fn open_local_file_with(
     app: AppHandle,
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
     application_id: String,
 ) -> Result<(), String> {
-    let file = tauri::async_runtime::spawn_blocking(move || {
-        validated_source(&path, &workspace_path, &workspace_paths, &authorized_files)
-    })
-    .await
-    .map_err(|error| error.to_string())??;
+    let file = tauri::async_runtime::spawn_blocking(move || resolve_file(&path, &workspace_path))
+        .await
+        .map_err(|error| error.to_string())??;
     // Each platform queries the current handlers again before launching.
     file_link_apps::open(app, file, application_id).await
 }
@@ -180,32 +153,18 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unauthorized_files_and_directories() {
+    fn accepts_external_sources_and_copies_the_complete_binary() {
         let workspace = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
-        let file = outside.path().join("outside.pdf");
+        let file = outside.path().join("报销.xlsx");
         std::fs::write(&file, PDF).unwrap();
         let root = workspace.path().to_str().unwrap();
-        assert!(validated_source(file.to_str().unwrap(), root, &[], &[]).is_err());
-        assert!(validated_source(root, root, &[], &[]).is_err());
-    }
-
-    #[test]
-    fn accepts_attached_roots_and_explicitly_authorized_files() {
-        let workspace = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        let file = outside.path().join("authorized.pdf");
-        std::fs::write(&file, PDF).unwrap();
-        let root = workspace.path().to_str().unwrap();
-        let path = file.to_str().unwrap();
-        assert!(validated_source(
-            path,
-            root,
-            &[outside.path().to_string_lossy().into_owned()],
-            &[]
-        )
-        .is_ok());
-        assert!(validated_source(path, root, &[], &[path.to_string()]).is_ok());
+        let source = resolve_file(file.to_str().unwrap(), root).unwrap();
+        let destination = workspace.path().join("copied.xlsx");
+        copy_to_destination(&source, Some(destination.clone())).unwrap();
+        assert_eq!(std::fs::read(destination).unwrap(), PDF);
+        assert!(resolve_file(root, root).is_err());
+        assert!(resolve_file(file.to_str().unwrap(), "").is_ok());
     }
     // Native save-dialog presentation and cancellation still need a desktop
     // smoke test. The cancellation branch after the dialog is covered above.

@@ -12,12 +12,9 @@ export interface FileOpenApplication {
 }
 
 function fileArguments(path: string, scope: RevealOptions) {
-  if (!scope.workspacePath) throw new Error("当前会话没有工作区");
   return {
     path,
-    workspacePath: scope.workspacePath,
-    workspacePaths: scope.workspacePaths ?? [],
-    authorizedFiles: scope.authorizedFiles ?? [],
+    workspacePath: scope.workspacePath ?? "",
   };
 }
 
@@ -72,7 +69,7 @@ export function revealFileLabel(): string {
 
 export async function fileText(path: string, scope: RevealOptions, access?: FileReadOptions): Promise<string> {
   if (isTauriRuntime() && access?.client?.mode !== "remote") {
-    return (await readLocalTextFile(path, scope.workspacePath, scope.workspacePaths, scope.authorizedFiles)).content;
+    return (await readLocalTextFile(path, scope.workspacePath)).content;
   }
   const file = await readRemoteFile(path, { ...access, download: true });
   if (!file.blob) throw new Error("无法读取文件内容");

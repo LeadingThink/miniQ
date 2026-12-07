@@ -50,7 +50,6 @@ export interface RevealOptions {
   directory?: boolean;
   workspacePath?: string | null;
   workspacePaths?: readonly string[];
-  authorizedFiles?: readonly string[];
 }
 
 /** Show a local file or folder in Finder (desktop app only). */
@@ -59,8 +58,6 @@ export async function revealInFinder(path: string, options: RevealOptions = {}):
   await revealLocalFile(
     path,
     options.workspacePath,
-    options.workspacePaths ?? [],
-    options.authorizedFiles ?? [],
   );
 }
 

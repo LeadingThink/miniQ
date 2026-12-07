@@ -20,7 +20,6 @@ beforeEach(() => vi.clearAllMocks());
 const file = {
   path: "/workspace/index.html",
   workspacePath: "/workspace",
-  workspacePaths: [],
 };
 
 it("uses an isolated URL without granting app-origin privileges and revokes on close", async () => {

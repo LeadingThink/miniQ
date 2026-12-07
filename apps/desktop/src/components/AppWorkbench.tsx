@@ -310,7 +310,6 @@ export function AppWorkbench({
                       app.catalog.currentWorkspace.path
                     }
                     workspacePaths={app.catalog.currentWorkspacePaths}
-                    authorizedFiles={app.preview.authorizedFiles}
                     onClose={workbench.close}
                     withinWorkbench
                     expanded={expanded}
@@ -388,7 +387,6 @@ export function AppWorkbench({
                     app.catalog.currentWorkspace?.path
                   }
                   workspacePaths={app.catalog.currentWorkspacePaths}
-                  authorizedFiles={app.preview.authorizedFiles}
                   onOpen={(path) =>
                     workbench.openFile({ path, line: null, column: null })
                   }

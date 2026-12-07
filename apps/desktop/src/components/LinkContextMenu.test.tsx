@@ -30,7 +30,7 @@ afterEach(() => {
 
 function conversation(markdown: string, onOpenFile = vi.fn(), mode: "local" | "remote" = "local") {
   return render(<ToastProvider><SessionFileAccess client={{ mode, call: vi.fn() } as never} sessionId="s1"
-    workspacePath="/w" workspacePaths={["/attached"]} authorizedFiles={["/else/report.pdf"]}>
+    workspacePath="/w" workspacePaths={["/attached"]}>
     <Md workspacePath="/w" onOpenFile={onOpenFile} onOpenUrl={vi.fn()}>{markdown}</Md>
   </SessionFileAccess></ToastProvider>);
 }
@@ -50,7 +50,7 @@ it("replaces the WebView menu and preserves the decoded file target and location
   expect(document.activeElement).toBe(link);
 });
 
-it("copies the real path and routes save/reveal through the session authorization", async () => {
+it("copies the real path and saves and reveals external files without per-file authorization", async () => {
   conversation("[报告](/else/report.pdf)");
   const open = () => fireEvent.contextMenu(screen.getByRole("link", { name: "报告" }));
   open();
@@ -59,11 +59,11 @@ it("copies the real path and routes save/reveal through the session authorizatio
   open();
   fireEvent.click(screen.getByRole("menuitem", { name: "另存为…" }));
   await waitFor(() => expect(invoke).toHaveBeenCalledWith("save_local_file_as", {
-    path: "/else/report.pdf", workspacePath: "/w", workspacePaths: ["/attached"], authorizedFiles: ["/else/report.pdf"],
+    path: "/else/report.pdf", workspacePath: "/w",
   }));
   open();
   fireEvent.click(screen.getByRole("menuitem", { name: "在 Finder 中显示" }));
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith("reveal_local_file", expect.objectContaining({ authorizedFiles: ["/else/report.pdf"] })));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("reveal_local_file", { path: "/else/report.pdf", workspacePath: "/w" }));
 });
 
 it("opens a real application submenu with keyboard and keeps it open during interaction", async () => {
@@ -79,6 +79,20 @@ it("opens a real application submenu with keyboard and keeps it open during inte
   fireEvent.click(application);
   await waitFor(() => expect(invoke).toHaveBeenCalledWith("open_local_file_with", expect.objectContaining({ path: "/w/a.pdf", applicationId: "other" })));
   expect(screen.queryByRole("menu")).toBeNull();
+});
+
+it("keeps application selection and save-as available without a session workspace", async () => {
+  render(<ToastProvider><Md>{"[外部报告](/outside/报销.xlsx)"}</Md></ToastProvider>);
+  const link = screen.getByRole("link", { name: "外部报告" });
+  fireEvent.contextMenu(link);
+  await screen.findByRole("menuitem", { name: "在 Preview 中打开" });
+  expect(invoke).toHaveBeenCalledWith("file_open_applications", {
+    path: "/outside/报销.xlsx", workspacePath: "",
+  });
+  fireEvent.click(screen.getByRole("menuitem", { name: "另存为…" }));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("save_local_file_as", {
+    path: "/outside/报销.xlsx", workspacePath: "",
+  }));
 });
 
 it("supports explicitly relative inline file references and copies complete text", async () => {

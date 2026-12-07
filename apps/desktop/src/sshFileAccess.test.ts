@@ -39,7 +39,7 @@ it.each(["text", "image"])(
     const access = { client, sessionId: "remote-session" };
     const file =
       kind === "text"
-        ? await readLocalFilePreview(path, "/same/path", [], access)
+        ? await readLocalFilePreview(path, "/same/path", access)
         : await readImagePreview(path, access);
     expect(file).toMatchObject(
       kind === "text" ? { content: "abc" } : { mimeType, remoteSource: expect.objectContaining({ getUrl: expect.stringContaining("qiniucs.com") }) },

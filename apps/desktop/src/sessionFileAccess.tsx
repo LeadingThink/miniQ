@@ -5,7 +5,6 @@ import type { FileReadOptions } from "./remoteFiles";
 export interface SessionFileScope extends FileReadOptions {
   workspacePath?: string | null;
   workspacePaths?: readonly string[];
-  authorizedFiles?: readonly string[];
 }
 
 const Context = createContext<SessionFileScope | undefined>(undefined);
@@ -15,18 +14,16 @@ export function SessionFileAccess({
   sessionId,
   workspacePath,
   workspacePaths,
-  authorizedFiles,
   children,
 }: {
   client: RpcClient;
   sessionId: string | null;
   workspacePath?: string | null;
   workspacePaths?: readonly string[];
-  authorizedFiles?: readonly string[];
   children: ReactNode;
 }) {
-  const access = useMemo(() => ({ client, sessionId, workspacePath, workspacePaths, authorizedFiles }),
-    [client, sessionId, workspacePath, workspacePaths, authorizedFiles]);
+  const access = useMemo(() => ({ client, sessionId, workspacePath, workspacePaths }),
+    [client, sessionId, workspacePath, workspacePaths]);
   return <Context.Provider value={access}>{children}</Context.Provider>;
 }
 

@@ -36,10 +36,9 @@ impl HtmlPreviews {
         &self,
         path: &str,
         workspace: &str,
-        attached: &[String],
         network: bool,
     ) -> Result<PreviewHandle, String> {
-        let file = super::local_file::validated_file(path, workspace, attached)?;
+        let file = miniq_local::files::resolve_file(path, workspace)?;
         if !matches!(
             file.extension()
                 .and_then(|value| value.to_str())

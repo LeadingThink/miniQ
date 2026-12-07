@@ -5,7 +5,6 @@ export interface HtmlPreviewHandle {
 export interface HtmlPreviewFile {
   path: string;
   workspacePath: string;
-  workspacePaths: readonly string[];
 }
 
 export async function openHtmlPreview(

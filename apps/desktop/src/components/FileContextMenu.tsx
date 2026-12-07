@@ -17,7 +17,6 @@ export interface FileContextMenuProps {
   local: boolean;
   workspacePath?: string | null;
   workspacePaths?: readonly string[];
-  authorizedFiles?: readonly string[];
   onOpen?: (path: string) => void;
   onDownload?: () => Promise<void>;
   onError?: (message: string) => void;
@@ -34,13 +33,12 @@ export function FileContextMenu(props: FileContextMenuProps) {
   const scope = {
     workspacePath: props.workspacePath,
     workspacePaths: props.workspacePaths,
-    authorizedFiles: props.authorizedFiles,
   };
   const scopeKey = JSON.stringify(scope);
   useEffect(() => {
     let cancelled = false;
     setApplications([]);
-    if (path && !directory && props.local && props.workspacePath) {
+    if (path && !directory && props.local) {
       void fileOpenApplications(path, JSON.parse(scopeKey)).then((items) => {
         if (!cancelled) setApplications(items);
       }).catch(() => { /* Open/save actions report permission and file errors. */ });
@@ -59,7 +57,7 @@ export function FileContextMenu(props: FileContextMenuProps) {
     {!directory && props.onOpen && <MenuItem onClick={() => props.onOpen?.(target.path)}>
       {tree ? "打开" : "打开文件"}
     </MenuItem>}
-    {props.local && <MenuItem onClick={() => run(() => openLocalFile(target.path, scope.workspacePath, scope.workspacePaths, scope.authorizedFiles))}>
+    {props.local && <MenuItem onClick={() => run(() => openLocalFile(target.path, scope.workspacePath))}>
       {defaultApp ? `在 ${defaultApp.name} 中打开` : "用默认应用打开"}
     </MenuItem>}
     {!directory && applications.length > 0 && <MenuSubmenu label="打开方式" className="link-context-menu">

@@ -14,7 +14,7 @@ const notifyTaskResult = vi.hoisted(() => vi.fn());
 vi.mock("./taskNotifications", () => ({ notifyTaskResult, isAppInBackground: async () => false }));
 const updater = vi.hoisted(() => ({ state: { phase: "idle" }, supported: false, checkNow: vi.fn(), install: vi.fn() }));
 vi.mock("./hooks/useAppUpdater", () => ({ useAppUpdater: () => updater }));
-vi.mock("./localFiles", async (original) => ({ ...await original<typeof import("./localFiles")>(), readLocalFilePreview: async (path: string, _workspace: unknown, _paths: unknown, options: { client: { sshHost: string | null } }) => ({ path, content: `${options.client.sshHost ?? "local"} file contents`, kind: "text", mimeType: "text/plain", dataBase64: null, size: 10 }) }));
+vi.mock("./localFiles", async (original) => ({ ...await original<typeof import("./localFiles")>(), readLocalFilePreview: async (path: string, _workspace: unknown, options: { client: { sshHost: string | null } }) => ({ path, content: `${options.client.sshHost ?? "local"} file contents`, kind: "text", mimeType: "text/plain", dataBase64: null, size: 10 }) }));
 vi.mock("./components/AppShell", () => ({ AppShell: ({ app, active }: { app: MiniqAppController; active: boolean }) => <section aria-label={`content-${app.client.sshHost ?? "local"}`} data-active={String(active)}>
   <p>{app.feed.messages.map((message) => message.content).join(" ")}</p>
   <p data-testid={`preview-${app.client.sshHost ?? "local"}`}>{app.preview.state.content ?? "no preview"}</p>

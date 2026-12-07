@@ -17,66 +17,28 @@ vi.mock("../runtime", () => ({ isTauriRuntime: () => true }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: dialog.open }));
 afterEach(cleanup);
 
-it("authorizes only a file explicitly selected by the user", async () => {
-  const target = { path: "\\\\?\\D:\\outside\\report.jsonl", line: null, column: null };
-  vi.mocked(readLocalFilePreview)
-    .mockRejectedValueOnce(new Error("拒绝打开工作区外的文件"))
-    .mockResolvedValueOnce({
-      path: target.path,
-      kind: "text",
-      mimeType: "text/plain",
-      size: 7,
-      content: "allowed",
-      dataBase64: null,
-    });
+it("previews an external attachment immediately without local authorization", async () => {
+  const target = { path: "D:/outside/report.jsonl", line: null, column: null };
+  vi.mocked(readLocalFilePreview).mockResolvedValueOnce({
+    path: target.path, kind: "text", mimeType: "text/plain", size: 7,
+    content: "complete content", dataBase64: null,
+  });
   const hook = renderHook(() => useFilePreview("D:/workspace", "session"));
-
   await act(async () => hook.result.current.openFile(target));
-  expect(hook.result.current.state.error).toContain("工作区外");
-  await act(async () => hook.result.current.authorizeFile(target));
-
   expect(dialog.open).not.toHaveBeenCalled();
-  expect(readLocalFilePreview).toHaveBeenLastCalledWith(
-    target.path,
-    "D:/workspace",
-    [],
-    expect.any(Object),
-    [target.path],
-  );
-  expect(hook.result.current.state.content).toBe("allowed");
-  expect(hook.result.current.authorizedFiles).toEqual([target.path]);
+  expect(readLocalFilePreview).toHaveBeenLastCalledWith(target.path, "D:/workspace", expect.any(Object));
+  expect(hook.result.current.state.content).toBe("complete content");
+  expect(hook.result.current.state.error).toBeNull();
 });
 
-it("keeps the authorized attachment preview when opening and authorizing in one click", async () => {
-  vi.mocked(readLocalFilePreview).mockClear();
-  const target = { path: "/tmp/miniq/已粘贴的文本.txt", line: null, column: null };
-  let resolvePathKind: ((kind: "file") => void) | undefined;
-  local.pathKind.mockImplementationOnce(
-    () => new Promise<"file">((resolve) => { resolvePathKind = resolve; }),
-  );
-  vi.mocked(readLocalFilePreview).mockResolvedValueOnce({
-    path: target.path,
-    kind: "text",
-    mimeType: "text/plain",
-    size: 12,
-    content: "完整的长文本内容",
-    dataBase64: null,
-  });
-  const hook = renderHook(() => useFilePreview("/workspace", "session"));
-
-  await act(async () => {
-    const opening = hook.result.current.openFile(target);
-    const authorizing = hook.result.current.authorizeFile(target);
-    resolvePathKind?.("file");
-    await Promise.all([opening, authorizing]);
-  });
-
-  expect(readLocalFilePreview).toHaveBeenCalledTimes(1);
-  expect(hook.result.current.state.target).toEqual(target);
-  expect(hook.result.current.state.kind).toBe("text");
-  expect(hook.result.current.state.content).toBe("完整的长文本内容");
-  expect(hook.result.current.state.loading).toBe(false);
-  expect(hook.result.current.state.error).toBeNull();
+it("opens an absolute external folder even without a session workspace", async () => {
+  local.pathKind.mockResolvedValueOnce("directory");
+  const hook = renderHook(() => useFilePreview(undefined, "session"));
+  const target = { path: "/outside/文件夹", line: null, column: null };
+  await act(async () => hook.result.current.openFile(target));
+  expect(localPathKind).toHaveBeenLastCalledWith(target.path, undefined);
+  expect(openLocalFile).toHaveBeenLastCalledWith(target.path, undefined);
+  expect(hook.result.current.state.open).toBe(false);
 });
 
 it("replaces an unresolved preview target with the explicitly selected file", async () => {
@@ -101,9 +63,7 @@ it("replaces an unresolved preview target with the explicitly selected file", as
   expect(readLocalFilePreview).toHaveBeenLastCalledWith(
     selected,
     "D:/study",
-    [],
     expect.any(Object),
-    [selected],
   );
   expect(hook.result.current.state.target?.path).toBe(selected);
   expect(hook.result.current.state.content).toBe("# README");
@@ -240,7 +200,7 @@ it("opens a folder in the system file manager instead of reading it", async () =
   await act(async () => hook.result.current.openFile(target));
 
   expect(readLocalFilePreview).not.toHaveBeenCalled();
-  expect(openLocalFile).toHaveBeenCalledWith(target.path, "/workspace", [], []);
+  expect(openLocalFile).toHaveBeenCalledWith(target.path, "/workspace");
   expect(hook.result.current.state.open).toBe(false);
   expect(hook.result.current.tabs).toEqual([]);
 });

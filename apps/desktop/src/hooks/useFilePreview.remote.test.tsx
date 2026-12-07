@@ -26,7 +26,7 @@ function fixture() {
     throw new Error(`unexpected ${method}`);
   });
   const client = { mode: "remote", call } as unknown as RpcClient;
-  vi.mocked(readLocalFilePreview).mockImplementation(async (path, _workspace, _roots, options) => {
+  vi.mocked(readLocalFilePreview).mockImplementation(async (path, _workspace, options) => {
     if (!allowed.has(options!.sessionId!) || path !== canonical) {
       throw new Error(`拒绝打开当前会话未授权的文件: ${path}`);
     }
@@ -53,7 +53,6 @@ it("requires a separate explicit confirmation, then previews only the canonical 
   expect(call).toHaveBeenLastCalledWith("file.access.resolve", {sessionId:"first", requestId:"confirmation", allow:true}, expect.any(Object));
   expect(hook.result.current.state.content).toBe("synthetic report");
   expect(hook.result.current.state.target?.path).toBe(canonical);
-  expect(hook.result.current.authorizedFiles).toEqual([]);
   await act(async () => hook.result.current.openFile({ ...target, path: "/outside/neighbor.txt" }));
   expect(hook.result.current.state.content).toBeNull();
   hook.rerender({session:"second"});

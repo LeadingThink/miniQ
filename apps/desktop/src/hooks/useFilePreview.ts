@@ -86,9 +86,6 @@ export function useFilePreview(
   const [sessions, setSessions] = useState<Record<string, PreviewTabsState>>(
     cache?.sessions ?? {},
   );
-  const [authorizedFiles, setAuthorizedFiles] = useState<Record<string, string[]>>({});
-  const authorizedFilesRef = useRef(authorizedFiles);
-  authorizedFilesRef.current = authorizedFiles;
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
   const tabs = sessions[scope] ?? EMPTY_PREVIEW_TABS;
@@ -129,7 +126,6 @@ export function useFilePreview(
         const file = await readLocalFilePreview(
           target.path,
           workspacePath,
-          workspacePaths,
           {
             client,
             sessionId,
@@ -146,7 +142,6 @@ export function useFilePreview(
                 }));
             },
           },
-          authorizedFilesRef.current[scope] ?? [],
         );
         if (requestId !== requestSequence.current) return;
         updateTabs((current) =>
@@ -192,15 +187,14 @@ export function useFilePreview(
    */
   const openFile = useCallback(
     async (target: LocalFileTarget) => {
-      if (isTauriRuntime() && client?.mode !== "remote" && workspacePath) {
+      if (isTauriRuntime() && client?.mode !== "remote") {
         const requestId = ++requestSequence.current;
         requestController.current?.abort();
-        const authorized = authorizedFilesRef.current[scope] ?? [];
         let kind: LocalPathKind | null = null;
         try {
-          kind = await localPathKind(target.path, workspacePath, workspacePaths, authorized);
+          kind = await localPathKind(target.path, workspacePath);
         } catch {
-          // Missing and unauthorized targets are reported by the reader instead.
+          // Missing or inaccessible targets are reported by the reader instead.
         }
         if (requestId !== requestSequence.current) return;
         if (kind === "directory") {
@@ -209,7 +203,7 @@ export function useFilePreview(
           if (remaining.active)
             void loadFile({ path: remaining.active, line: null, column: null });
           try {
-            await openLocalFile(target.path, workspacePath, workspacePaths, authorized);
+            await openLocalFile(target.path, workspacePath);
           } catch (cause) {
             onError?.(`无法打开文件夹：${errorMessage(cause)}`);
           }
@@ -257,68 +251,26 @@ export function useFilePreview(
         } catch (cause) { failed(cause); }
         return;
       }
-      if (!isTauriRuntime()) return;
+      if (!isTauriRuntime() || !chooseReplacement) return;
       const requestId = ++requestSequence.current;
       requestController.current?.abort();
-      setState((current) => ({
-        ...current,
-        target,
-        loading: true,
-        error: null,
-        open: true,
-      }));
       try {
-        let selected = target.path;
-        if (chooseReplacement) {
-          const { open } = await import("@tauri-apps/plugin-dialog");
-          const replacement = await open({
-            directory: false,
-            multiple: false,
-            title: "选择要允许 miniQ 打开的文件",
-            defaultPath: target.path,
-          });
-          if (requestId !== requestSequence.current || typeof replacement !== "string") return;
-          selected = replacement;
-        }
-        const next = Array.from(new Set([...(authorizedFilesRef.current[scope] ?? []), selected]));
-        const selectedTarget = { ...target, path: selected };
-        const file = await readLocalFilePreview(
-          selected,
-          workspacePath,
-          workspacePaths,
-          { client, sessionId },
-          next,
-        );
-        if (requestId !== requestSequence.current) return;
-        authorizedFilesRef.current = { ...authorizedFilesRef.current, [scope]: next };
-        setAuthorizedFiles(authorizedFilesRef.current);
-        updateTabs((current) => selectPreviewTab(current, { ...selectedTarget, path: file.path }, target.path));
-        setState({
-          target: { ...selectedTarget, path: file.path },
-          resolvedPath: file.path,
-          content: file.content,
-          kind: file.kind,
-          mimeType: file.mimeType,
-          dataBase64: file.dataBase64,
-          blob: file.blob ?? null,
-          transport: file.transport,
-          remoteSource: file.remoteSource,
-          textPage: file.textPage,
-          size: file.size,
-          loading: false,
-          error: null,
-          open: true,
+        const { open } = await import("@tauri-apps/plugin-dialog");
+        const selected = await open({
+          directory: false,
+          multiple: false,
+          title: "选择要打开的文件",
+          defaultPath: target.path,
         });
+        if (requestId !== requestSequence.current || typeof selected !== "string") return;
+        updateTabs((current) => selectPreviewTab(current, { ...target, path: selected }, target.path));
+        await openFile({ ...target, path: selected });
       } catch (cause) {
         if (requestId !== requestSequence.current) return;
-        setState((current) => ({
-          ...current,
-          loading: false,
-          error: errorMessage(cause),
-        }));
+        setState((current) => ({ ...current, loading: false, error: errorMessage(cause) }));
       }
     },
-    [scope, workspacePath, workspacePaths, client, sessionId, updateTabs, openFile],
+    [client, sessionId, updateTabs, openFile],
   );
 
   const close = useCallback(() => {
@@ -413,8 +365,6 @@ export function useFilePreview(
         path,
         content,
         workspacePath,
-        workspacePaths,
-        authorizedFilesRef.current[scope] ?? [],
       );
       const target = state.target?.path === path
         ? state.target
@@ -447,7 +397,6 @@ export function useFilePreview(
     openFile,
     authorizeFile,
     saveText,
-    authorizedFiles: authorizedFiles[scope] ?? NO_PATHS,
     close,
   };
 }

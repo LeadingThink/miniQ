@@ -228,45 +228,34 @@ export function resolveWorkspacePath(
 export async function readLocalTextFile(
   path: string,
   workspacePath?: string | null,
-  workspacePaths: readonly string[] = [],
-  authorizedFiles: readonly string[] = [],
 ): Promise<LocalTextFile> {
-  if (!workspacePath) throw new Error("无法预览文件：当前会话没有工作区");
   if (!isTauriRuntime()) throw new Error("文件预览仅在 miniQ 桌面应用中可用");
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<LocalTextFile>("read_local_text_file", { path, workspacePath, workspacePaths, authorizedFiles });
+  return invoke<LocalTextFile>("read_local_text_file", { path, workspacePath: workspacePath ?? "" });
 }
 
 export async function writeLocalTextFile(
   path: string,
   content: string,
   workspacePath?: string | null,
-  workspacePaths: readonly string[] = [],
-  authorizedFiles: readonly string[] = [],
 ): Promise<void> {
-  if (!workspacePath) throw new Error("无法保存文件：当前会话没有工作区");
   if (!isTauriRuntime()) throw new Error("文件编辑仅在 miniQ 桌面应用中可用");
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("write_local_text_file", {
     path,
     content,
-    workspacePath,
-    workspacePaths,
-    authorizedFiles,
+    workspacePath: workspacePath ?? "",
   });
 }
 
 export async function readLocalFilePreview(
   path: string,
   workspacePath?: string | null,
-  workspacePaths: readonly string[] = [],
   options: FileReadOptions = {},
-  authorizedFiles: readonly string[] = [],
 ): Promise<LocalFilePreview> {
-  if (!workspacePath) throw new Error("无法预览文件：当前会话没有工作区");
   if (!isTauriRuntime() || options.client?.mode === "remote") return readRemoteFile(path, options);
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<LocalFilePreview>("read_local_file_preview", { path, workspacePath, workspacePaths, authorizedFiles });
+  return invoke<LocalFilePreview>("read_local_file_preview", { path, workspacePath: workspacePath ?? "" });
 }
 
 /** Only a session-file refusal is grantable; storage/network 403s are not. */
@@ -309,18 +298,13 @@ export async function resolveRemoteFileAccess(requestId: string, allow: boolean,
 
 export async function convertOfficePreview(
   path: string,
-  workspacePath: string,
-  workspacePaths: readonly string[] = [],
-  authorizedFiles: readonly string[] = [],
+  workspacePath?: string | null,
 ): Promise<{ mimeType: string; dataBase64: string }> {
-  if (!workspacePath) throw new Error("无法预览文件：当前会话没有工作区");
   if (!isTauriRuntime()) throw new Error("旧版 Office/WPS 内嵌预览仅在 Windows 桌面应用中可用");
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke("convert_office_preview", {
     path,
-    workspacePath,
-    workspacePaths,
-    authorizedFiles,
+    workspacePath: workspacePath ?? "",
   });
 }
 
@@ -383,25 +367,19 @@ export type LocalPathKind = "file" | "directory";
 export async function localPathKind(
   path: string,
   workspacePath?: string | null,
-  workspacePaths: readonly string[] = [],
-  authorizedFiles: readonly string[] = [],
 ): Promise<LocalPathKind> {
-  if (!workspacePath) throw new Error("无法识别路径：当前会话没有工作区");
   if (!isTauriRuntime()) throw new Error("路径识别仅在 miniQ 桌面应用中可用");
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<LocalPathKind>("local_path_kind", { path, workspacePath, workspacePaths, authorizedFiles });
+  return invoke<LocalPathKind>("local_path_kind", { path, workspacePath: workspacePath ?? "" });
 }
 
 export async function openLocalFile(
   path: string,
   workspacePath?: string | null,
-  workspacePaths: readonly string[] = [],
-  authorizedFiles: readonly string[] = [],
 ): Promise<void> {
   if (isTauriRuntime()) {
-    if (!workspacePath) throw new Error("无法打开文件：当前会话没有工作区");
     const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("open_local_file", { path, workspacePath, workspacePaths, authorizedFiles });
+    await invoke("open_local_file", { path, workspacePath: workspacePath ?? "" });
     return;
   }
   window.open(browserFileUrl(path), "_blank", "noopener,noreferrer");
@@ -410,13 +388,10 @@ export async function openLocalFile(
 export async function revealLocalFile(
   path: string,
   workspacePath?: string | null,
-  workspacePaths: readonly string[] = [],
-  authorizedFiles: readonly string[] = [],
 ): Promise<void> {
   if (isTauriRuntime()) {
-    if (!workspacePath) throw new Error("无法定位文件：当前会话没有工作区");
     const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("reveal_local_file", { path, workspacePath, workspacePaths, authorizedFiles });
+    await invoke("reveal_local_file", { path, workspacePath: workspacePath ?? "" });
   }
 }
 

@@ -92,16 +92,8 @@ fn open_local_file(
     app: tauri::AppHandle,
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<(), String> {
-    local_file::open(
-        &app,
-        &path,
-        &workspace_path,
-        &workspace_paths,
-        &authorized_files,
-    )
+    local_file::open(&app, &path, &workspace_path)
 }
 
 #[tauri::command]
@@ -109,36 +101,24 @@ fn reveal_local_file(
     app: tauri::AppHandle,
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<(), String> {
-    local_file::reveal(
-        &app,
-        &path,
-        &workspace_path,
-        &workspace_paths,
-        &authorized_files,
-    )
+    local_file::reveal(&app, &path, &workspace_path)
 }
 
 #[tauri::command]
 fn local_path_kind(
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<local_file::LocalTargetKind, String> {
-    local_file::target_kind(&path, &workspace_path, &workspace_paths, &authorized_files)
+    local_file::target_kind(&path, &workspace_path)
 }
 
 #[tauri::command]
 fn read_local_text_file(
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<local_file::LocalTextFile, String> {
-    local_file::read_text_authorized(&path, &workspace_path, &workspace_paths, &authorized_files)
+    local_file::read_text(&path, &workspace_path)
 }
 
 #[tauri::command]
@@ -146,26 +126,16 @@ fn write_local_text_file(
     path: String,
     content: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<(), String> {
-    local_file::write_text_authorized(
-        &path,
-        &content,
-        &workspace_path,
-        &workspace_paths,
-        &authorized_files,
-    )
+    local_file::write_text(&path, &content, &workspace_path)
 }
 
 #[tauri::command]
 fn read_local_file_preview(
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<local_file::LocalFilePreview, String> {
-    local_file::read_preview_authorized(&path, &workspace_path, &workspace_paths, &authorized_files)
+    local_file::read_preview(&path, &workspace_path)
 }
 
 #[tauri::command]
@@ -173,17 +143,9 @@ async fn convert_office_preview(
     app: tauri::AppHandle,
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
-    authorized_files: Vec<String>,
 ) -> Result<office_preview::OfficePdfPreview, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        office_preview::convert(
-            &app,
-            &path,
-            &workspace_path,
-            &workspace_paths,
-            &authorized_files,
-        )
+        office_preview::convert(&app, &path, &workspace_path)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -204,12 +166,9 @@ async fn open_html_preview(
     state: tauri::State<'_, html_preview::HtmlPreviews>,
     path: String,
     workspace_path: String,
-    workspace_paths: Vec<String>,
     network: bool,
 ) -> Result<html_preview::PreviewHandle, String> {
-    state
-        .open(&path, &workspace_path, &workspace_paths, network)
-        .await
+    state.open(&path, &workspace_path, network).await
 }
 
 #[tauri::command]
@@ -413,8 +372,7 @@ pub fn run() {
                     .reject("Commands are unavailable to overlay webviews");
                 return true;
             }
-            if webview_label == "companion"
-                && !companion::allowed_command(invoke.message.command())
+            if webview_label == "companion" && !companion::allowed_command(invoke.message.command())
             {
                 invoke
                     .resolver
@@ -600,9 +558,7 @@ fn setup_global_shortcut(app: &tauri::AppHandle) {
     for candidate in quick_toggle_shortcuts() {
         let shortcut = match candidate {
             #[cfg(not(target_os = "windows"))]
-            QuickToggleShortcut::AltSpace => {
-                Shortcut::new(Some(Modifiers::ALT), Code::Space)
-            }
+            QuickToggleShortcut::AltSpace => Shortcut::new(Some(Modifiers::ALT), Code::Space),
             QuickToggleShortcut::CtrlAltSpace => {
                 Shortcut::new(Some(Modifiers::ALT | Modifiers::CONTROL), Code::Space)
             }

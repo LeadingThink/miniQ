@@ -54,7 +54,6 @@ export function WorkspaceFileTree({
   reveal,
   workspacePath,
   workspacePaths = [],
-  authorizedFiles = [],
 }: {
   access: FileReadOptions;
   activePath?: string | null;
@@ -65,7 +64,6 @@ export function WorkspaceFileTree({
   /** Local workspace roots for relative paths and Finder / editor actions. */
   workspacePath?: string | null;
   workspacePaths?: readonly string[];
-  authorizedFiles?: readonly string[];
 }) {
   const { client, sessionId } = access;
   const [root, setRoot] = useState<string | null>(null);
@@ -521,7 +519,6 @@ export function WorkspaceFileTree({
         local={local}
         workspacePath={workspacePath}
         workspacePaths={workspacePaths}
-        authorizedFiles={authorizedFiles}
         onOpen={onOpen}
         onError={setMenuError}
       />

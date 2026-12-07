@@ -12,7 +12,6 @@ export function MarkdownImage(props: {
   referenceBasePath: string;
 }) {
   const { src = "", alt = "", title, workspacePath, referenceBasePath } = props;
-  const roots = JSON.stringify(props.workspacePaths);
   const access = useSessionFileAccess();
   const ref = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
@@ -55,9 +54,9 @@ export function MarkdownImage(props: {
     }
     // Read the bytes even on remote clients: the Blob renderer needs content,
     // rather than the signed-URL-only response used by media previews.
-    void readLocalFilePreview(path, workspacePath, JSON.parse(roots), {
+    void readLocalFilePreview(path, workspacePath, {
       ...access, signal: controller.signal, download: true,
-    }, access?.authorizedFiles ?? [])
+    })
       .then((file) => {
         if (cancelled) return;
         if (file.kind !== "image" && file.mimeType !== "image/svg+xml")
@@ -78,7 +77,7 @@ export function MarkdownImage(props: {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [src, remote, visible, referenceBasePath, workspacePath, roots, attempt, access]);
+  }, [src, remote, visible, referenceBasePath, workspacePath, attempt, access]);
   return (
     <span ref={ref} className="markdown-image">
       {error ? (

@@ -52,7 +52,7 @@ it.each([
   const { onError } = setup();
   fireEvent.click(screen.getByRole("menuitem", { name: label }));
   await waitFor(() => expect(invoke).toHaveBeenCalledExactlyOnceWith("reveal_local_file", {
-    path: project.path, workspacePath: project.path, workspacePaths: project.additionalPaths, authorizedFiles: [],
+    path: project.path, workspacePath: project.path,
   }));
   expect(onError).not.toHaveBeenCalled();
   expect(screen.queryByRole("menu")).toBeNull();
@@ -67,7 +67,7 @@ it("uses the clicked project rather than the active session's project", async ()
   }] });
   fireEvent.click(screen.getByRole("menuitem", { name: "在 Finder 中显示" }));
   await waitFor(() => expect(invoke).toHaveBeenCalledWith("reveal_local_file", {
-    path: project.path, workspacePath: project.path, workspacePaths: project.additionalPaths, authorizedFiles: [],
+    path: project.path, workspacePath: project.path,
   }));
 });
 

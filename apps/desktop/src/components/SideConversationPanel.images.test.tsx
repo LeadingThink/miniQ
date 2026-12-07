@@ -49,7 +49,7 @@ it.each([false, true])("reads side-chat images with its own session and working 
   await waitFor(() => expect(call).toHaveBeenCalledWith("session.open", expect.objectContaining({ sessionId: "side" })));
   if (streaming) act(() => listener({ type: "assistant_delta", sessionId: "side", messageId: "reply", delta: markdown }));
   await waitFor(() => expect(screen.getByRole("img", { name: "标记" }).getAttribute("src")).toBe("blob:side-image"));
-  expect(read).toHaveBeenCalledWith("/work/task/images/marker.png", "/work/task", ["/work", "/attached"], expect.objectContaining({ client, sessionId: "side", signal: expect.any(AbortSignal) }), []);
+  expect(read).toHaveBeenCalledWith("/work/task/images/marker.png", "/work/task", expect.objectContaining({ client, sessionId: "side", signal: expect.any(AbortSignal) }));
   act(() => listener({ type: "assistant_delta", sessionId: "side", messageId: "reply", delta: "\n\n继续说明" }));
   expect(await screen.findByText("继续说明")).toBeTruthy();
   expect(read).toHaveBeenCalledTimes(1);

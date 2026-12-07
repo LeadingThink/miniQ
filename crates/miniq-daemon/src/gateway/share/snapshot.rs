@@ -66,7 +66,7 @@ impl Snapshot {
             if !selected.contains(&artifact.id) {
                 continue;
             }
-            let path = miniq_local::files::validated_file(
+            let path = miniq_local::files::workspace_file(
                 &artifact.path,
                 &session.working_directory,
                 &roots,

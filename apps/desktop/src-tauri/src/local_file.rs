@@ -1,12 +1,9 @@
-pub(crate) use miniq_local::files::validated_file;
-pub use miniq_local::files::LocalTargetKind;
 #[cfg(test)]
-use miniq_local::files::{preview_format, read_preview, read_text, validated_target};
-use miniq_local::files::{
-    read_preview_with_authorization, read_text_with_authorization,
-    validated_file_with_authorization, validated_target_with_authorization,
+use miniq_local::files::preview_format;
+pub use miniq_local::files::{
+    read_preview, read_text, LocalFilePreview, LocalTargetKind, LocalTextFile,
 };
-pub use miniq_local::files::{LocalFilePreview, LocalTextFile};
+use miniq_local::files::{resolve_file, resolve_target};
 use std::path::Path;
 
 use base64::Engine;
@@ -185,91 +182,29 @@ pub fn read_image_preview(path: &str) -> Result<LocalImagePreview, String> {
 
 /// Hands the target to the OS: a file opens in its default application and a
 /// folder opens in the system file manager.
-pub fn open(
-    app: &AppHandle,
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<(), String> {
-    let target = validated_target_with_authorization(
-        path,
-        workspace_path,
-        workspace_paths,
-        authorized_files,
-    )?;
+pub fn open(app: &AppHandle, path: &str, workspace_path: &str) -> Result<(), String> {
+    let target = resolve_target(path, workspace_path)?;
     app.opener()
         .open_path(target.into_path().to_string_lossy(), None::<&str>)
         .map_err(|error| error.to_string())
 }
 
-pub fn reveal(
-    app: &AppHandle,
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<(), String> {
-    let target = validated_target_with_authorization(
-        path,
-        workspace_path,
-        workspace_paths,
-        authorized_files,
-    )?;
+pub fn reveal(app: &AppHandle, path: &str, workspace_path: &str) -> Result<(), String> {
+    let target = resolve_target(path, workspace_path)?;
     app.opener()
         .reveal_item_in_dir(target.into_path())
         .map_err(|error| error.to_string())
 }
 
 /// Reports what a path is so the UI can pick preview or the system opener.
-pub fn target_kind(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<LocalTargetKind, String> {
-    Ok(validated_target_with_authorization(
-        path,
-        workspace_path,
-        workspace_paths,
-        authorized_files,
-    )?
-    .kind())
+pub fn target_kind(path: &str, workspace_path: &str) -> Result<LocalTargetKind, String> {
+    Ok(resolve_target(path, workspace_path)?.kind())
 }
 
-pub fn read_text_authorized(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<LocalTextFile, String> {
-    read_text_with_authorization(path, workspace_path, workspace_paths, authorized_files)
-}
-
-pub fn write_text_authorized(
-    path: &str,
-    content: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<(), String> {
-    let file = validated_file_with_authorization(
-        path,
-        workspace_path,
-        workspace_paths,
-        authorized_files,
-    )?;
+pub fn write_text(path: &str, content: &str, workspace_path: &str) -> Result<(), String> {
+    let file = resolve_file(path, workspace_path)?;
     std::fs::write(&file, content)
         .map_err(|error| format!("无法保存文件 {}: {error}", file.display()))
-}
-
-pub fn read_preview_authorized(
-    path: &str,
-    workspace_path: &str,
-    workspace_paths: &[String],
-    authorized_files: &[String],
-) -> Result<LocalFilePreview, String> {
-    read_preview_with_authorization(path, workspace_path, workspace_paths, authorized_files)
 }
 
 #[cfg(test)]
@@ -277,29 +212,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn previews_attached_roots_and_preserves_relative_cwd() {
+    fn previews_external_files_and_preserves_relative_cwd() {
         let primary = tempfile::tempdir().unwrap();
         let extra = tempfile::tempdir().unwrap();
         let file = extra.path().join("report.md");
-        std::fs::write(&file, "# Attached report\n").unwrap();
-        let roots = vec![extra.path().display().to_string()];
-        let preview = read_preview(
-            file.to_str().unwrap(),
-            primary.path().to_str().unwrap(),
-            &roots,
-        )
-        .unwrap();
+        std::fs::write(&file, "# External report\n").unwrap();
+        let preview =
+            read_preview(file.to_str().unwrap(), primary.path().to_str().unwrap()).unwrap();
         assert_eq!(preview.kind, "markdown");
-        assert_eq!(preview.content.as_deref(), Some("# Attached report\n"));
-        assert!(read_preview(
-            file.to_str().unwrap(),
-            primary.path().to_str().unwrap(),
-            &[]
-        )
-        .is_err());
+        assert_eq!(preview.content.as_deref(), Some("# External report\n"));
         std::fs::write(primary.path().join("local.txt"), "cwd").unwrap();
         assert_eq!(
-            read_text("local.txt", primary.path().to_str().unwrap(), &roots)
+            read_text("local.txt", primary.path().to_str().unwrap())
                 .unwrap()
                 .content,
             "cwd"
@@ -329,96 +253,49 @@ mod tests {
     }
 
     #[test]
-    fn accepts_files_inside_workspace_and_rejects_outside_paths() {
-        let workspace = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        let inside_file = workspace.path().join("src").join("main.rs");
-        std::fs::create_dir_all(inside_file.parent().unwrap()).unwrap();
-        std::fs::write(&inside_file, "fn main() {}\n").unwrap();
-        let outside_file = outside.path().join("secret.txt");
-        std::fs::write(&outside_file, "secret\n").unwrap();
-
-        assert_eq!(
-            validated_file(
-                inside_file.to_str().unwrap(),
-                workspace.path().to_str().unwrap(),
-                &[]
-            )
-            .unwrap(),
-            dunce::canonicalize(&inside_file).unwrap()
-        );
-        assert!(validated_file(
-            outside_file.to_str().unwrap(),
-            workspace.path().to_str().unwrap(),
-            &[]
-        )
-        .unwrap_err()
-        .contains("工作区外"));
-
-        let content = read_text(
-            inside_file.to_str().unwrap(),
-            workspace.path().to_str().unwrap(),
-            &[],
-        )
-        .unwrap();
-        assert_eq!(content.content, "fn main() {}\n");
-
-        let preview = read_preview(
-            inside_file.to_str().unwrap(),
-            workspace.path().to_str().unwrap(),
-            &[],
-        )
-        .unwrap();
-        assert_eq!(preview.kind, "text");
-        assert_eq!(preview.content.as_deref(), Some("fn main() {}\n"));
-    }
-
-    #[test]
-    fn writes_only_workspace_or_explicitly_authorized_text_files() {
-        let workspace = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        let inside = workspace.path().join("notes.txt");
-        let external = outside.path().join("attachment.txt");
-        std::fs::write(&inside, "before").unwrap();
+    fn reads_and_writes_external_text_without_a_workspace_or_grant() {
+        let directory = tempfile::tempdir().unwrap();
+        let external = directory.path().join("已粘贴的文本.txt");
         std::fs::write(&external, "before").unwrap();
-        let root = workspace.path().to_str().unwrap();
-
-        write_text_authorized(inside.to_str().unwrap(), "inside", root, &[], &[]).unwrap();
-        assert_eq!(std::fs::read_to_string(&inside).unwrap(), "inside");
-        assert!(write_text_authorized(external.to_str().unwrap(), "blocked", root, &[], &[])
-            .unwrap_err()
-            .contains("工作区外"));
-        write_text_authorized(
-            external.to_str().unwrap(),
-            "authorized",
-            root,
-            &[],
-            &[external.to_string_lossy().into_owned()],
+        let path = external.to_str().unwrap();
+        assert_eq!(target_kind(path, "").unwrap(), LocalTargetKind::File);
+        assert_eq!(read_text(path, "").unwrap().content, "before");
+        let content = "完整内容\n".repeat(10_000);
+        write_text(path, &content, "").unwrap();
+        assert_eq!(std::fs::read_to_string(&external).unwrap(), content);
+        assert_eq!(read_preview(path, "").unwrap().content, Some(content));
+        assert!(
+            write_text(directory.path().to_str().unwrap(), "blocked", "")
+                .unwrap_err()
+                .contains("目标不是文件")
+        );
+        assert!(write_text(
+            directory.path().join("missing.txt").to_str().unwrap(),
+            "blocked",
+            ""
         )
-        .unwrap();
-        assert_eq!(std::fs::read_to_string(&external).unwrap(), "authorized");
+        .is_err());
     }
 
     #[test]
-    fn hands_folders_to_the_system_opener_but_never_previews_them() {
+    fn hands_external_folders_to_the_system_opener_but_never_previews_them() {
         let workspace = tempfile::tempdir().unwrap();
-        let folder = workspace.path().join("outputs").join("配图");
+        let outside = tempfile::tempdir().unwrap();
+        let folder = outside.path().join("outputs").join("配图");
         std::fs::create_dir_all(&folder).unwrap();
         let workspace_path = workspace.path().to_str().unwrap();
         let folder_path = folder.to_str().unwrap();
-
         assert_eq!(
-            target_kind(folder_path, workspace_path, &[], &[]).unwrap(),
+            target_kind(folder_path, workspace_path).unwrap(),
             LocalTargetKind::Directory
         );
         assert_eq!(
-            validated_target(folder_path, workspace_path, &[])
-                .unwrap()
-                .kind(),
+            resolve_target(folder_path, "").unwrap().kind(),
             LocalTargetKind::Directory
         );
-        assert!(validated_file(folder_path, workspace_path, &[])
-            .unwrap_err()
+        assert!(read_preview(folder_path, "")
+            .err()
+            .unwrap()
             .contains("目标不是文件"));
     }
 
@@ -444,12 +321,8 @@ mod tests {
         let path = workspace.path().join("README.md");
         std::fs::write(&path, "# Preview\n").unwrap();
 
-        let preview = read_preview(
-            path.to_str().unwrap(),
-            workspace.path().to_str().unwrap(),
-            &[],
-        )
-        .unwrap();
+        let preview =
+            read_preview(path.to_str().unwrap(), workspace.path().to_str().unwrap()).unwrap();
 
         assert_eq!(preview.kind, "markdown");
         assert_eq!(preview.mime_type, "text/markdown; charset=utf-8");

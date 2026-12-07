@@ -20,6 +20,41 @@ fn request(path: &str) -> axum::http::request::Builder {
 }
 
 #[tokio::test]
+async fn opens_external_html_without_workspace_and_keeps_resource_isolation() {
+    let outside = tempfile::tempdir().unwrap();
+    let file = outside.path().join("外部报告.html");
+    std::fs::write(&file, "<h1>complete external report</h1>").unwrap();
+    std::fs::write(outside.path().join(".env"), "secret").unwrap();
+    let previews = HtmlPreviews::default();
+    let handle = previews
+        .open(file.to_str().unwrap(), "", false)
+        .await
+        .unwrap();
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let response = client.get(&handle.url).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers()[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap()
+        .starts_with("sandbox allow-scripts;"));
+    assert_eq!(
+        response.text().await.unwrap(),
+        "<h1>complete external report</h1>"
+    );
+    let secret = tauri::Url::parse(&handle.url)
+        .unwrap()
+        .join(".env")
+        .unwrap();
+    assert_eq!(
+        client.get(secret).send().await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+    previews.close(&handle.id).unwrap();
+    assert!(previews.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn serves_complete_relative_resources_with_an_opaque_sandbox_and_ranges() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("assets")).unwrap();

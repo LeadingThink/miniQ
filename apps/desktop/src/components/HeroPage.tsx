@@ -99,7 +99,6 @@ export function HeroPage({
           onOpenAttachment={onOpenFile ? (path) => {
             const target = { path, line: null, column: null };
             onOpenFile(target);
-            if (app.client.mode !== "remote") void app.preview.authorizeFile(target);
           } : undefined}
           onError={app.setError}
           sendBlocked={!!sendBlockedReason}
