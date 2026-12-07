@@ -125,6 +125,9 @@ unsafe fn create_controls(hwnd: HWND, input: &Input) -> bool {
             return false;
         }
         if id == 100 {
+            if !crate::ui::text_edit::install(control) {
+                return false;
+            }
             SendMessageW(
                 control,
                 windows_sys::Win32::UI::Controls::EM_SETLIMITTEXT,
@@ -269,6 +272,7 @@ mod tests {
             // Exercise the real edit and real button, including complete UTF-16.
             let text = " 完整🦀e\u{301} ".repeat(3000);
             SetWindowTextW(GetDlgItem(hwnd, 100), wide(&text).as_ptr());
+            crate::ui::text_edit::assert_select_all(GetDlgItem(hwnd, 100));
             SendMessageW(GetDlgItem(hwnd, IDOK), BM_CLICK, 0, 0);
         }
     }

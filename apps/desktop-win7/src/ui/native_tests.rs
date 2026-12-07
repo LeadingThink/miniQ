@@ -105,6 +105,9 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
         state.model.messages.clear();
         unsafe {
             SetWindowTextW(state.control(EDITOR), wide("original").as_ptr());
+            crate::ui::text_edit::assert_select_all(state.control(EDITOR));
+            SetWindowTextW(state.control(MESSAGES), wide("历史完整文本").as_ptr());
+            crate::ui::text_edit::assert_select_all(state.control(MESSAGES));
         }
         // Queued paste and worker preparation both gate SEND without consuming input.
         let queued = state.attachments.pending.begin("a");

@@ -275,6 +275,9 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
         }
         state.appearance.apply_font(control, id == BRAND);
         if class == "EDIT" {
+            if !crate::ui::text_edit::install(control) {
+                return false;
+            }
             SendMessageW(control, EM_SETLIMITTEXT, 0x7fff_fffe, 0);
             SendMessageW(
                 control,

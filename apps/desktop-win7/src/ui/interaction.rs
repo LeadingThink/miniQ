@@ -390,6 +390,9 @@ unsafe fn create_controls(hwnd: HWND, state: &mut State) -> bool {
             1,
         );
         if class == "EDIT" {
+            if !super::text_edit::install(child) {
+                return false;
+            }
             SendMessageW(child, EM_SETLIMITTEXT, 0x7fff_fffe, 0);
         }
         // Horizontal scrolling keeps even long option labels accessible.

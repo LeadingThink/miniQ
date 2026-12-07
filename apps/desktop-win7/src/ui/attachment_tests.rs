@@ -1,6 +1,29 @@
 use super::*;
 use crate::attachments::Attachment;
 use std::ptr::{null, null_mut};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardState, SetKeyboardState};
+
+// SetKeyboardState changes only this test thread's translation state; it does
+// not send global input. Restore even if a native assertion fails.
+struct KeyboardState([u8; 256]);
+impl KeyboardState {
+    unsafe fn shift() -> Self {
+        let mut saved = Self([0; 256]);
+        assert_ne!(GetKeyboardState(saved.0.as_mut_ptr()), 0);
+        let mut shifted = saved.0;
+        shifted[VK_SHIFT as usize] = 0x80;
+        shifted[VK_MENU as usize] = 0;
+        assert_ne!(SetKeyboardState(shifted.as_ptr()), 0);
+        saved
+    }
+}
+impl Drop for KeyboardState {
+    fn drop(&mut self) {
+        unsafe {
+            SetKeyboardState(self.0.as_ptr());
+        }
+    }
+}
 
 fn injected(_: HWND) -> Result<Option<Snapshot>, String> {
     Ok(Some(Snapshot::Files(
@@ -46,6 +69,7 @@ fn attachment_native_edit_paste_message_and_shortcut_injection_is_session_scoped
             null(),
         );
         assert!(!editor.is_null());
+        assert!(crate::ui::text_edit::install(editor));
         let target = Box::into_raw(Box::new(PasteTarget {
             sender: host.pasted.clone(),
             session: host.session.clone(),
@@ -56,11 +80,20 @@ fn attachment_native_edit_paste_message_and_shortcut_injection_is_session_scoped
             SetWindowSubclass(editor, Some(editor_proc), 1, target as usize),
             0
         );
-        for (message, key) in [(WM_PASTE, 0), (WM_CHAR, 22)] {
+        let _keyboard = KeyboardState::shift();
+        for (message, key) in [
+            (WM_PASTE, 0),
+            (WM_CHAR, 22),
+            (WM_KEYDOWN, VK_INSERT as usize),
+        ] {
             SendMessageW(editor, message, key, 0);
             *host.session.lock().unwrap() = Some("other".into());
             assert!(host.pending.busy("original"));
             let (session, result, ticket) = host.paste_receive.try_recv().unwrap();
+            assert!(
+                host.paste_receive.try_recv().is_err(),
+                "paste must run once"
+            );
             drop(ticket);
             assert!(!host.pending.busy("original"));
             assert_eq!(session.as_deref(), Some("original"));

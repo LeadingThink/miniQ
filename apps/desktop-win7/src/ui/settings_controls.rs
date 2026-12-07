@@ -50,6 +50,12 @@ unsafe fn add_control(
     }
     SendMessageW(child, WM_SETFONT, state.font as usize, 1);
     state.controls.push((id, child));
+    if class == "EDIT" && !crate::ui::text_edit::install(child) {
+        return false;
+    }
+    if id == MODEL && !crate::ui::text_edit::install_combo(child) {
+        return false;
+    }
     true
 }
 

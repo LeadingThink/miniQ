@@ -243,6 +243,17 @@ async fn settings_round_trip(populated: bool) {
         assert_ne!(SetWindowTextW(child(hwnd, BASE), wide("https://mock.invalid/v1").as_ptr()), 0);
         assert_ne!(SetWindowTextW(child(hwnd, MODEL), wide("draft-model").as_ptr()), 0);
         assert_ne!(SetWindowTextW(key, wide(NEW_SECRET).as_ptr()), 0);
+        crate::ui::text_edit::assert_select_all(child(hwnd, BASE));
+        crate::ui::text_edit::assert_select_all(key);
+        let mut info = windows_sys::Win32::UI::Controls::COMBOBOXINFO {
+            cbSize: std::mem::size_of::<windows_sys::Win32::UI::Controls::COMBOBOXINFO>() as u32,
+            ..Default::default()
+        };
+        assert_ne!(
+            windows_sys::Win32::UI::Controls::GetComboBoxInfo(child(hwnd, MODEL), &mut info),
+            0
+        );
+        crate::ui::text_edit::assert_select_all(info.hwndItem);
         SendMessageW(child(hwnd, PROTOCOL), CB_SETCURSEL, 2, 0);
     }
     click(hwnd, LOAD_MODELS);

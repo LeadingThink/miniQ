@@ -19,6 +19,10 @@ fn interaction_long_error_is_complete_in_scrollable_details_and_draft_survives()
     model.revision += 1;
     window.sync(&model, true);
     window.state.text(ANSWER, "保留用户输入");
+    unsafe {
+        crate::ui::text_edit::assert_select_all(window.state.control(ANSWER));
+        crate::ui::text_edit::assert_select_all(window.state.control(DETAILS));
+    }
     let key = model.pending[0].key.clone();
     let token = model.begin(0, &key).unwrap();
     window.sync(&model, true);

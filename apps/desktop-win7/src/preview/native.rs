@@ -193,6 +193,9 @@ unsafe fn create_editor(hwnd: HWND, state: *mut Window, text: &str) -> Result<()
         return Err(format!("创建只读文本控件失败：{}", GetLastError()));
     }
     (*state).edit = edit;
+    if !crate::ui::text_edit::install(edit) {
+        return Err("设置文本预览快捷键失败".into());
+    }
     SendMessageW(
         edit,
         WM_SETFONT,
@@ -342,6 +345,7 @@ mod tests {
                 .expect("native preview should open");
             assert_eq!(GetWindow(preview, GW_OWNER), owner);
             assert_ne!(IsWindowVisible(preview), 0);
+            crate::ui::text_edit::assert_select_all(GetDlgItem(preview, EDIT_ID as i32));
 
             SendMessageW(preview, WM_CLOSE, 0, 0);
             assert_eq!(IsWindow(preview), 0);
