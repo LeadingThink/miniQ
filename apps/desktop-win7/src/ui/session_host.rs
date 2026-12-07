@@ -175,6 +175,7 @@ impl Window {
             self.requests.send = None;
             self.interactions.reset(self.requests.generation);
             self.model.active_session = None;
+            self.model.working_directory = None;
             self.model.messages.clear();
             self.model.preview = None;
             self.pending_events.clear();

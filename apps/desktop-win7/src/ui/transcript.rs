@@ -1,8 +1,9 @@
-use super::{wide, Window, MESSAGES};
+use super::{read_control, wide, Window, DIRECTORY, MESSAGES};
 use windows_sys::Win32::UI::WindowsAndMessaging::SetWindowTextW;
 
 impl Window {
     pub(super) fn render(&self) {
+        self.render_directory();
         let mut text = String::new();
         let lines = |text: &str| text.replace("\r\n", "\n").replace('\n', "\r\n");
         for message in &self.model.messages {
@@ -42,6 +43,16 @@ impl Window {
         }
         unsafe {
             SetWindowTextW(self.control(MESSAGES), wide(&visible_text(&text)).as_ptr());
+        }
+    }
+
+    pub(super) fn render_directory(&self) {
+        let text = self.model.directory_text(self.loading);
+        // Streaming and status refreshes must preserve path selection/scroll.
+        if read_control(self.control(DIRECTORY)) != text {
+            unsafe {
+                SetWindowTextW(self.control(DIRECTORY), wide(text).as_ptr());
+            }
         }
     }
 }

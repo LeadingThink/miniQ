@@ -215,6 +215,7 @@ pub fn run_native_chat_window(
 pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
     let base = WS_CHILD | WS_VISIBLE | WS_TABSTOP;
     let multiline = base | WS_BORDER | WS_VSCROLL | ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32;
+    let directory_style = base | WS_BORDER | ES_READONLY as u32 | ES_AUTOHSCROLL as u32;
     for (id, class, title, style) in [
         (BRAND, "STATIC", "miniQ", WS_CHILD | WS_VISIBLE),
         (SUBTITLE, "STATIC", "本地智能助手", WS_CHILD | WS_VISIBLE),
@@ -249,6 +250,8 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
             base | WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT as u32 | LBS_NOTIFY as u32,
         ),
         (MESSAGES, "EDIT", "", multiline | ES_READONLY as u32),
+        (DIRECTORY_LABEL, "STATIC", "工作目录", WS_CHILD | WS_VISIBLE),
+        (DIRECTORY, "EDIT", "", directory_style),
         (EDITOR, "EDIT", "", multiline | ES_WANTRETURN as u32),
         (SEND, "BUTTON", "发送", base | BS_DEFPUSHBUTTON as u32),
         (OLDER, "BUTTON", "更早消息", base),

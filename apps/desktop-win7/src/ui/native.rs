@@ -119,6 +119,7 @@ impl Window {
         self.interactions.reset(self.requests.generation);
         self.requests.older = None;
         self.model.active_session = Some(id.clone());
+        self.model.working_directory = None;
         unsafe {
             let draft = self.sessions.drafts.get(&id).cloned().unwrap_or_default();
             SetWindowTextW(self.control(EDITOR), wide(&draft).as_ptr());
@@ -339,6 +340,8 @@ impl Window {
     fn history(&mut self, page: crate::rpc::HistoryPage, older: bool) {
         if !older {
             self.interactions.restore(&page);
+            self.model.working_directory =
+                page.session["workingDirectory"].as_str().map(str::to_owned);
         }
         self.cursor = page.next_cursor;
         if older {
@@ -379,6 +382,7 @@ impl Window {
                 crate::controller::RequestKind::Open => {
                     self.loading = false;
                     self.pending_events.clear();
+                    self.render_directory();
                 }
                 crate::controller::RequestKind::Send => {
                     self.sending = false;

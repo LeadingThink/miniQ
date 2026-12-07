@@ -106,3 +106,74 @@ async fn session_rpc_exact_wire_errors_bad_responses_and_retry() {
     drop(bridge);
     server.abort();
 }
+
+#[tokio::test]
+async fn session_rpc_open_preserves_the_full_authoritative_working_directory() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = LocalDaemonEndpoint {
+        port: listener.local_addr().unwrap().port(),
+        token: "test".into(),
+    };
+    let directory = format!("C:\\用户\\{}\\目录🦀 ", "很长的路径\\".repeat(100));
+    let expected = directory.clone();
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+        while let Some(Ok(Message::Text(text))) = socket.next().await {
+            let request: Value = serde_json::from_str(&text).unwrap();
+            let result = match request["method"].as_str().unwrap() {
+                "session.list" => json!({"sessions":[]}),
+                "session.open" => {
+                    assert_eq!(
+                        request["params"],
+                        json!({
+                            "sessionId":"a","limit":100,"includePayloads":true
+                        })
+                    );
+                    json!({"messages":[],"session":{"id":"a","workingDirectory":expected}})
+                }
+                method => panic!("unexpected {method}"),
+            };
+            socket
+                .send(Message::Text(
+                    json!({
+                        "jsonrpc":"2.0","id":request["id"],"result":result
+                    })
+                    .to_string()
+                    .into(),
+                ))
+                .await
+                .unwrap();
+        }
+    });
+    let client = RpcClient::connect(&endpoint).await.unwrap();
+    let bridge = start(client, &Handle::current());
+    assert!(matches!(next(&bridge).await, Notice::Sessions(0, _)));
+    let request = Request {
+        generation: 1,
+        id: 1,
+        kind: RequestKind::Open,
+    };
+    bridge
+        .commands
+        .send(Command::Open {
+            request,
+            session_id: "a".into(),
+        })
+        .unwrap();
+    match next(&bridge).await {
+        Notice::History {
+            request: returned,
+            session_id,
+            page,
+            older,
+        } => {
+            assert_eq!(returned, request);
+            assert_eq!(session_id, "a");
+            assert!(!older);
+            assert_eq!(page.session["workingDirectory"], directory);
+        }
+        _ => panic!("expected session.open snapshot"),
+    }
+    server.abort();
+}

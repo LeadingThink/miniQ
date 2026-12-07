@@ -22,6 +22,9 @@ impl Drop for Fixture {
         self.server.abort();
     }
 }
+fn long_directory() -> String {
+    format!("C:\\用户\\{}\\项目🦀", "完整的工作目录\\".repeat(60))
+}
 fn fixture() -> Fixture {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (client, server) = runtime.block_on(async {
@@ -34,7 +37,22 @@ fn fixture() -> Fixture {
                 let request: Value = serde_json::from_str(&text).unwrap();
                 let result = match request["method"].as_str().unwrap() {
                     "session.list" => json!({"sessions":[]}),
-                    "session.open" => json!({"messages":[],"session":{"status":"idle"}}),
+                    "session.open" if request["params"]["sessionId"] == "error" => {
+                        socket.send(Message::Text(json!({
+                            "jsonrpc":"2.0","id":request["id"],
+                            "error":{"code":-32603,"message":"open denied"}
+                        }).to_string().into())).await.unwrap();
+                        continue;
+                    }
+                    "session.open" => json!({"messages":[],"session":{
+                        "id":request["params"]["sessionId"],"status":"idle",
+                        "workingDirectory":match request["params"]["sessionId"].as_str() {
+                            Some("a") => Some(long_directory()),
+                            Some("b") => Some("D:/另一个项目".into()),
+                            Some("new") => Some("C:/new-project".into()),
+                            _ => None,
+                        }
+                    }}),
                     "settings.get" | "session.modelGet" => json!({}),
                     "workspace.open" => json!({"id":"workspace-new"}),
                     "session.create" => {
@@ -258,6 +276,7 @@ fn session_native_metadata_before_loading_filter_and_stale_history_last_new() {
     assert!(f.state.model.messages.is_empty());
     assert!(f.state.cursor.is_none());
     assert!(read_control(f.state.control(EDITOR)).is_empty());
+    assert_eq!(read_control(f.state.control(DIRECTORY)), "请新建或选择会话");
     assert!(
         f.state.requests.can_navigate(),
         "last deletion must allow NEW"
@@ -271,7 +290,68 @@ fn session_native_metadata_before_loading_filter_and_stale_history_last_new() {
     }
     wait_open(&mut f.state);
     assert_eq!(f.state.model.active_session.as_deref(), Some("new"));
+    assert_eq!(read_control(f.state.control(DIRECTORY)), "C:/new-project");
     assert!(!f.state.sessions.alive("a"));
+}
+
+#[test]
+fn session_directory_native_is_read_only_selectable_and_stable_during_rendering() {
+    use windows_sys::Win32::UI::Controls::{EM_GETSEL, EM_SETSEL};
+    let mut f = fixture();
+    f.state.open("a".into());
+    wait_open(&mut f.state);
+    let directory = f.state.control(DIRECTORY);
+    assert_eq!(read_control(directory), long_directory());
+    unsafe {
+        let style = GetWindowLongPtrW(directory, GWL_STYLE) as u32;
+        assert_ne!(style & ES_READONLY as u32, 0);
+        assert_ne!(style & ES_AUTOHSCROLL as u32, 0);
+        crate::ui::text_edit::assert_select_all(directory);
+        SendMessageW(directory, WM_CHAR, 'x' as usize, 0);
+        assert_eq!(read_control(directory), long_directory());
+        SendMessageW(directory, EM_SETSEL, 4, 12);
+        f.state.streaming = "回复内容".into();
+        f.state.render();
+        let (mut start, mut end) = (0u32, 0u32);
+        SendMessageW(
+            directory,
+            EM_GETSEL,
+            (&mut start as *mut u32) as usize,
+            (&mut end as *mut u32) as isize,
+        );
+        assert_eq!((start, end), (4, 12));
+    }
+}
+
+#[test]
+fn session_directory_native_switches_without_stale_paths_and_ignores_older_metadata() {
+    let mut f = fixture();
+    f.state.open("a".into());
+    wait_open(&mut f.state);
+    assert_eq!(read_control(f.state.control(DIRECTORY)), long_directory());
+    f.state.open("a".into()); // Its late reply must not replace B's directory.
+    f.state.open("b".into());
+    assert_eq!(
+        read_control(f.state.control(DIRECTORY)),
+        "正在读取工作目录…"
+    );
+    wait_open(&mut f.state);
+    assert_eq!(read_control(f.state.control(DIRECTORY)), "D:/另一个项目");
+    f.state.history(
+        serde_json::from_value(json!({
+            "messages":[],"session":{"workingDirectory":"C:/stale-history"}
+        }))
+        .unwrap(),
+        true,
+    );
+    assert_eq!(read_control(f.state.control(DIRECTORY)), "D:/另一个项目");
+    f.state.open("missing".into());
+    wait_open(&mut f.state);
+    assert_eq!(read_control(f.state.control(DIRECTORY)), "未获取到工作目录");
+    f.state.open("error".into());
+    wait_open(&mut f.state);
+    assert_eq!(read_control(f.state.control(DIRECTORY)), "未获取到工作目录");
+    assert_eq!(read_control(f.state.control(STATUS)), "open denied");
 }
 #[test]
 fn session_native_delete_gate_uses_interaction_not_list_status() {
