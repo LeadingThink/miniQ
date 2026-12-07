@@ -200,8 +200,8 @@ export function getSendBlockedReason(
   if (app.sessionModel.pending) return "正在保存模型配置，请稍候";
   if (!app.sessionModel.ready)
     return app.sessionModel.error
-      ? "模型配置加载失败，请重试"
-      : "正在加载模型配置，请稍候";
+      ? "miniQ 本地会话数据读取失败，请重试"
+      : "正在读取 miniQ 本地会话数据，请稍候";
   return undefined;
 }
 

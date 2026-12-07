@@ -83,6 +83,7 @@ it("opens the catalog at the current model and switches on click", async () => {
   } as unknown as ReturnType<typeof useSessionModel>;
 
   render(<SessionModelControls client={client} model={model} busy={false} />);
+  expect(call.mock.calls.some(([method]) => method === "model.list")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
 
   const select = await screen.findByRole("textbox", { name: "模型 ID" });
@@ -93,6 +94,7 @@ it("opens the catalog at the current model and switches on click", async () => {
   expect(panel?.closest(".session-model-surface-portal")).toBeTruthy();
   expect(panel?.closest(".session-model-controls")).toBeNull();
   await waitFor(() => expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy());
+  expect(call).toHaveBeenCalledWith("model.list");
   expect(list.className).toContain("model-picker-list");
   expect(
     screen.getByRole("option", { name: "gpt-5.6-sol" }).getAttribute("aria-selected"),

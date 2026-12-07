@@ -219,9 +219,10 @@ it("loads the selected workspace model for a project draft", async () => {
   await waitFor(() => expect(hook.result.current.ready).toBe(true));
 
   expect(hook.result.current.effective?.model).toBe("workspace-model");
-  expect(call).toHaveBeenCalledWith("workspace.modelGet", {
+  expect(call).toHaveBeenCalledExactlyOnceWith("workspace.modelGet", {
     workspaceId: "study",
   });
+  expect(call.mock.calls.some(([method]) => method === "model.list")).toBe(false);
 });
 
 it("does not show the previous workspace model while switching projects", async () => {

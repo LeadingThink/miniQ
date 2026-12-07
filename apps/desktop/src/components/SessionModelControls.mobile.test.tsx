@@ -15,22 +15,25 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function setup() {
-  const client = { call: vi.fn((method) => Promise.resolve(method === "model.list"
+  const call = vi.fn((method) => Promise.resolve(method === "model.list"
     ? { models: ["gpt-5.6-sol", "claude-opus-very-long-model-name"] }
     : method === "model.performance"
       ? { windowHours: 72, models: { "gpt-5.6-sol": { availability: 100, throughput: 12.5, samples: 20, series: [] } } }
-      : { reasoningEfforts: ["low", "high"] })) } as unknown as RpcClient;
+      : { reasoningEfforts: ["low", "high"] }));
+  const client = { call } as unknown as RpcClient;
   const model = { settings: { ...DEFAULT_MODEL_SETTINGS }, effective: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol" },
     ready: true, pending: false, error: null, update: vi.fn().mockResolvedValue(undefined), reload: vi.fn(),
   } as unknown as ReturnType<typeof useSessionModel>;
   const view = render(<SessionModelControls client={client} model={model} busy={false} />);
-  return { ...view, client, model };
+  return { ...view, call, client, model };
 }
 
 it("shows the shared availability statistics in the native mobile dialog", async () => {
-  setup();
+  const { call } = setup();
+  expect(call.mock.calls.some(([method]) => method === "model.list")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
   await screen.findByRole("option", { name: "gpt-5.6-sol" });
+  expect(call).toHaveBeenCalledWith("model.list");
   expect(screen.getByLabelText("gpt-5.6-sol 可用性 100%")).toBeTruthy();
   expect(screen.queryByText("吞吐")).toBeNull();
   expect(document.querySelector(".model-performance-chart")).toBeNull();

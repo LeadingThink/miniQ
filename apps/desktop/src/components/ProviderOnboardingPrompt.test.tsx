@@ -22,22 +22,28 @@ it("keeps setup recoverable after deferring without persisting dismissal", () =>
   storage.mockRestore();
 });
 
-it("distinguishes project, configuration, saving and loading for new and existing sessions", () => {
+it("identifies model initialization as local miniQ session data", () => {
   const app = {
     catalog: { currentSessionId: null, selectedWorkspace: null },
     connection: { providerConfigured: false },
     sessionModel: { ready: false, pending: false, error: null },
   } as unknown as MiniqAppController;
   expect(getSendBlockedReason(app)).toBe("请先选择项目");
-  app.catalog.currentSessionId = "existing";
+  app.catalog.selectedWorkspace = { id: "workspace" } as MiniqAppController["catalog"]["selectedWorkspace"];
   expect(getSendBlockedReason(app)).toContain("配置模型服务");
   app.connection.providerConfigured = true;
-  expect(getSendBlockedReason(app)).toContain("正在加载");
-  app.sessionModel.pending = true;
-  expect(getSendBlockedReason(app)).toContain("正在保存");
-  app.sessionModel.pending = false;
+  expect(getSendBlockedReason(app)).toBe("正在读取 miniQ 本地会话数据，请稍候");
   app.sessionModel.error = "failed";
-  expect(getSendBlockedReason(app)).toContain("加载失败");
+  expect(getSendBlockedReason(app)).toBe("miniQ 本地会话数据读取失败，请重试");
+  Object.assign(app.sessionModel, { error: null });
+  app.sessionModel.pending = true;
+  expect(getSendBlockedReason(app)).toBe("正在保存模型配置，请稍候");
+  app.sessionModel.pending = false;
+  app.catalog.currentSessionId = "existing";
+  app.sessionModel.error = "failed";
+  expect(getSendBlockedReason(app)).toBe("miniQ 本地会话数据读取失败，请重试");
+  Object.assign(app.sessionModel, { error: null });
+  expect(getSendBlockedReason(app)).toBe("正在读取 miniQ 本地会话数据，请稍候");
   app.sessionModel.ready = true;
   expect(getSendBlockedReason(app)).toBeUndefined();
 });
