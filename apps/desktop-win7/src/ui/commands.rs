@@ -18,9 +18,12 @@ pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
             }
         }
         EDITOR if code == EN_SETFOCUS || code == EN_KILLFOCUS => {
-            state
-                .appearance
-                .set_editor_focused(hwnd, code == EN_SETFOCUS);
+            // SAFETY: hwnd is the live main window dispatching this WM_COMMAND.
+            unsafe {
+                state
+                    .appearance
+                    .set_editor_focused(hwnd, code == EN_SETFOCUS);
+            }
         }
         THEME_TOGGLE => state.toggle_theme(hwnd),
         SETTINGS => state.show_settings(hwnd),

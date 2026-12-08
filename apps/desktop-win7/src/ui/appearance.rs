@@ -275,7 +275,9 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
     let owner_btn = base | BS_OWNERDRAW as u32;
     let multiline = base | WS_VSCROLL | ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32;
     let directory_style = base | ES_READONLY as u32 | ES_AUTOHSCROLL as u32;
-    let static_label = WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE as u32;
+    // WinUser.h: vertically center single-line text in a STATIC control.
+    const SS_CENTERIMAGE: u32 = 0x0200;
+    let static_label = WS_CHILD | WS_VISIBLE | SS_CENTERIMAGE;
 
     for (id, class, title, style) in [
         (BRAND, "STATIC", "miniQ", static_label),
