@@ -101,15 +101,17 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
             json!({"id":"answer","role":"assistant","content":"安装已开始。"}),
         ];
         state.render();
-        let transcript = read_control(state.control(MESSAGES));
+        let transcript = state.transcript_text();
         assert_eq!(transcript, "【助手】\r\n安装已开始。\r\n\r\n");
         assert!(!transcript.contains("【助手】\r\n\r\n"));
+        state.toggle_theme(hwnd);
+        assert_eq!(state.appearance.mode, crate::ui::theme::ThemeMode::Dark);
+        state.toggle_theme(hwnd);
+        assert_eq!(state.appearance.mode, crate::ui::theme::ThemeMode::Light);
         state.model.messages.clear();
         unsafe {
             SetWindowTextW(state.control(EDITOR), wide("original").as_ptr());
             crate::ui::text_edit::assert_select_all(state.control(EDITOR));
-            SetWindowTextW(state.control(MESSAGES), wide("历史完整文本").as_ptr());
-            crate::ui::text_edit::assert_select_all(state.control(MESSAGES));
         }
         // Queued paste and worker preparation both gate SEND without consuming input.
         let queued = state.attachments.pending.begin("a");

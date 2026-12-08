@@ -1,9 +1,13 @@
 use super::{command, create_controls, layout, tray, Window};
+use crate::ui::chat_view::WM_CHAT_COPIED;
 use std::{cell::Cell, ptr::null};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     Graphics::Gdi::InvalidateRect,
-    UI::WindowsAndMessaging::*,
+    UI::{
+        Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT},
+        WindowsAndMessaging::*,
+    },
 };
 
 thread_local! {
@@ -32,9 +36,13 @@ fn touches_state(message: u32) -> bool {
             | WM_SYSCOLORCHANGE
             | WM_GETMINMAXINFO
             | WM_ERASEBKGND
+            | WM_PAINT
+            | WM_DRAWITEM
+            | WM_MEASUREITEM
             | WM_CTLCOLORSTATIC
             | WM_CTLCOLOREDIT
             | WM_CTLCOLORLISTBOX
+            | WM_CHAT_COPIED
     )
 }
 pub(super) unsafe extern "system" fn procedure(
@@ -110,12 +118,31 @@ pub(super) unsafe extern "system" fn procedure(
             (*pointer).appearance.minimum(lparam);
             0
         }
-        WM_ERASEBKGND => (*pointer).appearance.erase(wparam, hwnd),
+        WM_ERASEBKGND => 1,
+        WM_PAINT => {
+            (*pointer).appearance.paint_chrome(hwnd);
+            0
+        }
+        WM_DRAWITEM => (*pointer).draw_item(&*(lparam as *const DRAWITEMSTRUCT)),
+        WM_MEASUREITEM => (*pointer).measure_item(&mut *(lparam as *mut MEASUREITEMSTRUCT)),
+        WM_CHAT_COPIED => {
+            (*pointer).status(if wparam == 1 {
+                "已复制完整对话到剪贴板"
+            } else {
+                "已复制到剪贴板"
+            });
+            0
+        }
         WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
             (*pointer).appearance.color(message, wparam, lparam)
         }
         WM_SETTINGCHANGE | WM_SYSCOLORCHANGE => {
             (*pointer).appearance.refresh_colors();
+            crate::ui::chat_view::set_theme(
+                (*pointer).control(crate::ui::layout::MESSAGES),
+                (*pointer).appearance.palette,
+                (*pointer).appearance.high_contrast,
+            );
             InvalidateRect(hwnd, null(), 1);
             0
         }

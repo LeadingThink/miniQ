@@ -1,5 +1,5 @@
 use super::*;
-use windows_sys::Win32::{Graphics::Gdi::CreateFontW, UI::Controls::EM_SETLIMITTEXT};
+use windows_sys::Win32::UI::Controls::EM_SETLIMITTEXT;
 
 pub(super) unsafe fn refresh_enabled(state: &State) {
     let key_status = if state.loading {
@@ -16,9 +16,18 @@ pub(super) unsafe fn refresh_enabled(state: &State) {
     for id in [BASE, MODEL, KEY, PROTOCOL, CLEAR] {
         EnableWindow(control(state, id), editable as i32);
     }
-    EnableWindow(control(state, SAVE), (editable && state.catalog.is_none()) as i32);
-    EnableWindow(control(state, LOAD_MODELS), (editable && state.catalog.is_none()) as i32);
-    EnableWindow(control(state, RETRY), (!state.loading && !state.saving && state.catalog.is_none()) as i32);
+    EnableWindow(
+        control(state, SAVE),
+        (editable && state.catalog.is_none()) as i32,
+    );
+    EnableWindow(
+        control(state, LOAD_MODELS),
+        (editable && state.catalog.is_none()) as i32,
+    );
+    EnableWindow(
+        control(state, RETRY),
+        (!state.loading && !state.saving && state.catalog.is_none()) as i32,
+    );
 }
 
 unsafe fn add_control(
@@ -48,7 +57,11 @@ unsafe fn add_control(
     if child.is_null() {
         return false;
     }
-    SendMessageW(child, WM_SETFONT, state.font as usize, 1);
+    if class == "BUTTON" {
+        state.style.style_button(child);
+    } else {
+        state.style.apply_font(child);
+    }
     state.controls.push((id, child));
     if class == "EDIT" && !crate::ui::text_edit::install(child) {
         return false;
@@ -60,10 +73,6 @@ unsafe fn add_control(
 }
 
 pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut State) -> bool {
-    state.font = CreateFontW(-16, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI").as_ptr());
-    if state.font.is_null() {
-        return false;
-    }
     let specs = [
         (0, "STATIC", "欢迎使用 miniQ！请设置模型服务，模型名称也可手动输入。", 0, (24, 18, 566, 40)),
         (0, "STATIC", "API 地址", 0, (24, 76, 150, 24)),
@@ -93,7 +102,12 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut State) -> bool {
     }
     SendMessageW(control(state, MODEL), CB_LIMITTEXT, 0x7fff_fffe, 0);
     for value in ApiProtocol::ALL {
-        SendMessageW(control(state, PROTOCOL), CB_ADDSTRING, 0, wide(value.label()).as_ptr() as LPARAM);
+        SendMessageW(
+            control(state, PROTOCOL),
+            CB_ADDSTRING,
+            0,
+            wide(value.label()).as_ptr() as LPARAM,
+        );
     }
     SendMessageW(control(state, PROTOCOL), CB_SETCURSEL, 0, 0);
     refresh_enabled(state);
@@ -105,7 +119,10 @@ mod tests {
     use super::*;
     #[test]
     fn protocol_labels_are_stable() {
-        assert_eq!(ApiProtocol::from_label("Responses"), Some(ApiProtocol::Responses));
+        assert_eq!(
+            ApiProtocol::from_label("Responses"),
+            Some(ApiProtocol::Responses)
+        );
     }
     #[test]
     fn status_starts_unknown_and_is_not_window_visibility() {

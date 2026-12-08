@@ -7,7 +7,7 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-    Graphics::Gdi::{GetStockObject, COLOR_WINDOW, DEFAULT_GUI_FONT},
+    Graphics::Gdi::COLOR_WINDOW,
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Controls::EM_SETLIMITTEXT, Input::KeyboardAndMouse::EnableWindow, WindowsAndMessaging::*,
@@ -47,6 +47,7 @@ struct Draft {
 }
 struct State {
     controls: Vec<(usize, HWND)>,
+    style: crate::ui::dialog_style::SubwindowStyle,
     pending: Vec<Pending>,
     selected: Option<Key>,
     drafts: HashMap<Key, Draft>,
@@ -217,6 +218,7 @@ impl InteractionWindow {
         let (actions, receive) = mpsc::channel();
         let mut state = Box::new(State {
             controls: Vec::new(),
+            style: unsafe { crate::ui::dialog_style::SubwindowStyle::new() },
             pending: Vec::new(),
             selected: None,
             drafts: HashMap::new(),
@@ -383,12 +385,11 @@ unsafe fn create_controls(hwnd: HWND, state: &mut State) -> bool {
         if child.is_null() {
             return false;
         }
-        SendMessageW(
-            child,
-            WM_SETFONT,
-            GetStockObject(DEFAULT_GUI_FONT) as usize,
-            1,
-        );
+        if class == "BUTTON" {
+            state.style.style_button(child);
+        } else {
+            state.style.apply_font(child);
+        }
         if class == "EDIT" {
             if !super::text_edit::install(child) {
                 return false;
@@ -442,6 +443,21 @@ unsafe extern "system" fn procedure(
     if message == WM_CLOSE {
         ShowWindow(hwnd, SW_HIDE);
         return 0;
+    }
+    if matches!(
+        message,
+        WM_ERASEBKGND | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX | WM_DRAWITEM
+    ) {
+        if let Some(state) = (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const State).as_ref() {
+            return match message {
+                WM_ERASEBKGND => state.style.erase(wparam, hwnd),
+                WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+                    state.style.color(message, wparam)
+                }
+                WM_DRAWITEM => state.style.draw_item(lparam, &[APPROVE, SUBMIT], &[REJECT]),
+                _ => DefWindowProcW(hwnd, message, wparam, lparam),
+            };
+        }
     }
     if !matches!(message, WM_COMMAND | WM_SIZE | WM_GETMINMAXINFO) {
         return DefWindowProcW(hwnd, message, wparam, lparam);

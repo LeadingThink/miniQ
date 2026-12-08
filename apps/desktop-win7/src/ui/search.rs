@@ -12,7 +12,7 @@ use std::{
 use tokio::{runtime::Handle, task::JoinHandle};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-    Graphics::Gdi::{GetStockObject, GetSysColorBrush, COLOR_WINDOW, DEFAULT_GUI_FONT},
+    Graphics::Gdi::{GetSysColorBrush, COLOR_WINDOW},
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Controls::EM_SETLIMITTEXT,
@@ -36,6 +36,7 @@ impl Drop for Guard {
 
 struct State {
     controls: Vec<(usize, HWND)>,
+    style: crate::ui::dialog_style::SubwindowStyle,
     search: Search,
     client: RpcClient,
     runtime: Handle,
@@ -216,6 +217,7 @@ impl SearchWindow {
         let (actions, receive) = mpsc::channel();
         let mut state = Box::new(State {
             controls: vec![],
+            style: unsafe { crate::ui::dialog_style::SubwindowStyle::new() },
             search: Search::default(),
             client,
             runtime,
@@ -358,12 +360,11 @@ unsafe fn create_controls(hwnd: HWND, state: &mut State) -> bool {
         if control.is_null() {
             return false;
         }
-        SendMessageW(
-            control,
-            WM_SETFONT,
-            GetStockObject(DEFAULT_GUI_FONT) as usize,
-            1,
-        );
+        if class == "BUTTON" {
+            state.style.style_button(control);
+        } else {
+            state.style.apply_font(control);
+        }
         if class == "EDIT" {
             if !super::text_edit::install(control) {
                 return false;
@@ -410,6 +411,21 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     if msg == WM_CLOSE {
         ShowWindow(hwnd, SW_HIDE);
         return 0;
+    }
+    if matches!(
+        msg,
+        WM_ERASEBKGND | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX | WM_DRAWITEM
+    ) {
+        if let Some(state) = (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const State).as_ref() {
+            return match msg {
+                WM_ERASEBKGND => state.style.erase(wp, hwnd),
+                WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+                    state.style.color(msg, wp)
+                }
+                WM_DRAWITEM => state.style.draw_item(lp, &[FIND, OPEN], &[]),
+                _ => DefWindowProcW(hwnd, msg, wp, lp),
+            };
+        }
     }
     if !matches!(msg, WM_COMMAND | WM_SIZE | WM_GETMINMAXINFO) {
         return DefWindowProcW(hwnd, msg, wp, lp);

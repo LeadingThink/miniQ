@@ -14,6 +14,8 @@ use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 mod appearance;
 #[path = "attachment_host.rs"]
 mod attachment_host;
+#[path = "chrome.rs"]
+mod chrome;
 #[path = "dispatch.rs"]
 mod dispatch;
 #[path = "interaction_host.rs"]
@@ -93,6 +95,9 @@ impl Window {
         self.poll_skills();
         self.poll_search(hwnd);
         self.settings_snapshot.poll();
+        unsafe {
+            crate::ui::chat_view::tick(self.control(MESSAGES));
+        }
         self.sync_controls();
         if !self.requests.disconnected && self.settings_snapshot.should_prompt() {
             self.show_settings(hwnd);
@@ -159,7 +164,7 @@ impl Window {
         self.loading = true;
         self.pending_events.clear();
         self.status("正在读取会话…");
-        self.render();
+        self.render_with_scroll(true);
         let request = self.requests.begin(crate::controller::RequestKind::Open);
         self.command(Command::Open {
             request,
@@ -393,7 +398,7 @@ impl Window {
                 self.event(event);
             }
         }
-        self.render();
+        self.render_with_scroll(!older);
     }
 
     fn error(&mut self, request: Option<crate::controller::Request>, error: &str) {

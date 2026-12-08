@@ -6,8 +6,10 @@ use crate::{
 use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
 pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
-    match wparam & 0xffff {
-        SESSIONS if wparam >> 16 == LBN_SELCHANGE as usize && state.requests.can_navigate() => {
+    let id = wparam & 0xffff;
+    let code = (wparam >> 16) as u32;
+    match id {
+        SESSIONS if code == LBN_SELCHANGE && state.requests.can_navigate() => {
             let index = unsafe { SendMessageW(state.control(SESSIONS), LB_GETCURSEL, 0, 0) };
             if index >= 0 {
                 if let Some(session) = state.model.sessions.get(index as usize) {
@@ -15,11 +17,17 @@ pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
                 }
             }
         }
+        EDITOR if code == EN_SETFOCUS || code == EN_KILLFOCUS => {
+            state
+                .appearance
+                .set_editor_focused(hwnd, code == EN_SETFOCUS);
+        }
+        THEME_TOGGLE => state.toggle_theme(hwnd),
         SETTINGS => state.show_settings(hwnd),
         SKILLS => state.show_skills(hwnd),
         SEARCH => state.show_search(hwnd),
         INTERACTIONS => state.show_interactions(hwnd),
-        RENAME | DELETE => state.manage_dialog(hwnd, wparam & 0xffff == DELETE),
+        RENAME | DELETE => state.manage_dialog(hwnd, id == DELETE),
         SEND if state.sessions.pending.is_none()
             && !state.sending
             && !state.loading
@@ -56,6 +64,7 @@ pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
         _ => {}
     }
 }
+
 fn send(hwnd: HWND, state: &mut Window) {
     if state
         .model

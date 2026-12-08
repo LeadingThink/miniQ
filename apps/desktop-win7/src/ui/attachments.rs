@@ -24,6 +24,7 @@ pub(super) struct Row {
 }
 struct State {
     list: HWND,
+    style: crate::ui::dialog_style::SubwindowStyle,
     rows: Vec<Row>,
     actions: mpsc::Sender<Action>,
     session: Option<String>,
@@ -58,6 +59,7 @@ impl AttachmentWindow {
             }
             let mut state = Box::new(State {
                 list: null_mut(),
+                style: crate::ui::dialog_style::SubwindowStyle::new(),
                 rows: vec![],
                 actions,
                 session: None,
@@ -105,7 +107,7 @@ impl AttachmentWindow {
                 (5, "复制文件"),
                 (6, "复制图片"),
             ] {
-                CreateWindowExW(
+                let button = CreateWindowExW(
                     0,
                     wide("BUTTON").as_ptr(),
                     wide(label).as_ptr(),
@@ -119,6 +121,12 @@ impl AttachmentWindow {
                     instance,
                     null(),
                 );
+                if !button.is_null() {
+                    state.style.style_button(button);
+                }
+            }
+            if !state.list.is_null() {
+                state.style.apply_font(state.list);
             }
             if state.list.is_null() {
                 DestroyWindow(hwnd);
@@ -211,6 +219,11 @@ unsafe extern "system" fn procedure(
     }
     let pointer = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const State;
     match message {
+        WM_ERASEBKGND if !pointer.is_null() => (*pointer).style.erase(wparam, hwnd),
+        WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX if !pointer.is_null() => {
+            (*pointer).style.color(message, wparam)
+        }
+        WM_DRAWITEM if !pointer.is_null() => (*pointer).style.draw_item(lparam, &[2], &[3]),
         WM_CLOSE => {
             ShowWindow(hwnd, SW_HIDE);
             0

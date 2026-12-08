@@ -18,6 +18,7 @@ struct Input {
     result: Option<String>,
     drive: Option<fn(HWND)>,
     delete: bool,
+    style: crate::ui::dialog_style::SubwindowStyle,
 }
 pub(super) struct Dialogs {
     pub rename: fn(HWND, &str) -> Result<Option<String>, String>,
@@ -40,6 +41,27 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wp: WPARAM, lp: LP
             drive(hwnd);
         }
         return 1;
+    }
+    if matches!(
+        message,
+        WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_DRAWITEM
+    ) {
+        let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Input;
+        if let Some(input) = ptr.as_ref() {
+            return match message {
+                WM_CTLCOLORDLG | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT => {
+                    input.style.color(message, wp)
+                }
+                WM_DRAWITEM => {
+                    if input.delete {
+                        input.style.draw_item(lp, &[], &[IDOK as usize])
+                    } else {
+                        input.style.draw_item(lp, &[IDOK as usize], &[])
+                    }
+                }
+                _ => 0,
+            };
+        }
     }
     if message == WM_COMMAND {
         match wp as i32 & 0xffff {
@@ -124,6 +146,11 @@ unsafe fn create_controls(hwnd: HWND, input: &Input) -> bool {
         if control.is_null() {
             return false;
         }
+        if class == "BUTTON" {
+            input.style.style_button(control);
+        } else {
+            input.style.apply_font(control);
+        }
         if id == 100 {
             if !crate::ui::text_edit::install(control) {
                 return false;
@@ -181,6 +208,7 @@ fn show(
         result: None,
         drive,
         delete,
+        style: unsafe { crate::ui::dialog_style::SubwindowStyle::new() },
     };
     let result = unsafe {
         DialogBoxIndirectParamW(

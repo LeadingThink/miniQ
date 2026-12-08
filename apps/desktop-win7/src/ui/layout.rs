@@ -1,4 +1,5 @@
-//! Logical-pixel layout, independent of Win32 so it can be tested on every host.
+//! Logical-pixel layout for the modern two-column Win7 shell, testable on every host.
+
 pub const SESSIONS: usize = 1001;
 pub const MESSAGES: usize = 1002;
 pub const EDITOR: usize = 1003;
@@ -22,8 +23,12 @@ pub const DIRECTORY_LABEL: usize = 1020;
 pub const DIRECTORY: usize = 1021;
 pub const SKILLS: usize = 1022;
 pub const SEARCH: usize = 1023;
-pub const MIN_WIDTH: i32 = 840;
-pub const MIN_HEIGHT: i32 = 620;
+pub const THEME_TOGGLE: usize = 1024;
+
+pub const SIDEBAR_WIDTH: i32 = 256;
+pub const HEADER_HEIGHT: i32 = 56;
+pub const MIN_WIDTH: i32 = 880;
+pub const MIN_HEIGHT: i32 = 640;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bounds {
@@ -32,6 +37,14 @@ pub struct Bounds {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChromeRegions {
+    pub sidebar_right: i32,
+    pub header_bottom: i32,
+    pub directory_pill: Bounds,
+    pub composer_card: Bounds,
 }
 
 pub fn scale(value: i32, dpi: i32) -> i32 {
@@ -46,47 +59,129 @@ pub fn can_send(busy: bool, loading: bool, ready: bool, disconnected: bool, acti
     !busy && !loading && ready && !disconnected && active
 }
 
-pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
+fn logical_size(width: i32, height: i32, dpi: i32) -> (i32, i32) {
     let dpi = dpi.max(96);
     let w = ((i64::from(width.max(0)) * 96) / i64::from(dpi)) as i32;
     let h = ((i64::from(height.max(0)) * 96) / i64::from(dpi)) as i32;
-    let w = w.max(MIN_WIDTH);
-    let h = h.max(MIN_HEIGHT);
-    let left = 24;
-    let chat = 256;
-    let right = w - 24;
+    (w.max(MIN_WIDTH), h.max(MIN_HEIGHT))
+}
+
+pub fn chrome(width: i32, height: i32, dpi: i32) -> ChromeRegions {
+    let dpi = dpi.max(96);
+    let (w, h) = logical_size(width, height, dpi);
+    let stage_left = SIDEBAR_WIDTH + 20;
+    let stage_w = w - stage_left - 20;
+    let composer_top = h - 166;
+    let composer_h = 132;
+    ChromeRegions {
+        sidebar_right: scale(SIDEBAR_WIDTH, dpi),
+        header_bottom: scale(HEADER_HEIGHT, dpi),
+        directory_pill: Bounds {
+            id: 0,
+            x: scale(stage_left, dpi),
+            y: scale(64, dpi),
+            width: scale(stage_w, dpi),
+            height: scale(30, dpi),
+        },
+        composer_card: Bounds {
+            id: 0,
+            x: scale(stage_left, dpi),
+            y: scale(composer_top, dpi),
+            width: scale(stage_w, dpi),
+            height: scale(composer_h, dpi),
+        },
+    }
+}
+
+pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
+    let dpi = dpi.max(96);
+    let (w, h) = logical_size(width, height, dpi);
+
+    let sb_pad = 16;
+    let sb_inner = SIDEBAR_WIDTH - sb_pad * 2; // 224
+    let stage_left = SIDEBAR_WIDTH + 20; // 276
+    let stage_right = w - 20;
+    let stage_w = stage_right - stage_left;
+
+    // Header right toolbar: OLDER(88) + 8 + PREVIEW(86) + 8 + INTERACTIONS(90) + 8 + SETTINGS(96)
+    let settings_w = 96;
+    let interact_w = 90;
+    let preview_w = 86;
+    let older_w = 88;
+    let tool_gap = 8;
+    let settings_x = stage_right - settings_w;
+    let interact_x = settings_x - tool_gap - interact_w;
+    let preview_x = interact_x - tool_gap - preview_w;
+    let older_x = preview_x - tool_gap - older_w;
+
+    let model_x = stage_left;
+    let model_w = (older_x - model_x - 12).max(120);
+
+    let composer_top = h - 166;
+    let send_w = 92;
+    let send_h = 34;
+
     [
-        (BRAND, left, 18, 98, 36),
-        (SUBTITLE, 130, 26, 160, 26),
-        (MODEL_STATUS, 310, 28, w - 470, 24),
-        (SETTINGS, w - 140, 20, 116, 34),
-        (SESSION_TITLE, left, 86, 208, 26),
-        (NEW, left, 122, 100, 34),
-        (REFRESH, 132, 122, 100, 34),
-        (RENAME, left, 164, 100, 34),
-        (DELETE, 132, 164, 100, 34),
-        (SKILLS, left, 208, 208, 34),
-        (SEARCH, left, 252, 208, 34),
-        (SESSIONS, left, 296, 208, h - 348),
-        (EMPTY_SESSIONS, left + 12, 316, 184, 90),
-        (OLDER, chat, 82, 116, 32),
-        (PREVIEW, chat + 128, 82, 116, 32),
-        (INTERACTIONS, chat + 256, 82, 116, 32),
-        (DIRECTORY_LABEL, chat, 130, 76, 24),
-        (DIRECTORY, chat + 80, 126, right - chat - 80, 26),
-        (MESSAGES, chat, 164, right - chat, h - 386),
-        (INPUT_HINT, chat, h - 208, right - chat, 24),
-        (EDITOR, chat, h - 176, right - chat - 108, 116),
-        (SEND, right - 96, h - 176, 96, 38),
-        (STATUS, left, h - 34, right - left, 24),
+        // Left sidebar header & primary actions
+        (BRAND, sb_pad + 28, 16, 86, 30),
+        (SUBTITLE, sb_pad + 112, 22, 62, 20),
+        (THEME_TOGGLE, SIDEBAR_WIDTH - sb_pad - 48, 16, 48, 28),
+        (NEW, sb_pad, 60, sb_inner, 36),
+        (SEARCH, sb_pad, 104, 108, 32),
+        (SKILLS, sb_pad + 116, 104, 108, 32),
+        (SESSION_TITLE, sb_pad + 2, 148, 96, 22),
+        (REFRESH, sb_pad, 174, 68, 28),
+        (RENAME, sb_pad + 74, 174, 74, 28),
+        (DELETE, sb_pad + 154, 174, 70, 28),
+        (SESSIONS, 10, 210, SIDEBAR_WIDTH - 20, h - 226),
+        (EMPTY_SESSIONS, sb_pad + 8, 234, sb_inner - 16, 88),
+        // Right top header bar
+        (MODEL_STATUS, model_x, 16, model_w, 24),
+        (OLDER, older_x, 13, older_w, 30),
+        (PREVIEW, preview_x, 13, preview_w, 30),
+        (INTERACTIONS, interact_x, 13, interact_w, 30),
+        (SETTINGS, settings_x, 13, settings_w, 30),
+        // Working directory pill row
+        (DIRECTORY_LABEL, stage_left + 12, 68, 60, 22),
+        (DIRECTORY, stage_left + 74, 68, stage_w - 86, 22),
+        // Rich custom-drawn chat canvas
+        (
+            MESSAGES,
+            SIDEBAR_WIDTH + 1,
+            102,
+            w - SIDEBAR_WIDTH - 1,
+            composer_top - 110,
+        ),
+        // Floating composer card interior
+        (EDITOR, stage_left + 14, composer_top + 12, stage_w - 28, 74),
+        (
+            INPUT_HINT,
+            stage_left + 14,
+            composer_top + 96,
+            (stage_w - send_w - 38).max(120),
+            24,
+        ),
+        (
+            SEND,
+            stage_right - send_w - 12,
+            composer_top + 90,
+            send_w,
+            send_h,
+        ),
+        // Bottom status strip
+        (STATUS, stage_left, h - 26, stage_w, 20),
     ]
     .into_iter()
-    .map(|(id, x, y, width, height)| Bounds {
-        id,
-        x: scale(x, dpi),
-        y: scale(y, dpi),
-        width: scale(width, dpi),
-        height: scale(height, dpi),
+    .map(|(id, x, y, width, height)| {
+        let sx = scale(x, dpi);
+        let sy = scale(y, dpi);
+        Bounds {
+            id,
+            x: sx,
+            y: sy,
+            width: (scale(x + width, dpi) - sx).max(1),
+            height: (scale(y + height, dpi) - sy).max(1),
+        }
     })
     .collect()
 }
@@ -98,7 +193,7 @@ mod tests {
     #[test]
     fn controls_fit_minimum_and_scaled_clients() {
         for dpi in [96, 120, 144, 192] {
-            for (w, h) in [(MIN_WIDTH, MIN_HEIGHT), (1100, 760), (1600, 1000)] {
+            for (w, h) in [(MIN_WIDTH, MIN_HEIGHT), (1180, 780), (1600, 1000)] {
                 let width = scale(w, dpi);
                 let height = scale(h, dpi);
                 let controls = bounds(width, height, dpi);
@@ -110,18 +205,20 @@ mod tests {
                     );
                 }
                 let get = |id| controls.iter().find(|item| item.id == id).unwrap();
-                assert!(get(SKILLS).y + get(SKILLS).height < get(SEARCH).y);
-                assert!(get(SEARCH).y + get(SEARCH).height < get(SESSIONS).y);
+                assert!(get(NEW).y + get(NEW).height < get(SEARCH).y);
+                assert!(get(SEARCH).x + get(SEARCH).width < get(SKILLS).x);
+                assert!(get(SKILLS).y + get(SKILLS).height < get(SESSIONS).y);
                 assert!(get(SESSIONS).x + get(SESSIONS).width < get(MESSAGES).x);
-                assert!(get(INTERACTIONS).y + get(INTERACTIONS).height < get(DIRECTORY).y);
+                assert!(get(MODEL_STATUS).x + get(MODEL_STATUS).width < get(OLDER).x);
+                assert!(get(OLDER).x + get(OLDER).width < get(PREVIEW).x);
+                assert!(get(PREVIEW).x + get(PREVIEW).width < get(INTERACTIONS).x);
+                assert!(get(INTERACTIONS).x + get(INTERACTIONS).width < get(SETTINGS).x);
                 assert!(get(DIRECTORY_LABEL).x + get(DIRECTORY_LABEL).width < get(DIRECTORY).x);
                 assert!(get(DIRECTORY).y + get(DIRECTORY).height < get(MESSAGES).y);
-                assert_eq!(
-                    get(DIRECTORY).x + get(DIRECTORY).width,
-                    width - scale(24, dpi)
-                );
-                assert!(get(MESSAGES).y + get(MESSAGES).height < get(INPUT_HINT).y);
-                assert!(get(EDITOR).x + get(EDITOR).width < get(SEND).x);
+                assert!(get(MESSAGES).y + get(MESSAGES).height < get(EDITOR).y);
+                assert!(get(EDITOR).y + get(EDITOR).height < get(SEND).y);
+                assert!(get(INPUT_HINT).x + get(INPUT_HINT).width < get(SEND).x);
+                assert!(get(SEND).y + get(SEND).height < get(STATUS).y);
             }
         }
     }

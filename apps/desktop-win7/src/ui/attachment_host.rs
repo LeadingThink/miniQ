@@ -14,7 +14,9 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     UI::{
-        Input::KeyboardAndMouse::{GetKeyState, VK_INSERT, VK_MENU, VK_SHIFT},
+        Input::KeyboardAndMouse::{
+            GetKeyState, VK_CONTROL, VK_INSERT, VK_MENU, VK_RETURN, VK_SHIFT,
+        },
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::*,
     },
@@ -290,6 +292,22 @@ unsafe extern "system" fn editor_proc(
     if message == WM_NCDESTROY {
         RemoveWindowSubclass(hwnd, Some(editor_proc), id);
         drop(Box::from_raw(data as *mut PasteTarget));
+    } else if message == WM_KEYDOWN
+        && wp == VK_RETURN as usize
+        && GetKeyState(VK_CONTROL as i32) < 0
+        && GetKeyState(VK_MENU as i32) >= 0
+    {
+        let parent = GetParent(hwnd);
+        if !parent.is_null() {
+            PostMessageW(parent, WM_COMMAND, crate::ui::layout::SEND, 0);
+        }
+        return 0;
+    } else if message == WM_CHAR
+        && wp == 10
+        && GetKeyState(VK_CONTROL as i32) < 0
+        && GetKeyState(VK_MENU as i32) >= 0
+    {
+        return 0;
     } else if message == WM_KEYDOWN
         && wp == VK_INSERT as usize
         && GetKeyState(VK_SHIFT as i32) < 0

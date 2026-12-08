@@ -1,9 +1,6 @@
 use super::*;
 use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
-use windows_sys::Win32::{
-    Graphics::Gdi::{GetStockObject, DEFAULT_GUI_FONT},
-    UI::Controls::EM_SETLIMITTEXT,
-};
+use windows_sys::Win32::UI::Controls::EM_SETLIMITTEXT;
 
 pub(super) unsafe fn create(hwnd: HWND, state: &mut State) -> bool {
     let base = WS_CHILD | WS_VISIBLE | WS_TABSTOP;
@@ -52,12 +49,11 @@ pub(super) unsafe fn create(hwnd: HWND, state: &mut State) -> bool {
         if control.is_null() {
             return false;
         }
-        SendMessageW(
-            control,
-            WM_SETFONT,
-            GetStockObject(DEFAULT_GUI_FONT) as usize,
-            1,
-        );
+        if class == "BUTTON" {
+            state.style.style_button(control);
+        } else {
+            state.style.apply_font(control);
+        }
         if class == "EDIT" {
             if !crate::ui::text_edit::install(control) {
                 return false;

@@ -12,7 +12,7 @@ use std::{
 use tokio::{runtime::Handle, sync::mpsc as async_mpsc, task::JoinHandle};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-    Graphics::Gdi::{DeleteObject, UpdateWindow, COLOR_WINDOW, HFONT},
+    Graphics::Gdi::{UpdateWindow, COLOR_WINDOW},
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Controls::{BST_CHECKED, BST_UNCHECKED},
@@ -45,20 +45,34 @@ thread_local! {
 
 enum Command {
     Get,
-    Models { base_url: String, api_key: String, generation: u64 },
-    Save { params: serde_json::Value, session_id: Option<String> },
+    Models {
+        base_url: String,
+        api_key: String,
+        generation: u64,
+    },
+    Save {
+        params: serde_json::Value,
+        session_id: Option<String>,
+    },
 }
 enum Notice {
-    Loaded { result: Result<ModelSettings, String> },
-    Models { generation: u64, result: Result<Vec<String>, String> },
-    Saved { result: Result<SavedSettings, String> },
+    Loaded {
+        result: Result<ModelSettings, String>,
+    },
+    Models {
+        generation: u64,
+        result: Result<Vec<String>, String>,
+    },
+    Saved {
+        result: Result<SavedSettings, String>,
+    },
 }
 struct State {
     controls: Vec<(usize, HWND)>,
     notices: mpsc::Receiver<Notice>,
     commands: async_mpsc::UnboundedSender<Command>,
     worker: JoinHandle<()>,
-    font: HFONT,
+    style: crate::ui::dialog_style::SubwindowStyle,
     attached: Rc<Cell<bool>>,
     settings: ModelSettings,
     loaded: bool,
@@ -72,11 +86,6 @@ struct State {
 impl Drop for State {
     fn drop(&mut self) {
         self.worker.abort();
-        if !self.font.is_null() {
-            unsafe {
-                DeleteObject(self.font);
-            }
-        }
     }
 }
 
@@ -92,7 +101,12 @@ fn read(hwnd: HWND) -> String {
     }
 }
 fn control(state: &State, id: usize) -> HWND {
-    state.controls.iter().find(|(key, _)| *key == id).map(|(_, hwnd)| *hwnd).unwrap_or(null_mut())
+    state
+        .controls
+        .iter()
+        .find(|(key, _)| *key == id)
+        .map(|(_, hwnd)| *hwnd)
+        .unwrap_or(null_mut())
 }
 fn set_text(hwnd: HWND, text: &str) {
     unsafe {
@@ -109,7 +123,10 @@ pub fn current_status() -> Option<ModelSettings> {
 }
 
 async fn get_settings(client: &RpcClient) -> Result<ModelSettings, String> {
-    client.call::<serde_json::Value>("settings.get", serde_json::json!({})).await.and_then(ModelSettings::from_get)
+    client
+        .call::<serde_json::Value>("settings.get", serde_json::json!({}))
+        .await
+        .and_then(ModelSettings::from_get)
 }
 
 pub(crate) unsafe fn show(
@@ -188,7 +205,7 @@ pub(crate) unsafe fn show(
         notices,
         commands,
         worker,
-        font: null_mut(),
+        style: crate::ui::dialog_style::SubwindowStyle::new(),
         attached: attached.clone(),
         settings: ModelSettings::default(),
         loaded: false,
@@ -243,7 +260,10 @@ unsafe fn clear_checked(state: &State) -> bool {
 unsafe fn apply_settings(state: &State) {
     set_text(control(state, BASE), &state.settings.base_url);
     set_text(control(state, MODEL), &state.settings.model);
-    let index = ApiProtocol::ALL.iter().position(|value| *value == state.settings.api_protocol).unwrap_or(0);
+    let index = ApiProtocol::ALL
+        .iter()
+        .position(|value| *value == state.settings.api_protocol)
+        .unwrap_or(0);
     SendMessageW(control(state, PROTOCOL), CB_SETCURSEL, index, 0);
 }
 unsafe fn collect_settings(state: &State) -> (ModelSettings, String) {
@@ -261,7 +281,12 @@ unsafe fn collect_settings(state: &State) -> (ModelSettings, String) {
 unsafe fn fingerprint(state: &State) -> [u8; 32] {
     let (settings, key) = collect_settings(state);
     let mut digest = Sha256::new();
-    for value in [settings.base_url, settings.model, settings.api_protocol.label().into(), key] {
+    for value in [
+        settings.base_url,
+        settings.model,
+        settings.api_protocol.label().into(),
+        key,
+    ] {
         digest.update((value.len() as u64).to_le_bytes());
         digest.update(value.as_bytes());
     }
@@ -300,7 +325,10 @@ unsafe fn command(state: &mut State, id: usize, notification: u32) {
             LOAD_MODELS if state.catalog.is_none() => {
                 let (settings, key) = collect_settings(state);
                 if clear_checked(state) {
-                    set_status(state, "请先保存清除密钥的设置，再查询模型（避免 daemon 复用旧密钥）");
+                    set_status(
+                        state,
+                        "请先保存清除密钥的设置，再查询模型（避免 daemon 复用旧密钥）",
+                    );
                 } else if !(settings.base_url.trim().starts_with("http://")
                     || settings.base_url.trim().starts_with("https://"))
                 {
@@ -311,7 +339,11 @@ unsafe fn command(state: &mut State, id: usize, notification: u32) {
                     let draft = fingerprint(state);
                     if send(
                         state,
-                        Command::Models { base_url: settings.base_url.trim().into(), api_key: key, generation },
+                        Command::Models {
+                            base_url: settings.base_url.trim().into(),
+                            api_key: key,
+                            generation,
+                        },
                     ) {
                         state.catalog = Some((generation, draft));
                         set_status(state, "正在读取模型列表…");
@@ -322,7 +354,13 @@ unsafe fn command(state: &mut State, id: usize, notification: u32) {
                 let (settings, key) = collect_settings(state);
                 match settings.update_params(&state.settings, &key, clear_checked(state)) {
                     Ok(params) => {
-                        if send(state, Command::Save { params, session_id: state.session_id.clone() }) {
+                        if send(
+                            state,
+                            Command::Save {
+                                params,
+                                session_id: state.session_id.clone(),
+                            },
+                        ) {
                             state.saving = true;
                             set_status(state, "正在保存设置并更新当前会话…");
                         }
@@ -343,7 +381,12 @@ unsafe fn publish_settings(state: &mut State, settings: ModelSettings) {
     state.generation = state.generation.wrapping_add(1);
     apply_settings(state);
     set_text(control(state, KEY), "");
-    SendMessageW(control(state, CLEAR), BM_SETCHECK, BST_UNCHECKED as usize, 0);
+    SendMessageW(
+        control(state, CLEAR),
+        BM_SETCHECK,
+        BST_UNCHECKED as usize,
+        0,
+    );
 }
 
 unsafe fn poll(hwnd: HWND, state: &mut State) {
@@ -358,7 +401,10 @@ unsafe fn poll(hwnd: HWND, state: &mut State) {
                     }
                     Err(_) => {
                         state.loaded = false;
-                        set_status(state, "读取设置失败；请检查 daemon 连接并点击“重新读取设置”");
+                        set_status(
+                            state,
+                            "读取设置失败；请检查 daemon 连接并点击“重新读取设置”",
+                        );
                     }
                 }
             }
@@ -369,7 +415,10 @@ unsafe fn poll(hwnd: HWND, state: &mut State) {
                         set_status(state, saved.message());
                         publish_settings(state, saved.settings);
                     }
-                    Err(_) => set_status(state, "保存失败或响应无效；请检查 daemon 连接并重新读取设置确认"),
+                    Err(_) => set_status(
+                        state,
+                        "保存失败或响应无效；请检查 daemon 连接并重新读取设置确认",
+                    ),
                 }
                 if state.close_requested {
                     PostMessageW(hwnd, WM_CLOSE, 0, 0);
@@ -391,7 +440,12 @@ unsafe fn poll(hwnd: HWND, state: &mut State) {
                             let typed = read(control(state, MODEL));
                             SendMessageW(control(state, MODEL), CB_RESETCONTENT, 0, 0);
                             for model in models {
-                                SendMessageW(control(state, MODEL), CB_ADDSTRING, 0, wide(&model).as_ptr() as LPARAM);
+                                SendMessageW(
+                                    control(state, MODEL),
+                                    CB_ADDSTRING,
+                                    0,
+                                    wide(&model).as_ptr() as LPARAM,
+                                );
                             }
                             set_text(control(state, MODEL), &typed);
                             set_status(state, "模型列表已更新，已保留当前输入");
@@ -412,7 +466,12 @@ impl Drop for CallbackGuard {
     }
 }
 
-unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+unsafe extern "system" fn procedure(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
     // Lifecycle messages must never be swallowed by the state-mutation guard.
     match message {
         WM_NCCREATE => {
@@ -459,12 +518,30 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lp
         }
         _ => {}
     }
-    if !matches!(message, WM_CREATE | WM_TIMER | WM_COMMAND) {
+    if !matches!(
+        message,
+        WM_CREATE
+            | WM_TIMER
+            | WM_COMMAND
+            | WM_ERASEBKGND
+            | WM_CTLCOLORSTATIC
+            | WM_CTLCOLOREDIT
+            | WM_CTLCOLORLISTBOX
+            | WM_DRAWITEM
+    ) {
         return DefWindowProcW(hwnd, message, wparam, lparam);
     }
     let pointer = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
     if pointer.is_null() {
         return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+    match message {
+        WM_ERASEBKGND => return (*pointer).style.erase(wparam, hwnd),
+        WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+            return (*pointer).style.color(message, wparam);
+        }
+        WM_DRAWITEM => return (*pointer).style.draw_item(lparam, &[SAVE], &[]),
+        _ => {}
     }
     if IN_CALLBACK.with(|busy| busy.replace(true)) {
         return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -483,7 +560,11 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, wparam: WPARAM, lp
             0
         }
         WM_COMMAND => {
-            command(&mut *pointer, wparam & 0xffff, ((wparam >> 16) & 0xffff) as u32);
+            command(
+                &mut *pointer,
+                wparam & 0xffff,
+                ((wparam >> 16) & 0xffff) as u32,
+            );
             0
         }
         _ => DefWindowProcW(hwnd, message, wparam, lparam),

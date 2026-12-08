@@ -38,6 +38,7 @@ pub(super) struct Invocation {
 }
 struct State {
     controls: Vec<(usize, HWND)>,
+    style: crate::ui::dialog_style::SubwindowStyle,
     client: RpcClient,
     runtime: Handle,
     skills: Vec<Skill>,
@@ -310,6 +311,7 @@ impl SkillWindow {
         let (actions, receive) = mpsc::channel();
         let mut state = Box::new(State {
             controls: vec![],
+            style: unsafe { crate::ui::dialog_style::SubwindowStyle::new() },
             client,
             runtime,
             skills: vec![],
@@ -426,6 +428,21 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     if msg == WM_CLOSE {
         ShowWindow(hwnd, SW_HIDE);
         return 0;
+    }
+    if matches!(
+        msg,
+        WM_ERASEBKGND | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX | WM_DRAWITEM
+    ) {
+        if let Some(state) = (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const State).as_ref() {
+            return match msg {
+                WM_ERASEBKGND => state.style.erase(wp, hwnd),
+                WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
+                    state.style.color(msg, wp)
+                }
+                WM_DRAWITEM => state.style.draw_item(lp, &[SAVE, USE], &[]),
+                _ => DefWindowProcW(hwnd, msg, wp, lp),
+            };
+        }
     }
     if !matches!(msg, WM_COMMAND | WM_SIZE | WM_GETMINMAXINFO) {
         return DefWindowProcW(hwnd, msg, wp, lp);
