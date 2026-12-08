@@ -346,6 +346,19 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
             return false;
         }
         state.appearance.apply_control_font(control, id);
+        // WM_MEASUREITEM is synchronous during WM_CREATE and the parent's
+        // dispatch guard cannot reborrow Window. Set the authoritative row
+        // height after creation/font assignment, before populating the list.
+        if id == SESSIONS
+            && SendMessageW(
+                control,
+                LB_SETITEMHEIGHT,
+                0,
+                layout::scale(SESSION_ROW_HEIGHT, state.appearance.dpi) as isize,
+            ) == LB_ERR as isize
+        {
+            return false;
+        }
         if class == "BUTTON" {
             install_hover(control);
         }

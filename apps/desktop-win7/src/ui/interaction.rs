@@ -316,6 +316,9 @@ impl InteractionWindow {
             }
         }
         self.state.display();
+        if connected && model.pending.is_empty() && !model.feedback.is_empty() {
+            self.state.text(STATUS, &model.feedback);
+        }
         if newly_pending {
             self.show();
         }

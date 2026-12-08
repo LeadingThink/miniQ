@@ -1,4 +1,4 @@
-use crate::interaction::{resolve_params, Resolution};
+use crate::interaction::{Resolution, ResolutionOutcome};
 use crate::rpc::{HistoryPage, RpcClient, SendOutcome, SessionSummary};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -80,7 +80,7 @@ pub enum Notice {
     Resolved {
         token: Resolution,
         session_id: String,
-        result: Result<(), String>,
+        result: Result<ResolutionOutcome, String>,
     },
     Created(String),
     Error {
@@ -230,15 +230,8 @@ async fn execute(
             session_id,
             answer,
         } => {
-            let result = async {
-                let (method, params) = resolve_params(&token.key, &answer)?;
-                let result: Value = client.call(method, params).await?;
-                if result["resolved"] != true {
-                    return Err("daemon 未确认处理成功".into());
-                }
-                Ok(())
-            }
-            .await;
+            let result =
+                crate::interaction_rpc::resolve(client, &session_id, &token.key, &answer).await;
             let _ = notify.send(Notice::Resolved {
                 token,
                 session_id,

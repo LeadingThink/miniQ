@@ -88,7 +88,7 @@ fn resolve_events_before_or_after_reply_and_generation_are_isolated() {
         if event_first {
             model.event(&event);
         }
-        model.finish(&token, Ok(()));
+        model.finish(&token, Ok(ResolutionOutcome::Applied));
         if !event_first {
             model.event(&event);
         }
@@ -96,6 +96,8 @@ fn resolve_events_before_or_after_reply_and_generation_are_isolated() {
         model.reset(2);
         model.restore(&snapshot());
         model.finish(&token, Err("old failure".into()));
+        model.finish(&token, Ok(ResolutionOutcome::Unavailable));
+        assert_eq!(model.pending.len(), 2);
         assert!(model.pending[0].error.is_none());
         assert!(model.begin(1, &key).is_none());
     }
@@ -110,10 +112,53 @@ fn failed_resolution_retries_and_stale_reply_cannot_finish_new_attempt() {
     model.finish(&first, Err("try again".into()));
     assert_eq!(model.pending[1].error.as_deref(), Some("try again"));
     let second = model.begin(0, &key).unwrap();
-    model.finish(&first, Ok(()));
+    model.finish(&first, Ok(ResolutionOutcome::Applied));
     assert!(model.pending[1].submitting);
-    model.finish(&second, Ok(()));
+    model.finish(&second, Ok(ResolutionOutcome::Applied));
     assert_eq!(model.pending.len(), 1);
+}
+
+#[test]
+fn obsolete_resolution_removes_only_its_request_and_cannot_be_submitted_again() {
+    for index in 0..2 {
+        let mut model = SessionInteraction::default();
+        model.restore(&snapshot());
+        let key = model.pending[index].key.clone();
+        let token = model.begin(0, &key).unwrap();
+        assert!(model.begin(0, &key).is_none());
+        model.finish(&token, Ok(ResolutionOutcome::Unavailable));
+        assert_eq!(model.pending.len(), 1);
+        assert_ne!(model.pending[0].key, key);
+        assert!(model.begin(0, &key).is_none());
+        assert!(model.feedback.contains("已失效或已处理"));
+        assert_eq!(model.queue, snapshot().queue);
+        model.finish(&token, Err("late failure".into()));
+        assert!(model.pending[0].error.is_none());
+    }
+}
+
+#[test]
+fn resolution_failure_rolls_back_submitting_and_allows_a_different_decision() {
+    for index in 0..2 {
+        let mut model = SessionInteraction::default();
+        model.restore(&snapshot());
+        let key = model.pending[index].key.clone();
+        let original = model.pending[index].data.clone();
+        let token = model.begin(0, &key).unwrap();
+        model.finish(&token, Err("temporary failure".into()));
+        assert!(!model.pending[index].submitting);
+        assert_eq!(model.pending[index].data, original);
+        assert_eq!(
+            model.pending[index].error.as_deref(),
+            Some("temporary failure")
+        );
+        let retry = model.begin(0, &key).unwrap();
+        assert!(model.pending[index].error.is_none());
+        model.finish(&token, Ok(ResolutionOutcome::Unavailable));
+        assert!(model.pending[index].submitting);
+        model.finish(&retry, Ok(ResolutionOutcome::Applied));
+        assert_eq!(model.pending.len(), 1);
+    }
 }
 
 #[test]

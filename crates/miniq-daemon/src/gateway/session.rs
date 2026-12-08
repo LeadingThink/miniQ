@@ -23,6 +23,10 @@ mod pause_tests;
 mod streaming_tests;
 
 #[cfg(test)]
+#[path = "session/interaction_tests.rs"]
+mod interaction_tests;
+
+#[cfg(test)]
 #[path = "session/search_tests.rs"]
 mod search_tests;
 
@@ -141,19 +145,30 @@ pub(super) fn open(state: &AppState, raw: Option<Value>) -> Result<Value, RpcErr
         .store
         .list_queued_messages(&input.session_id)
         .map_err(store_err)?;
-    let approvals = state
+    let approval_requests = state
         .store
         .list_pending_approval_requests(&input.session_id)
-        .map_err(store_err)?
-        .into_iter()
-        .map(|request| {
-            json!({
-                "approval": request.approval,
-                "toolName": request.tool_name,
-                "input": request.input,
+        .map_err(store_err)?;
+    let approvals = {
+        let waiting = state.pending_approvals.lock().unwrap();
+        approval_requests
+            .into_iter()
+            // Persisted pending status alone does not mean a decision can be
+            // delivered: cancellation or another client may consume the waiter.
+            .filter(|request| {
+                waiting
+                    .get(&request.approval.id)
+                    .is_some_and(|sender| !sender.is_closed())
             })
-        })
-        .collect::<Vec<_>>();
+            .map(|request| {
+                json!({
+                    "approval": request.approval,
+                    "toolName": request.tool_name,
+                    "input": request.input,
+                })
+            })
+            .collect::<Vec<_>>()
+    };
     let questions = state.pending_questions_for_session(&input.session_id);
     let streaming_text = state.streaming_text(&input.session_id);
     let streaming_reasoning = state

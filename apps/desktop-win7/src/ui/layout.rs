@@ -25,7 +25,8 @@ pub const SKILLS: usize = 1022;
 pub const SEARCH: usize = 1023;
 pub const THEME_TOGGLE: usize = 1024;
 
-pub const SIDEBAR_WIDTH: i32 = 256;
+pub const SIDEBAR_WIDTH: i32 = 320;
+pub const SESSION_ROW_HEIGHT: i32 = 44;
 pub const HEADER_HEIGHT: i32 = 56;
 pub const MIN_WIDTH: i32 = 880;
 pub const MIN_HEIGHT: i32 = 640;
@@ -98,8 +99,9 @@ pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
     let (w, h) = logical_size(width, height, dpi);
 
     let sb_pad = 16;
-    let sb_inner = SIDEBAR_WIDTH - sb_pad * 2; // 224
-    let stage_left = SIDEBAR_WIDTH + 20; // 276
+    let sb_inner = SIDEBAR_WIDTH - sb_pad * 2;
+    let sidebar_action_w = (sb_inner - 8) / 2;
+    let stage_left = SIDEBAR_WIDTH + 20;
     let stage_right = w - 20;
     let stage_w = stage_right - stage_left;
 
@@ -123,18 +125,24 @@ pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
 
     [
         // Left sidebar header & primary actions
-        (BRAND, sb_pad + 28, 16, 86, 30),
-        (SUBTITLE, sb_pad + 112, 22, 62, 20),
-        (THEME_TOGGLE, SIDEBAR_WIDTH - sb_pad - 48, 16, 48, 28),
-        (NEW, sb_pad, 60, sb_inner, 36),
-        (SEARCH, sb_pad, 104, 108, 32),
-        (SKILLS, sb_pad + 116, 104, 108, 32),
-        (SESSION_TITLE, sb_pad + 2, 148, 96, 22),
-        (REFRESH, sb_pad, 174, 68, 28),
-        (RENAME, sb_pad + 74, 174, 74, 28),
-        (DELETE, sb_pad + 154, 174, 70, 28),
-        (SESSIONS, 10, 210, SIDEBAR_WIDTH - 20, h - 226),
-        (EMPTY_SESSIONS, sb_pad + 8, 234, sb_inner - 16, 88),
+        (BRAND, sb_pad + 28, 16, 84, 30),
+        (SUBTITLE, sb_pad + 124, 22, 56, 20),
+        (THEME_TOGGLE, SIDEBAR_WIDTH - sb_pad - 96, 14, 96, 34),
+        (NEW, sb_pad, 66, sb_inner, 40),
+        (SEARCH, sb_pad, 116, sidebar_action_w, 34),
+        (
+            SKILLS,
+            sb_pad + sidebar_action_w + 8,
+            116,
+            sidebar_action_w,
+            34,
+        ),
+        (SESSION_TITLE, sb_pad + 2, 166, 96, 22),
+        (REFRESH, sb_pad, 194, 84, 32),
+        (RENAME, sb_pad + 92, 194, 100, 32),
+        (DELETE, sb_pad + 200, 194, 88, 32),
+        (SESSIONS, 10, 238, SIDEBAR_WIDTH - 20, h - 254),
+        (EMPTY_SESSIONS, sb_pad + 8, 258, sb_inner - 16, 88),
         // Right top header bar
         (MODEL_STATUS, model_x, 16, model_w, 24),
         (OLDER, older_x, 13, older_w, 30),
@@ -220,6 +228,39 @@ mod tests {
                 assert!(get(INPUT_HINT).x + get(INPUT_HINT).width < get(SEND).x);
                 assert!(get(SEND).y + get(SEND).height < get(STATUS).y);
             }
+        }
+    }
+
+    #[test]
+    fn sidebar_header_and_actions_have_room_for_chinese_labels_at_every_scale() {
+        for dpi in [96, 120, 144, 168, 192] {
+            let controls = bounds(scale(MIN_WIDTH, dpi), scale(MIN_HEIGHT, dpi), dpi);
+            let get = |id| controls.iter().find(|item| item.id == id).unwrap();
+            for (left, right) in [
+                (BRAND, SUBTITLE),
+                (SUBTITLE, THEME_TOGGLE),
+                (REFRESH, RENAME),
+                (RENAME, DELETE),
+            ] {
+                assert!(
+                    get(left).x + get(left).width + scale(8, dpi) <= get(right).x,
+                    "sidebar controls overlap at {dpi} DPI: {left} / {right}"
+                );
+            }
+            for id in [THEME_TOGGLE, REFRESH, RENAME, DELETE] {
+                assert!(
+                    get(id).width >= scale(84, dpi),
+                    "label is squeezed: {id} at {dpi} DPI"
+                );
+                assert!(get(id).height >= scale(32, dpi));
+            }
+            assert!(get(SESSIONS).width >= scale(300, dpi));
+            assert!(get(DELETE).y + get(DELETE).height + scale(12, dpi) <= get(SESSIONS).y);
+            assert_eq!(get(SEARCH).width, get(SKILLS).width);
+            assert_eq!(
+                get(NEW).x + get(NEW).width,
+                get(SKILLS).x + get(SKILLS).width
+            );
         }
     }
 

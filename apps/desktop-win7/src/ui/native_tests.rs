@@ -104,10 +104,11 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
         let transcript = state.transcript_text();
         assert_eq!(transcript, "【助手】\r\n安装已开始。\r\n\r\n");
         assert!(!transcript.contains("【助手】\r\n\r\n"));
+        let initial_mode = state.appearance.mode;
         state.toggle_theme(hwnd);
-        assert_eq!(state.appearance.mode, crate::ui::theme::ThemeMode::Dark);
+        assert_eq!(state.appearance.mode, initial_mode.toggle());
         state.toggle_theme(hwnd);
-        assert_eq!(state.appearance.mode, crate::ui::theme::ThemeMode::Light);
+        assert_eq!(state.appearance.mode, initial_mode);
         state.model.messages.clear();
         unsafe {
             SetWindowTextW(state.control(EDITOR), wide("original").as_ptr());

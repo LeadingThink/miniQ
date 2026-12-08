@@ -8,6 +8,7 @@ use crate::{
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 
 #[test]
 fn interaction_long_error_is_complete_in_scrollable_details_and_draft_survives() {
@@ -102,12 +103,13 @@ fn native_controls_resolve_over_local_websocket_and_retry() {
                 let request: Value = serde_json::from_str(&text).unwrap();
                 let result = match request["method"].as_str().unwrap() {
                     "session.list" => json!({"sessions":[]}),
+                    "session.open" => json!({"session":{"id":"s"},"approvals":[{"approval":{"id":"a"}}],"questions":[{"id":"q"}]}),
                     "approval.resolve" => {
+                        attempts += 1;
                         assert_eq!(
                             request["params"],
-                            json!({"approvalId":"a","decision":"approve"})
+                            json!({"approvalId":"a","decision":if attempts == 1 { "approve" } else { "reject" }})
                         );
-                        attempts += 1;
                         if attempts == 1 {
                             socket
                                 .send(Message::Text(
@@ -164,7 +166,11 @@ fn native_controls_resolve_over_local_websocket_and_retry() {
                 SetWindowTextW(window.state.control(ANSWER), wide("extra").as_ptr());
             }
         }
-        let button = if attempt == 2 { SUBMIT } else { APPROVE };
+        let button = match attempt {
+            0 => APPROVE,
+            1 => REJECT,
+            _ => SUBMIT,
+        };
         unsafe {
             SendMessageW(window.hwnd, WM_COMMAND, button, 0);
             SendMessageW(window.hwnd, WM_COMMAND, button, 0);
@@ -201,6 +207,9 @@ fn native_controls_resolve_over_local_websocket_and_retry() {
         if attempt == 0 {
             assert!(read(window.state.control(STATUS)).contains("完整错误"));
             assert!(read(window.state.control(DETAILS)).contains("retry test"));
+            for button in [APPROVE, REJECT] {
+                assert_ne!(unsafe { IsWindowEnabled(window.state.control(button)) }, 0);
+            }
         }
     }
     assert!(model.pending.is_empty());
@@ -211,4 +220,50 @@ fn native_controls_resolve_over_local_websocket_and_retry() {
     drop(window);
     drop(bridge);
     server.abort();
+}
+
+#[test]
+fn native_allow_and_deny_disable_each_other_and_remove_an_unavailable_request() {
+    for button in [APPROVE, REJECT] {
+        let mut window = InteractionWindow::new(null_mut()).unwrap();
+        let mut model = SessionInteraction::default();
+        model
+            .pending
+            .push(Pending::approval(json!({"approval":{"id":"a"}})).unwrap());
+        model.revision += 1;
+        window.sync(&model, true);
+        unsafe {
+            SendMessageW(window.hwnd, WM_COMMAND, button, 0);
+            SendMessageW(window.hwnd, WM_COMMAND, APPROVE, 0);
+            SendMessageW(window.hwnd, WM_COMMAND, REJECT, 0);
+        }
+        let action = window.actions.try_recv().unwrap();
+        assert_eq!(
+            action.answer,
+            if button == APPROVE {
+                "approve"
+            } else {
+                "reject"
+            }
+        );
+        assert!(window.actions.try_recv().is_err());
+        for id in [APPROVE, REJECT] {
+            assert_eq!(unsafe { IsWindowEnabled(window.state.control(id)) }, 0);
+        }
+        let token = model.begin(action.generation, &action.key).unwrap();
+        model.finish(
+            &token,
+            Ok(crate::interaction::ResolutionOutcome::Unavailable),
+        );
+        window.sync(&model, true);
+        assert!(read(window.state.control(STATUS)).contains("已失效或已处理"));
+        assert!(read(window.state.control(DETAILS)).contains("没有待处理请求"));
+        for id in [APPROVE, REJECT] {
+            assert_eq!(unsafe { IsWindowEnabled(window.state.control(id)) }, 0);
+            unsafe {
+                SendMessageW(window.hwnd, WM_COMMAND, id, 0);
+            }
+        }
+        assert!(window.actions.try_recv().is_err());
+    }
 }

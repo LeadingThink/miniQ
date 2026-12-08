@@ -10,7 +10,7 @@ use windows_sys::Win32::{
     Foundation::{HWND, RECT},
     Graphics::Gdi::*,
     UI::{
-        Controls::{DRAWITEMSTRUCT, MEASUREITEMSTRUCT, ODT_BUTTON, ODT_LISTBOX},
+        Controls::{DRAWITEMSTRUCT, ODT_BUTTON, ODT_LISTBOX},
         WindowsAndMessaging::*,
     },
 };
@@ -150,14 +150,6 @@ impl Window {
             }
             _ => 0,
         }
-    }
-
-    pub(super) unsafe fn measure_item(&self, mis: &mut MEASUREITEMSTRUCT) -> isize {
-        if mis.CtlType == ODT_LISTBOX && mis.CtlID as usize == SESSIONS {
-            mis.itemHeight = layout::scale(38, self.appearance.dpi) as u32;
-            return 1;
-        }
-        0
     }
 }
 

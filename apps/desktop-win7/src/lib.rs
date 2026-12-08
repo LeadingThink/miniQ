@@ -9,6 +9,7 @@ pub mod input;
 #[cfg(windows)]
 pub mod install;
 pub mod interaction;
+mod interaction_rpc;
 pub mod model_settings;
 pub mod platform;
 pub mod preview;

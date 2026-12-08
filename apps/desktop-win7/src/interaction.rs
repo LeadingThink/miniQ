@@ -223,6 +223,13 @@ pub struct Resolution {
     pub key: Key,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResolutionOutcome {
+    Applied,
+    /// The refreshed snapshot no longer offers this request; no decision is inferred.
+    Unavailable,
+}
+
 pub fn resolve_params(key: &Key, answer: &str) -> Result<(&'static str, Value), String> {
     if key.question {
         if answer.trim().is_empty() {
@@ -374,14 +381,20 @@ impl SessionInteraction {
             key: key.clone(),
         })
     }
-    pub fn finish(&mut self, token: &Resolution, result: Result<(), String>) {
+    pub fn finish(&mut self, token: &Resolution, result: Result<ResolutionOutcome, String>) {
         if token.generation != self.generation
             || self.attempts.get(&token.key) != Some(&token.attempt)
         {
             return;
         }
         match result {
-            Ok(()) => self.remove(token.key.clone()),
+            Ok(outcome) => {
+                self.remove(token.key.clone());
+                if outcome == ResolutionOutcome::Unavailable {
+                    self.feedback =
+                        "该请求已失效或已处理，已移除；如需继续，请重新发起任务。".into();
+                }
+            }
             Err(error) => {
                 self.attempts.remove(&token.key);
                 if let Some(pending) = self.pending.iter_mut().find(|p| p.key == token.key) {

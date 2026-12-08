@@ -385,7 +385,7 @@ pub unsafe fn draw_session_item(
     }
 
     canvas.fill_rect(full, palette.sidebar);
-    let pad_y = scale(2, dpi);
+    let pad_y = scale(4, dpi);
     let card = RECT {
         left: scale(2, dpi),
         top: pad_y,

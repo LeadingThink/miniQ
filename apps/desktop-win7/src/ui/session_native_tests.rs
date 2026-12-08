@@ -8,6 +8,9 @@ use std::{
 };
 use tokio_tungstenite::tungstenite::Message;
 
+#[path = "sidebar_native_tests.rs"]
+mod sidebar_tests;
+
 struct Fixture {
     state: Box<Window>,
     hwnd: HWND,
