@@ -112,6 +112,22 @@ The current release pipeline publishes signed desktop installers and Tauri updat
 
 Never print or expose `RELEASES_TOKEN`, `TAURI_SIGNING_PRIVATE_KEY`, or `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
+## Windows 7 Release Workflow
+
+miniQ Legacy targets Windows 7 SP1 x64. Its source, version, and workflow live on the `win7` branch of `LeadingThink/miniQ`. The workflow is `.github/workflows/release-win7.yml` on that branch. Win7 releases use tags of the form `win7-v<version>` and publish as prereleases in `LeadingThink/miniQ-releases` with `--latest=false`. The standard desktop workflow owns the GitHub and Qiniu updater manifests.
+
+1. Follow the release authorization and execution rules above. If the user asks to release the standard desktop version first, verify that it has been published before pushing the Win7 release tag.
+
+2. Fetch `origin/win7` and the existing tags. Review the intended changes on `win7` and use a separate worktree if needed to preserve work on `main`. Choose an unused Win7 version. Keep `apps/desktop-win7/Cargo.toml`, the corresponding package entry in `apps/desktop-win7/Cargo.lock`, and `AppVersion` in `apps/desktop-win7/installer/miniq-win7.iss` in sync.
+
+3. Review the diff, run `git diff --check`, and push the intended commit to `origin/win7`. A branch push runs the build and uploads the `miniq-legacy-win7-x64` Actions artifact. Check that the build succeeds for the intended commit before tagging. CI tests the client and runs `apps/desktop-win7/installer/build-win7.ps1` on `windows-2022`. The script uses the workflow's pinned Rust nightly with `rust-src` and `-Z build-std` for `x86_64-win7-windows-msvc`, builds the daemon with `--no-default-features`, and bundles both executables with Inno Setup 6.4.3.
+
+4. Create and push a new annotated `win7-v<version>` tag on that exact commit. The tag push runs the build again and triggers the publish job after a successful build. Monitor the tagged run with `gh run watch <run-id> --repo LeadingThink/miniQ --exit-status` and check that its `headSha` matches the intended commit.
+
+5. Verify the public prerelease at `https://github.com/LeadingThink/miniQ-releases/releases/tag/win7-v<version>`. Check that the release is published, that `miniq-legacy-win7-setup.exe` and `miniq-legacy-win7-setup.exe.sha256` are present, that the publish job passed SHA-256 verification, and that the installer URL responds successfully after redirects. Report the source commit, tag, workflow URL, release URL, and direct installer link at `https://github.com/LeadingThink/miniQ-releases/releases/download/win7-v<version>/miniq-legacy-win7-setup.exe`.
+
+6. Report Windows 7 SP1 testing separately. The hosted runner verifies compilation, tests, and packaging on a modern Windows system. Claim Win7 compatibility only after testing the exact published installer on Windows 7 SP1 x64, including installation, daemon startup, and a chat round trip.
+
 ## iOS TestFlight And App Store Workflow
 
 The iOS app uses bundle identifier `com.leadingthink.miniq`. GitHub Actions builds on a macOS runner, signs the archive, exports the IPA, and uploads it to App Store Connect through `.github/workflows/ios-testflight.yml`. A TestFlight upload does not create a Git tag, GitHub Release, desktop update, or App Store review submission.
