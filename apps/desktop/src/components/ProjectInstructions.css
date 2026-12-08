@@ -1,0 +1,273 @@
+.settings-section.project-instructions {
+  container-name: project-instructions;
+  container-type: inline-size;
+  min-width: 0;
+  gap: var(--space-4);
+  padding-top: 0;
+}
+
+.project-instructions .instructions-heading {
+  gap: var(--space-3);
+  min-height: 36px;
+  font-size: var(--font-callout);
+}
+
+.instructions-heading-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  color: var(--accent);
+}
+
+.project-instructions .instructions-reload {
+  flex: none;
+  min-height: 32px;
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.project-instructions .settings-section-description {
+  margin: 0;
+  color: var(--text-mid);
+  line-height: 1.75;
+}
+
+.project-instructions .settings-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(72px, 0.5fr);
+  margin: 0;
+  padding: var(--space-4) 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.project-instructions .settings-metrics > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-4);
+}
+
+.project-instructions .settings-metrics > div + div {
+  border-left: 1px solid var(--hairline);
+}
+
+.project-instructions .settings-metrics dt {
+  color: var(--text-dim);
+  font-size: var(--font-caption);
+  line-height: 1.4;
+}
+
+.project-instructions .settings-metrics dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-footnote);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.project-instructions .settings-metrics dd[title] {
+  font-family: var(--font-mono);
+  font-size: var(--font-caption);
+  font-weight: 400;
+}
+
+.project-instructions .settings-file-list {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-instructions .settings-file-list li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  line-height: 1.6;
+}
+
+.project-instructions .settings-file-list svg {
+  margin-top: 2px;
+  color: var(--text-dim);
+}
+
+.project-instructions .settings-file-list code {
+  min-width: 0;
+  color: var(--text-mid);
+  font-size: var(--font-caption);
+  overflow-wrap: anywhere;
+}
+
+.instructions-file-size {
+  color: var(--text-dim);
+  font-size: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.project-instructions .instructions-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.instructions-editor-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--hairline);
+  color: var(--text);
+  font-size: var(--font-footnote);
+  font-weight: 600;
+}
+
+.instructions-editor-heading svg {
+  flex: none;
+  color: var(--text-dim);
+}
+
+.project-instructions .settings-code-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: clamp(280px, 40vh, 400px);
+  min-height: 220px;
+  margin: 0;
+  padding: var(--space-4);
+  resize: vertical;
+  border: 0;
+  border-radius: 0;
+  background: var(--control-bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-footnote);
+  font-weight: 400;
+  line-height: 1.8;
+  tab-size: 2;
+}
+
+.project-instructions .instructions-editor:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--focus-shadow);
+}
+
+.project-instructions .settings-code-input:focus {
+  outline: none;
+}
+
+.project-instructions .settings-code-input:disabled {
+  color: var(--text-dim);
+}
+
+.project-instructions .instructions-editor small {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--hairline);
+  color: var(--text-dim);
+  font-size: var(--font-caption);
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.project-instructions .settings-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-mid);
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.project-instructions .settings-checkbox input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+
+.project-instructions .settings-actions {
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.project-instructions .settings-actions .ui-button {
+  min-width: 88px;
+}
+
+.instructions-notice {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg));
+  color: var(--text-mid);
+  font-size: var(--font-footnote);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+@container project-instructions (max-width: 560px) {
+  .project-instructions .settings-metrics {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: var(--space-4);
+    gap: var(--space-4);
+  }
+
+  .project-instructions .settings-metrics > div {
+    padding: 0;
+  }
+
+  .project-instructions .settings-metrics > div:first-child {
+    grid-column: 1 / -1;
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .project-instructions .settings-metrics > div + div {
+    border-left: 0;
+  }
+
+  .project-instructions .settings-file-list li {
+    gap: var(--space-1) var(--space-2);
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+
+  .instructions-file-size {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+@media (pointer: coarse) {
+  .project-instructions .ui-button {
+    min-height: 44px;
+  }
+
+  .project-instructions .settings-checkbox {
+    min-height: 44px;
+  }
+}

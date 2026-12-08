@@ -1,7 +1,9 @@
-import { FileText, RefreshCw } from "lucide-react";
+import { FileText, RefreshCw, Save } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage } from "../errorMessage";
 import type { RpcClient } from "../rpc";
+import { Button } from "./ui/Button";
+import "./ProjectInstructions.css";
 
 interface InstructionFileView {
   path: string;
@@ -93,9 +95,9 @@ export function ProjectInstructions({
 
   if (!workspaceId) {
     return (
-      <section className="settings-section">
-        <div className="settings-section-title">
-          <FileText size={15} />
+      <section className="settings-section project-instructions">
+        <div className="settings-section-title instructions-heading">
+          <span className="instructions-heading-icon" aria-hidden="true"><FileText size={18} /></span>
           <span>项目指令</span>
         </div>
         <p className="settings-section-description">先打开一个项目，再编辑它的 AGENTS.md。</p>
@@ -108,14 +110,14 @@ export function ProjectInstructions({
     settings && settings.maxBytes > 0 ? Math.min(100, (view!.totalBytes / settings.maxBytes) * 100) : 0;
 
   return (
-    <section className="settings-section">
-      <div className="settings-section-title">
-        <FileText size={15} />
+    <section className="settings-section project-instructions">
+      <div className="settings-section-title instructions-heading">
+        <span className="instructions-heading-icon" aria-hidden="true"><FileText size={18} /></span>
         <span>项目指令</span>
-        <button type="button" className="settings-inline-action" disabled={loading || saving} onClick={() => void load()}>
-          <RefreshCw size={14} />
+        <Button variant="secondary" size="sm" className="instructions-reload" icon={<RefreshCw size={14} />}
+          disabled={loading || saving} onClick={() => void load()}>
           <span>重新读取</span>
-        </button>
+        </Button>
       </div>
       <p className="settings-section-description">
         项目根目录到当前工作目录之间的 AGENTS.md 会自动进入每次对话的上下文。越靠近工作目录的文件越晚读取，冲突时覆盖前面的内容。
@@ -139,16 +141,17 @@ export function ProjectInstructions({
       </dl>
 
       {settings && !settings.enabled && (
-        <p role="status">项目指令读取已关闭，下面的内容不会进入上下文。</p>
+        <p className="instructions-notice" role="status">项目指令读取已关闭，下面的内容不会进入上下文。</p>
       )}
-      {budgetUsed >= 100 && <p role="status">已达到字节上限，超出部分会被截断并标注。</p>}
+      {budgetUsed >= 100 && <p className="instructions-notice" role="status">已达到字节上限，超出部分会被截断并标注。</p>}
 
       {view && view.files.length > 0 && (
-        <ul className="settings-file-list">
+        <ul className="settings-file-list" role="list">
           {view.files.map((file) => (
             <li key={file.path}>
+              <FileText size={15} aria-hidden="true" />
               <code title={file.path}>{file.path}</code>
-              <span>
+              <span className="instructions-file-size">
                 {file.bytes} 字节{file.truncated ? "（已截断）" : ""}
               </span>
             </li>
@@ -156,10 +159,14 @@ export function ProjectInstructions({
         </ul>
       )}
 
-      <label htmlFor="project-instructions">
-        编辑 {settings?.filenames?.[1] ?? "AGENTS.md"}
+      <label htmlFor="project-instructions" className="instructions-editor">
+        <span className="instructions-editor-heading">
+          <FileText size={14} aria-hidden="true" />
+          编辑 {settings?.filenames?.[1] ?? "AGENTS.md"}
+        </span>
         <textarea
           id="project-instructions"
+          aria-describedby="instructions-editor-hint"
           className="settings-code-input"
           spellCheck={false}
           rows={18}
@@ -170,7 +177,7 @@ export function ProjectInstructions({
             setDirty(true);
           }}
         />
-        <small>保存到项目根目录。清空后保存会删除该文件。</small>
+        <small id="instructions-editor-hint">保存到项目根目录。清空后保存会删除该文件。</small>
       </label>
 
       <label htmlFor="instructions-force" className="settings-checkbox">
@@ -184,12 +191,12 @@ export function ProjectInstructions({
       </label>
 
       <div className="settings-actions">
-        <button type="button" disabled={loading || saving || !dirty} onClick={() => void save()}>
+        <Button icon={<Save size={14} />} disabled={loading || saving || !dirty} onClick={() => void save()}>
           {saving ? "正在保存…" : "保存"}
-        </button>
+        </Button>
       </div>
-      {status && <p role="status">{status}</p>}
-      {view?.truncated && <p role="status">预览已截断，完整内容请打开文件查看。</p>}
+      {status && <p className="instructions-notice" role="status">{status}</p>}
+      {view?.truncated && <p className="instructions-notice" role="status">预览已截断，完整内容请打开文件查看。</p>}
     </section>
   );
 }
