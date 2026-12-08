@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createRef } from "react";
 import { SessionModelSurface } from "./SessionModelSurface";
@@ -98,4 +98,56 @@ it.each([
     boundary - 16,
   );
   browser.remove();
+});
+
+it.each([
+  { height: 800, triggerTop: 480, placement: "below" as const, below: false, available: 454 },
+  { height: 1000, triggerTop: 600, placement: "below" as const, below: false, available: 574 },
+  { height: 900, triggerTop: 80, placement: "below" as const, below: true, available: 770 },
+  { height: 900, triggerTop: 80, placement: "above" as const, below: true, available: 770 },
+  { height: 600, triggerTop: 300, placement: "below" as const, below: false, available: 274 },
+])("uses the roomier side for a $placement picker at $triggerTop in a $height px window", ({
+  height, triggerTop, placement, below, available,
+}) => {
+  vi.stubGlobal("innerHeight", height);
+  const trigger = document.createElement("button");
+  vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(bounds(300, triggerTop, 120, 24));
+  const triggerRef = createRef<HTMLButtonElement>();
+  triggerRef.current = trigger;
+  render(
+    <SessionModelSurface mobile={false} trigger={triggerRef} placement={placement} onClose={() => undefined}>
+      <div className="session-model-popover">Models</div>
+    </SessionModelSurface>,
+  );
+  const portal = document.querySelector<HTMLElement>(".session-model-surface-portal")!;
+  expect(portal.style.getPropertyValue("--model-picker-max-height")).toBe(`${available}px`);
+  expect(portal.style.top).toBe(`${below ? triggerTop + 34 : triggerTop - 10}px`);
+  expect(portal.style.transform).toBe(below ? "" : "translateY(-100%)");
+  const panelHeight = Math.min(520, available);
+  const panelTop = Number.parseFloat(portal.style.top) - (below ? 0 : panelHeight);
+  expect(panelTop).toBeGreaterThanOrEqual(16);
+  expect(panelTop + panelHeight).toBeLessThanOrEqual(height - 16);
+});
+
+it("updates the model list height and direction after scrolling or resizing", () => {
+  vi.stubGlobal("innerHeight", 900);
+  const trigger = document.createElement("button");
+  const measure = vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(bounds(300, 80, 120, 24));
+  const triggerRef = createRef<HTMLButtonElement>();
+  triggerRef.current = trigger;
+  render(
+    <SessionModelSurface mobile={false} trigger={triggerRef} placement="below" onClose={() => undefined}>
+      <div className="session-model-popover">Models</div>
+    </SessionModelSurface>,
+  );
+  const portal = document.querySelector<HTMLElement>(".session-model-surface-portal")!;
+  expect(portal.style.transform).toBe("");
+  measure.mockReturnValue(bounds(300, 600, 120, 24));
+  fireEvent.scroll(window);
+  expect(portal.style.transform).toBe("translateY(-100%)");
+  expect(portal.style.getPropertyValue("--model-picker-max-height")).toBe("574px");
+  vi.stubGlobal("innerHeight", 1400);
+  fireEvent.resize(window);
+  expect(portal.style.transform).toBe("");
+  expect(portal.style.getPropertyValue("--model-picker-max-height")).toBe("750px");
 });

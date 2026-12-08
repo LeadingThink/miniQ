@@ -23,6 +23,7 @@ it.each([false, true])("defers remote model requests until their controls are vi
   const signals = new Map<string, AbortSignal>();
   const call = vi.fn((method: string, _params?: unknown, options?: { signal: AbortSignal }) => {
     if (options?.signal) signals.set(method, options.signal);
+    if (method === "media.preferences.get") return Promise.resolve({ image: "", video: "", speech: "", music: "" });
     if (method === "model.list") return Promise.resolve({ models: ["gpt-test"] });
     if (method === "model.describe") {
       descriptionSignal = options?.signal;

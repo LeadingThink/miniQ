@@ -9,13 +9,21 @@ import { DEFAULT_MODEL_ID, DEFAULT_MODEL_SETTINGS } from "../modelSelection";
 beforeEach(() => window.localStorage.clear());
 afterEach(cleanup);
 
+function modelCall(handler: (method: string) => Promise<unknown>) {
+  return vi.fn((method: string) => {
+    if (method === "media.preferences.get") return Promise.resolve({ image: "", video: "", speech: "", music: "" });
+    if (method === "media.capabilities") return Promise.resolve({ configured: false, snapshot: null });
+    return handler(method);
+  });
+}
+
 function openPicker() {
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
   fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
 }
 
-it("opens the catalog at the current model and switches on click", async () => {
-  const call = vi.fn((method: string) => {
+it("opens at the current model and saves explicit choices on Done", async () => {
+  const call = modelCall((method: string) => {
     if (method === "model.list") {
       return Promise.resolve({
         models: ["gpt-5.6-sol", "claude-sonnet", "deepseek-chat"],
@@ -77,6 +85,7 @@ it("opens the catalog at the current model and switches on click", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(screen.getByRole("option", { name: "claude-sonnet" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
       model: "claude-sonnet",
@@ -156,7 +165,7 @@ it("shows multimodal entries at the first level and persists a selection in the 
 });
 
 it("filters the model catalog as the user types and closes on Escape", async () => {
-  const call = vi.fn((method: string) =>
+  const call = modelCall((method: string) =>
     method === "model.list"
       ? Promise.resolve({ models: ["gpt-5.6-sol", "claude-sonnet", "gpt-image-2"] })
       : Promise.resolve({ model: "gpt-5.6-sol", apiProtocol: "responses", reasoningEfforts: [] }),
@@ -191,7 +200,7 @@ it("filters the model catalog as the user types and closes on Escape", async () 
 
 it("groups desktop models by provider and keeps favorites available", async () => {
   const client = {
-    call: vi.fn((method: string) =>
+    call: modelCall((method: string) =>
       method === "model.list"
         ? Promise.resolve({ models: ["gpt-5.6-sol", "claude-sonnet", "deepseek-chat", "custom-model"] })
         : Promise.resolve({ reasoningEfforts: [] }),
@@ -233,7 +242,7 @@ it("groups desktop models by provider and keeps favorites available", async () =
 
 it("shows availability statistics beside every desktop model", async () => {
   const client = {
-    call: vi.fn((method: string) => {
+    call: modelCall((method: string) => {
       if (method === "model.list") return Promise.resolve({ models: ["gpt-5.6-sol", "gpt-6-luna"] });
       if (method === "model.intelligence")
         return Promise.resolve({
@@ -284,7 +293,7 @@ it("shows availability statistics beside every desktop model", async () => {
 
 it("keeps model selection available when performance statistics fail", async () => {
   const client = {
-    call: vi.fn((method: string) => {
+    call: modelCall((method: string) => {
       if (method === "model.list") return Promise.resolve({ models: ["gpt-5.6-sol", "gpt-6-luna"] });
       if (method === "model.intelligence") return Promise.reject(new Error("offline"));
       if (method === "model.performance") return Promise.reject(new Error("offline"));
@@ -307,12 +316,13 @@ it("keeps model selection available when performance statistics fail", async () 
   const option = await screen.findByRole("option", { name: "gpt-6-luna" });
   expect(screen.getByLabelText("gpt-6-luna 暂无可用性统计")).toBeTruthy();
   fireEvent.click(option);
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-6-luna" })));
 });
 
 it("keeps the desktop panel during a pending save and supports retry after failure", async () => {
   const client = {
-    call: vi.fn((method: string) =>
+    call: modelCall((method: string) =>
       Promise.resolve(method === "model.list" ? { models: ["gpt-test", "claude-test"] } : { reasoningEfforts: [] }),
     ),
   } as unknown as RpcClient;
@@ -340,6 +350,7 @@ it("keeps the desktop panel during a pending save and supports retry after failu
   await screen.findByRole("button", { name: "Anthropic" });
   fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(await screen.findByRole("option", { name: "claude-test" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   view.rerender(<SessionModelControls client={client} model={{ ...model, pending: true }} busy={false} />);
   const panel = document.querySelector(".session-model-popover");
   expect(panel?.getAttribute("aria-busy")).toBe("true");
@@ -347,13 +358,14 @@ it("keeps the desktop panel during a pending save and supports retry after failu
   view.rerender(<SessionModelControls client={client} model={{ ...model, error: "save failed" }} busy={false} />);
   expect(screen.getByRole("alert").textContent).toContain("save failed");
   fireEvent.click(screen.getByRole("option", { name: "claude-test" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(update).toHaveBeenCalledTimes(2);
 });
 
 it("never turns search text into a selectable model or submits it", async () => {
   const client = {
-    call: vi.fn((method: string) =>
+    call: modelCall((method: string) =>
       method === "model.list"
         ? Promise.resolve({ models: ["gpt-5.6-sol"] })
         : Promise.resolve({ model: "gpt-5.6-sol", apiProtocol: "responses", reasoningEfforts: [] }),
@@ -377,6 +389,7 @@ it("never turns search text into a selectable model or submits it", async () => 
   fireEvent.keyDown(input, { key: "Enter" });
   expect(model.update).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
       model: "gpt-5.6-sol",
@@ -408,7 +421,7 @@ it("marks the hero model picker to open below its trigger", () => {
 
 it.each([[[]], [["other-model"]]])("never applies a model the catalog does not list when it is %j", async (models) => {
   const client = {
-    call: vi.fn(async (method: string) => (method === "model.list" ? { models } : { reasoningEfforts: [] })),
+    call: modelCall(async (method: string) => (method === "model.list" ? { models } : { reasoningEfforts: [] })),
   } as unknown as RpcClient;
   const update = vi.fn();
   const model = {
@@ -424,6 +437,10 @@ it.each([[[]], [["other-model"]]])("never applies a model the catalog does not l
   openPicker();
   await waitFor(() => expect(screen.queryByText("正在读取模型列表")).toBeNull());
   expect(screen.queryByRole("option", { name: "missing-model" })).toBeNull();
+  const done = screen.getByRole<HTMLButtonElement>("button", { name: "完成" });
+  expect(done.disabled).toBe(true);
+  fireEvent.click(done);
+  expect(update).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
   await waitFor(() =>
     expect(update).toHaveBeenCalledWith({ model: DEFAULT_MODEL_ID, apiProtocol: "auto", reasoningEffort: null }),

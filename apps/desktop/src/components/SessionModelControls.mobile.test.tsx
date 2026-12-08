@@ -15,11 +15,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function setup() {
-  const call = vi.fn((method) => Promise.resolve(method === "model.list"
-    ? { models: ["gpt-5.6-sol", "claude-opus-very-long-model-name"] }
-    : method === "model.performance"
-      ? { windowHours: 72, models: { "gpt-5.6-sol": { availability: 100, throughput: 12.5, samples: 20, series: [] } } }
-      : { reasoningEfforts: ["low", "high"] }));
+  const call = vi.fn((method) => Promise.resolve(method === "media.preferences.get"
+    ? { image: "", video: "", speech: "", music: "" }
+    : method === "model.list"
+      ? { models: ["gpt-5.6-sol", "claude-opus-very-long-model-name"] }
+      : method === "model.performance"
+        ? { windowHours: 72, models: { "gpt-5.6-sol": { availability: 100, throughput: 12.5, samples: 20, series: [] } } }
+        : { reasoningEfforts: ["low", "high"] }));
   const client = { call } as unknown as RpcClient;
   const model = { settings: { ...DEFAULT_MODEL_SETTINGS }, effective: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol" },
     ready: true, pending: false, error: null, update: vi.fn().mockResolvedValue(undefined), reload: vi.fn(),

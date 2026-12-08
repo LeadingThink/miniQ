@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RpcClient } from "../rpc";
 import type { useSessionModel } from "../hooks/useSessionModel";
@@ -59,18 +59,23 @@ it("shows the provider default when reasoning levels are unavailable", async () 
   expect(model.update).not.toHaveBeenCalled();
 });
 
-it("previews a different model and applies its effort from the second-level footer", async () => {
+it("selects a model and effort without saving until Done", async () => {
   const { model } = setup(async (id) => ({ reasoningEfforts: id.startsWith("gpt") ? ["high"] : ["low"] }));
   openAgent();
   await screen.findByRole("option", { name: "minimax-m3" });
   fireEvent.click(screen.getByRole("button", { name: "OpenAI" }));
-  fireEvent.mouseEnter(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  expect(model.update).not.toHaveBeenCalled();
+  expect(screen.getByRole("option", { name: "gpt-5.6-sol" }).getAttribute("aria-selected")).toBe("true");
   const settings = screen.getByRole("group", { name: "模型设置" });
   const high = await within(settings).findByRole("button", { name: "高" });
   expect(settings.textContent).toContain("gpt-5.6-sol");
   fireEvent.mouseDown(high);
   expect(screen.getByRole("dialog", { name: "选择会话模型" })).toBeTruthy();
   fireEvent.click(high);
+  expect(high.getAttribute("aria-pressed")).toBe("true");
+  expect(model.update).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
       ...DEFAULT_MODEL_SETTINGS,
@@ -139,4 +144,78 @@ it("opens the catalog with the keyboard and searches all providers", async () =>
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "模型 ID" }));
   fireEvent.click(screen.getByRole("button", { name: "全部模型" }));
   expect(screen.getAllByRole("option")).toHaveLength(2);
+});
+
+it("keeps effort attached to the selected model across hover, focus and filtering", async () => {
+  const { model, call } = setup();
+  openAgent();
+  await screen.findByRole("option", { name: "minimax-m3" });
+  fireEvent.click(screen.getByRole("button", { name: "全部模型" }));
+  fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  const high = await screen.findByRole("button", { name: "高" });
+  fireEvent.click(high);
+  call.mockClear();
+  const other = screen.getByRole("option", { name: "minimax-m3" });
+  fireEvent.mouseEnter(other);
+  fireEvent.focus(other);
+  fireEvent.mouseLeave(other);
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "minimax" } });
+  expect(screen.getByRole("group", { name: "模型设置" }).textContent).toContain("gpt-5.6-sol");
+  expect(high.getAttribute("aria-pressed")).toBe("true");
+  expect(call).not.toHaveBeenCalled();
+  expect(model.update).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+  await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({
+    ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol", reasoningEffort: "high",
+  }));
+});
+
+it.each(["Enter", " "])("selects models explicitly with %j and resets effort for a different model", async (key) => {
+  const { model } = setup();
+  openAgent();
+  await screen.findByRole("option", { name: "minimax-m3" });
+  fireEvent.click(await screen.findByRole("button", { name: "高" }));
+  fireEvent.click(screen.getByRole("button", { name: "OpenAI" }));
+  const option = screen.getByRole("option", { name: "gpt-5.6-sol" });
+  fireEvent.keyDown(option, { key });
+  expect(option.getAttribute("aria-selected")).toBe("true");
+  expect((await screen.findByRole("button", { name: "默认" })).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "高" }));
+  fireEvent.keyDown(option, { key });
+  expect(screen.getByRole("button", { name: "高" }).getAttribute("aria-pressed")).toBe("true");
+  expect(model.update).not.toHaveBeenCalled();
+});
+
+it("discards unconfirmed desktop choices on close", async () => {
+  const { model } = setup();
+  openAgent();
+  await screen.findByRole("option", { name: "minimax-m3" });
+  fireEvent.click(screen.getByRole("button", { name: "OpenAI" }));
+  fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  fireEvent.click(await screen.findByRole("button", { name: "高" }));
+  fireEvent.click(screen.getByRole("button", { name: "关闭模型选择" }));
+  expect(model.update).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
+  openAgent();
+  expect(screen.getByRole("option", { name: "minimax-m3" }).getAttribute("aria-selected")).toBe("true");
+  expect((await screen.findByRole("button", { name: "默认" })).getAttribute("aria-pressed")).toBe("true");
+});
+
+it("ignores a late reasoning response for a previously selected model", async () => {
+  let resolvePrevious!: (value: unknown) => void;
+  const { model } = setup((id) => id.startsWith("gpt")
+    ? Promise.resolve({ reasoningEfforts: ["high"] })
+    : new Promise((resolve) => { resolvePrevious = resolve; }));
+  openAgent();
+  await screen.findByRole("option", { name: "minimax-m3" });
+  fireEvent.click(screen.getByRole("button", { name: "OpenAI" }));
+  fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  fireEvent.click(await screen.findByRole("button", { name: "高" }));
+  await act(async () => resolvePrevious({ reasoningEfforts: ["low"] }));
+  expect(screen.queryByRole("button", { name: "低" })).toBeNull();
+  expect(screen.getByRole("button", { name: "高" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+  await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({
+    ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol", reasoningEffort: "high",
+  }));
 });

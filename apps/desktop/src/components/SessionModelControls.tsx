@@ -1,5 +1,5 @@
-import { Check, ChevronDown, Cpu, RefreshCw } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, Cpu, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   DEFAULT_MODEL_SETTINGS,
   DEFAULT_MODEL_ID,
@@ -18,6 +18,7 @@ import { SessionModelSurface } from "./SessionModelSurface";
 import { SessionModelDesktopPicker } from "./SessionModelDesktopPicker";
 import { SessionModelMobilePicker } from "./SessionModelMobilePicker";
 import { SessionMediaModels } from "./SessionMediaModels";
+import { ReasoningEffortSlider } from "./ReasoningEffortSlider";
 import {
   mediaModelsForKind,
   type MediaCapabilitiesResult,
@@ -61,7 +62,7 @@ export function SessionModelControls({
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [editingMediaKind, setEditingMediaKind] = useState<MediaModelKind | null>(null);
   const [selectedModel, setSelectedModel] = useState("");
-  const [hovered, setHovered] = useState("");
+  const [expandedModel, setExpandedModel] = useState("");
   const [selectedEffort, setSelectedEffort] = useState<ReasoningEffort | null>(null);
   const [description, setDescription] = useState<ModelDescription | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
@@ -72,11 +73,10 @@ export function SessionModelControls({
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const descriptions = useRef(new Map<string, ModelDescription>());
-  const [popoverMaxHeight, setPopoverMaxHeight] = useState<number | null>(null);
   const disabled = busy || model.pending || !model.ready;
 
   const closeSubmenu = () => {
-    setHovered("");
+    setExpandedModel("");
     setEditingMediaKind(null);
     setDesktopKind(null);
   };
@@ -105,23 +105,6 @@ export function SessionModelControls({
     document.addEventListener("mousedown", handleOutsideMouseDown);
     return () => document.removeEventListener("mousedown", handleOutsideMouseDown);
   }, [open]);
-
-  useLayoutEffect(() => {
-    if (!open || mobile) {
-      setPopoverMaxHeight(null);
-      return;
-    }
-    const updatePopoverHeight = () => {
-      const trigger = triggerRef.current;
-      if (!trigger) return;
-      const bounds = trigger.getBoundingClientRect();
-      const availableHeight = placement === "below" ? window.innerHeight - bounds.bottom - 26 : bounds.top - 26;
-      setPopoverMaxHeight(Math.max(160, Math.floor(availableHeight)));
-    };
-    updatePopoverHeight();
-    window.addEventListener("resize", updatePopoverHeight);
-    return () => window.removeEventListener("resize", updatePopoverHeight);
-  }, [open, placement, mobile]);
 
   useEffect(() => {
     setSelectedModel(model.settings.model ?? model.effective?.model ?? "");
@@ -191,8 +174,8 @@ export function SessionModelControls({
     };
   }, [client, open, attempt, sessionId]);
 
-  // Model descriptions are cached while previewing reasoning levels in the catalog.
-  const describeTarget = catalogOpen && (!mobile || hovered) ? hovered || selectedModel : "";
+  // Only an explicit model selection changes the reasoning controls.
+  const describeTarget = catalogOpen && (!mobile || expandedModel) ? selectedModel : "";
   useEffect(() => {
     if (!describeTarget) return;
     const cached = descriptions.current.get(describeTarget);
@@ -293,35 +276,15 @@ export function SessionModelControls({
     }
   };
   const effortOptions = description?.reasoningEfforts ?? [];
-  const selectEffort = (id: string, effort: ReasoningEffort | null) => {
-    if (mobile) setSelectedEffort(effort);
-    else void applySelection(id, effort);
+  const selectModel = (id: string) => {
+    const effort = id === currentModel ? currentEffort : null;
+    setSelectedEffort(id === selectedModel ? selectedEffort : effort);
+    setSelectedModel(id);
+    if (mobile) {
+      setEditingMediaKind(null);
+      setExpandedModel(id);
+    }
   };
-
-  const effortList = (id: string) => (
-    <div className="model-picker-effort-options" role="group" aria-label="思考强度档位">
-      <button
-        type="button"
-        aria-pressed={id !== selectedModel || selectedEffort === null}
-        disabled={disabled}
-        onClick={() => selectEffort(id, null)}
-      >
-        默认
-      </button>
-      {effortOptions.map((effort) => (
-        <button
-          key={effort}
-          type="button"
-          aria-pressed={id === selectedModel && selectedEffort === effort}
-          disabled={disabled}
-          onClick={() => selectEffort(id, effort)}
-        >
-          {EFFORT_LABELS[effort]}
-          {id === selectedModel && selectedEffort === effort && <Check size={12} aria-hidden="true" />}
-        </button>
-      ))}
-    </div>
-  );
 
   const effortState =
     descriptionLoading || descriptionFor !== describeTarget ? (
@@ -336,7 +299,12 @@ export function SessionModelControls({
         </button>
       </div>
     ) : effortOptions.length ? (
-      effortList(hovered || selectedModel)
+      <ReasoningEffortSlider
+        options={effortOptions}
+        value={selectedEffort}
+        disabled={disabled}
+        onChange={setSelectedEffort}
+      />
     ) : (
       <p className="model-picker-status">该模型不支持调整</p>
     );
@@ -419,12 +387,10 @@ export function SessionModelControls({
                   if (kind !== desktopKind) {
                     setDesktopKind(kind);
                     setQuery("");
-                    setHovered("");
                   }
                 }}
                 models={orderedModels}
                 selectedModel={selectedModel}
-                previewModel={hovered || selectedModel}
                 query={query}
                 onQuery={setQuery}
                 disabled={disabled}
@@ -432,8 +398,8 @@ export function SessionModelControls({
                 loading={loading}
                 error={catalogError}
                 onRetry={() => setAttempt((value) => value + 1)}
-                onPreview={setHovered}
-                onSelect={(id) => void applySelection(id, id === currentModel ? currentEffort : null)}
+                onSelect={selectModel}
+                onDone={() => void applySelection(selectedModel, selectedEffort)}
                 performance={performance}
                 intelligence={intelligence}
                 effort={effortState}
@@ -441,7 +407,6 @@ export function SessionModelControls({
                 onClose={() => setOpen(false)}
                 onRestore={() => void restoreDefault()}
                 modelError={modelError}
-                maxHeight={popoverMaxHeight}
               />
             </div>
           ) : (
@@ -449,7 +414,7 @@ export function SessionModelControls({
               ref={panelRef}
               models={visibleModels}
               selectedModel={selectedModel}
-              expandedModel={hovered}
+              expandedModel={expandedModel}
               query={query}
               onQuery={(value) => {
                 setQuery(value);
@@ -466,14 +431,7 @@ export function SessionModelControls({
               modelError={modelError}
               onClose={() => setOpen(false)}
               onCollapse={closeSubmenu}
-              onSelect={(id) => {
-                closeSubmenu();
-                // Defer saving until Done; keep the effort when reselecting a model.
-                const effort = id === currentModel ? currentEffort : null;
-                setSelectedEffort(id === selectedModel ? selectedEffort : effort);
-                setSelectedModel(id);
-                setHovered(id);
-              }}
+              onSelect={selectModel}
               onRetry={() => setAttempt((value) => value + 1)}
               onRestore={() => void restoreDefault()}
               onDone={() => void applySelection(selectedModel, selectedEffort)}

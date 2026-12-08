@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupModelIds, MODEL_FAVORITES_STORAGE_KEY, readFavoriteModelIds, writeFavoriteModelIds } from "./modelPickerCatalog";
+import { groupModelIds, modelProvider, MODEL_FAVORITES_STORAGE_KEY, readFavoriteModelIds, writeFavoriteModelIds } from "./modelPickerCatalog";
 
 describe("model picker catalog", () => {
   it("groups models by provider while preserving their catalog order", () => {
@@ -37,6 +37,36 @@ describe("model picker catalog", () => {
     expect(groupModelIds(["gpt-5.6-sol"])).toEqual([
       { category: "openai", label: "OpenAI", models: ["gpt-5.6-sol"] },
     ]);
+  });
+
+  it.each([
+    ["flux-2-turbo", "blackforestlabs"],
+    ["black-forest-labs/FLUX.1-dev", "blackforestlabs"],
+    ["bfl/flux-2-pro", "blackforestlabs"],
+    ["gpt-image-2.6-flare", "openai"],
+    ["dall-e-3", "openai"],
+    ["sora-2", "openai"],
+    ["tts-1-hd", "openai"],
+    ["imagen-4", "google"],
+    ["veo-3.1", "google"],
+    ["grok-imagine-image", "xai"],
+    ["grok-imagine-video-1.5", "xai"],
+    ["grok-tts", "xai"],
+    ["midjourney", "midjourney"],
+    ["MIDJOURNEY-v7", "midjourney"],
+    ["minimax-h3-image", "minimax"],
+    ["suno-v6", "suno"],
+    ["suno/suno-v5", "suno"],
+    ["custom-image", "other"],
+    ["fluxer-custom", "other"],
+  ])("identifies the provider of multimodal model %s", (id, provider) => {
+    expect(modelProvider(id)).toBe(provider);
+  });
+
+  it("keeps distinct image and music providers out of Other", () => {
+    const groups = groupModelIds(["flux-2-turbo", "midjourney", "suno-v6", "custom-image"]);
+    expect(groups.map(({ category }) => category)).toEqual(["blackforestlabs", "midjourney", "suno", "other"]);
+    expect(groups.at(-1)?.models).toEqual(["custom-image"]);
   });
 
   it("round-trips favorite model IDs through storage", () => {

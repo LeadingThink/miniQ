@@ -52,6 +52,8 @@ it("applies the picked model globally from a new conversation", async () => {
   expect(trigger.textContent).toContain("默认");
   fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(screen.getByRole("option", { name: "claude-test" }));
+  expect(call.mock.calls.some(([method]) => method === "model.update")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(trigger.textContent).toContain("claude-test");
   expect(trigger.textContent).not.toContain("默认");
@@ -70,12 +72,14 @@ it("waits for the save, shows failure, and closes only after a successful retry"
   const { call } = setup("session-a", save);
   const trigger = await openPicker();
   fireEvent.click(screen.getByRole("option", { name: DEFAULT_MODEL_ID }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(document.querySelector(".session-model-popover")?.getAttribute("aria-busy")).toBe("true"));
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   await act(async () => reject(new Error("save failed")));
   expect(screen.getByRole("alert").textContent).toContain("save failed");
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(screen.getByRole("option", { name: DEFAULT_MODEL_ID }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(save).toHaveBeenCalledTimes(2);
   expect(call).toHaveBeenLastCalledWith("model.update", {

@@ -10,13 +10,16 @@ export type ModelProvider =
   | "moonshot"
   | "zhipu"
   | "minimax"
+  | "blackforestlabs"
+  | "midjourney"
+  | "suno"
   | "other";
 export type ModelPickerCategory = "favorites" | ModelProvider;
 
 export const MODEL_FAVORITES_STORAGE_KEY = "miniq.model-picker.favorites.v1";
 
 export interface ModelPickerGroup {
-  category: ModelPickerCategory;
+  category: ModelProvider;
   label: string;
   models: string[];
 }
@@ -29,9 +32,9 @@ const PROVIDERS: Array<{
   namespaces: string[];
   families: RegExp;
 }> = [
-  { category: "openai", label: "OpenAI", namespaces: ["openai"], families: /^(?:gpt|chatgpt|o[134])(?:[-_.\d]|$)/ },
+  { category: "openai", label: "OpenAI", namespaces: ["openai"], families: /^(?:gpt|chatgpt|o[134]|dall-e|sora|tts)(?:[-_.\d]|$)/ },
   { category: "anthropic", label: "Anthropic", namespaces: ["anthropic"], families: /^claude(?:[-_.\d]|$)/ },
-  { category: "google", label: "Google Gemini", namespaces: ["google", "google-vertex"], families: /^(?:gemini|gemma)(?:[-_.\d]|$)/ },
+  { category: "google", label: "Google Gemini", namespaces: ["google", "google-vertex"], families: /^(?:gemini|gemma|imagen|veo)(?:[-_.\d]|$)/ },
   { category: "deepseek", label: "DeepSeek", namespaces: ["deepseek", "deepseek-ai"], families: /^deepseek(?:[-_.\d]|$)/ },
   { category: "xai", label: "xAI", namespaces: ["xai", "x-ai"], families: /^grok(?:[-_.\d]|$)/ },
   { category: "alibaba", label: "阿里云", namespaces: ["alibaba", "alibaba-cloud", "qwen"], families: /^(?:qwen|qwq)(?:[-_.\d]|$)/ },
@@ -40,6 +43,9 @@ const PROVIDERS: Array<{
   { category: "moonshot", label: "月之暗面", namespaces: ["moonshot", "moonshotai"], families: /^(?:kimi|moonshot)(?:[-_.\d]|$)/ },
   { category: "zhipu", label: "智谱 AI", namespaces: ["zhipu", "zhipuai"], families: /^(?:glm|codegeex)(?:[-_.\d]|$)/ },
   { category: "minimax", label: "MiniMax", namespaces: ["minimax"], families: /^minimax(?:[-_.\d]|$)/ },
+  { category: "blackforestlabs", label: "Black Forest Labs", namespaces: ["black-forest-labs", "blackforestlabs", "bfl"], families: /^flux(?:[-_.\d]|$)/ },
+  { category: "midjourney", label: "Midjourney", namespaces: ["midjourney"], families: /^midjourney(?:[-_.\d]|$)/ },
+  { category: "suno", label: "Suno", namespaces: ["suno"], families: /^suno(?:[-_.\d]|$)/ },
 ];
 
 export function modelProvider(model: string): ModelProvider {

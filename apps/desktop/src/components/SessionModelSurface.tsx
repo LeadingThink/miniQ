@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import "./SessionModelSurface.css";
 
@@ -22,7 +22,9 @@ export function SessionModelSurface(props: {
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [desktopPosition, setDesktopPosition] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [desktopPosition, setDesktopPosition] = useState<{
+    top: number; left: number; width: number; maxHeight: number; below: boolean;
+  } | null>(null);
   useLayoutEffect(() => {
     if (props.mobile) return;
     const updatePosition = () => {
@@ -30,10 +32,18 @@ export function SessionModelSurface(props: {
       if (!bounds) return;
       const right = modelPickerRightBoundary();
       const width = Math.max(1, Math.min(props.desktopWidth ?? 645, right - 16));
+      const aboveHeight = Math.max(0, bounds.top - 26);
+      const belowHeight = Math.max(0, window.innerHeight - bounds.bottom - 26);
+      const preferBelow = props.placement === "below";
+      const preferredHeight = preferBelow ? belowHeight : aboveHeight;
+      const oppositeHeight = preferBelow ? aboveHeight : belowHeight;
+      const below = preferredHeight >= 520 || preferredHeight >= oppositeHeight ? preferBelow : !preferBelow;
       setDesktopPosition({
-        top: props.placement === "below" ? bounds.bottom + 10 : bounds.top - 10,
+        top: below ? bounds.bottom + 10 : bounds.top - 10,
         left: Math.max(16, Math.min(bounds.left, right - width)),
         width,
+        maxHeight: Math.floor(below ? belowHeight : aboveHeight),
+        below,
       });
     };
     updatePosition();
@@ -64,8 +74,9 @@ export function SessionModelSurface(props: {
           top: desktopPosition.top,
           left: desktopPosition.left,
           width: desktopPosition.width,
-          transform: props.placement === "below" ? undefined : "translateY(-100%) translateY(-10px)",
-        }}
+          transform: desktopPosition.below ? undefined : "translateY(-100%)",
+          "--model-picker-max-height": `${desktopPosition.maxHeight}px`,
+        } as CSSProperties}
       >
         {props.children}
       </div>,

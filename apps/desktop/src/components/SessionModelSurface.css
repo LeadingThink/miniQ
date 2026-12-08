@@ -64,8 +64,8 @@
 .session-model-dialog .session-model-popover .model-picker-inline-effort {
   padding: 4px 8px 10px;
 }
-.session-model-dialog .session-model-popover .model-picker-inline-effort .model-picker-effort-options button {
-  min-height: 40px;
+.session-model-dialog .reasoning-effort-ticks {
+  height: 44px;
 }
 .session-model-dialog .session-model-popover > footer {
   position: sticky;

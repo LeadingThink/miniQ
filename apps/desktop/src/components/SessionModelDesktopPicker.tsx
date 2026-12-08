@@ -1,21 +1,8 @@
-import SiClaude from "@icons-pack/react-simple-icons/icons/SiClaude";
-import SiDeepseek from "@icons-pack/react-simple-icons/icons/SiDeepseek";
-import SiGooglegemini from "@icons-pack/react-simple-icons/icons/SiGooglegemini";
-import SiMeta from "@icons-pack/react-simple-icons/icons/SiMeta";
-import SiMinimax from "@icons-pack/react-simple-icons/icons/SiMinimax";
-import SiMistralai from "@icons-pack/react-simple-icons/icons/SiMistralai";
-import SiMoonshotai from "@icons-pack/react-simple-icons/icons/SiMoonshotai";
-import SiQwen from "@icons-pack/react-simple-icons/icons/SiQwen";
-import SiX from "@icons-pack/react-simple-icons/icons/SiX";
 import {
-  Boxes,
-  BrainCircuit,
   Check,
   ChevronRight,
-  LayoutGrid,
   RefreshCw,
   Search,
-  Sparkles,
   Star,
   X,
 } from "lucide-react";
@@ -27,7 +14,6 @@ import {
   readFavoriteModelIds,
   writeFavoriteModelIds,
   type ModelPickerCategory,
-  type ModelProvider,
 } from "../modelPickerCatalog";
 import { MEDIA_MODEL_CATEGORIES, type MediaModelKind } from "../mediaModelCatalog";
 import type { ModelPerformanceResult } from "../modelPerformance";
@@ -35,45 +21,16 @@ import type { useModelIntelligence } from "../hooks/useModelIntelligence";
 import { ModelIntelligenceBadge } from "./ModelIntelligenceBadge";
 import { ModelPerformanceIndicator } from "./ModelPerformanceIndicator";
 import { ModelRankingLink } from "./ModelRankingLink";
-import { SessionMediaModels, SessionMediaModelList, type SessionMediaModelProps } from "./SessionMediaModels";
+import { SessionMediaModels, SessionMediaModelCatalog, type SessionMediaModelProps } from "./SessionMediaModels";
+import { ModelProviderIcon } from "./ModelProviderIcon";
+import { ModelProviderTabs } from "./ModelProviderTabs";
 import "./SessionModelDesktopPicker.css";
-
-function ProviderIcon({ provider }: { provider: ModelProvider }) {
-  const brandProps = { size: 17, color: "default" as const, "aria-hidden": true };
-  switch (provider) {
-    case "anthropic":
-      return <SiClaude {...brandProps} />;
-    case "google":
-      return <SiGooglegemini {...brandProps} />;
-    case "deepseek":
-      return <SiDeepseek {...brandProps} />;
-    case "xai":
-      return <SiX {...brandProps} />;
-    case "alibaba":
-      return <SiQwen {...brandProps} />;
-    case "meta":
-      return <SiMeta {...brandProps} />;
-    case "mistral":
-      return <SiMistralai {...brandProps} />;
-    case "moonshot":
-      return <SiMoonshotai {...brandProps} />;
-    case "minimax":
-      return <SiMinimax {...brandProps} />;
-    case "zhipu":
-      return <BrainCircuit size={17} aria-hidden="true" />;
-    case "other":
-      return <Boxes size={17} aria-hidden="true" />;
-    default:
-      return <Sparkles size={17} aria-hidden="true" />;
-  }
-}
 
 interface Props {
   kind: "agent" | MediaModelKind | null;
   onKind: (kind: "agent" | MediaModelKind | null) => void;
   models: string[];
   selectedModel: string;
-  previewModel: string;
   query: string;
   onQuery: (query: string) => void;
   disabled: boolean;
@@ -81,8 +38,8 @@ interface Props {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  onPreview: (id: string) => void;
   onSelect: (id: string) => void;
+  onDone: () => void;
   performance: ModelPerformanceResult | null;
   intelligence: ReturnType<typeof useModelIntelligence>;
   effort: ReactNode;
@@ -90,7 +47,6 @@ interface Props {
   onClose: () => void;
   onRestore: () => void;
   modelError: ReactNode;
-  maxHeight: number | null;
 }
 
 function PrimaryPicker(props: Props) {
@@ -98,7 +54,6 @@ function PrimaryPicker(props: Props) {
     <div
       className="session-model-popover model-picker-primary"
       aria-busy={props.pending}
-      style={props.maxHeight === null ? undefined : { maxHeight: props.maxHeight }}
     >
       <button
         type="button"
@@ -113,7 +68,7 @@ function PrimaryPicker(props: Props) {
         onClick={() => props.onKind("agent")}
       >
         <span>Agent</span>
-        <ProviderIcon provider={modelProvider(props.selectedModel)} />
+        <ModelProviderIcon provider={modelProvider(props.selectedModel)} />
         <span className="model-picker-media-name" title={props.selectedModel}>
           {props.selectedModel}
         </span>
@@ -139,59 +94,6 @@ function PrimaryPicker(props: Props) {
   );
 }
 
-function ProviderTabs({
-  groups,
-  category: activeCategory,
-  query,
-  onCategory,
-}: {
-  groups: ReturnType<typeof groupModelIds>;
-  category: ModelPickerCategory | "all";
-  query: string;
-  onCategory: (value: ModelPickerCategory | "all") => void;
-}) {
-  return (
-    <nav className="model-picker-providers" aria-label="模型分类">
-      <button
-        type="button"
-        aria-label="全部模型"
-        title="全部模型"
-        aria-pressed={activeCategory === "all" && !query}
-        onClick={() => {
-          onCategory("all");
-        }}
-      >
-        <LayoutGrid size={18} />
-      </button>
-      <button
-        type="button"
-        aria-label="收藏"
-        title="收藏"
-        aria-pressed={activeCategory === "favorites" && !query}
-        onClick={() => {
-          onCategory("favorites");
-        }}
-      >
-        <Star size={18} />
-      </button>
-      {groups.map((group) => (
-        <button
-          key={group.category}
-          type="button"
-          aria-label={group.label}
-          title={group.label}
-          aria-pressed={activeCategory === group.category && !query}
-          onClick={() => {
-            onCategory(group.category);
-          }}
-        >
-          <ProviderIcon provider={group.category as ModelProvider} />
-        </button>
-      ))}
-    </nav>
-  );
-}
-
 function DesktopModelList(
   props: Props & {
     displayed: string[];
@@ -212,8 +114,6 @@ function DesktopModelList(
             aria-disabled={props.disabled}
             tabIndex={props.disabled ? -1 : 0}
             title={id}
-            onMouseEnter={() => props.onPreview(id)}
-            onFocus={() => props.onPreview(id)}
             onKeyDown={(event) => {
               if (
                 !props.disabled &&
@@ -228,7 +128,7 @@ function DesktopModelList(
               if (!props.disabled) props.onSelect(id);
             }}
           >
-            <ProviderIcon provider={modelProvider(id)} />
+            <ModelProviderIcon provider={modelProvider(id)} />
             <span className="model-picker-hover-target">
               <span className="model-picker-name">{id}</span>
               <ModelIntelligenceBadge metric={props.intelligence.models?.[id]} status={props.intelligence.status} />
@@ -266,6 +166,19 @@ function DesktopCatalog(
     onCategory: (value: ModelPickerCategory | "all") => void;
   },
 ) {
+  const search = (
+    <div className="model-picker-search">
+      <Search size={16} aria-hidden="true" />
+      <input
+        aria-label="模型 ID"
+        value={props.query}
+        placeholder="搜索模型…"
+        disabled={props.disabled}
+        spellCheck={false}
+        onChange={(event) => props.onQuery(event.target.value)}
+      />
+    </div>
+  );
   return (
     <section
       className="session-model-popover model-picker-catalog"
@@ -274,27 +187,17 @@ function DesktopCatalog(
           ? "Agent 模型选择"
           : `${MEDIA_MODEL_CATEGORIES.find((item) => item.kind === props.kind)!.label}模型选择`
       }
-      style={props.maxHeight === null ? undefined : { maxHeight: props.maxHeight }}
     >
       {props.kind === "agent" && (
-        <ProviderTabs
+        <ModelProviderTabs
+          showFavorites
           groups={groupModelIds(props.models)}
           category={props.category}
           query={props.query}
           onCategory={props.onCategory}
         />
       )}
-      <div className="model-picker-search">
-        <Search size={16} aria-hidden="true" />
-        <input
-          aria-label="模型 ID"
-          value={props.query}
-          placeholder="搜索模型…"
-          disabled={props.disabled}
-          spellCheck={false}
-          onChange={(event) => props.onQuery(event.target.value)}
-        />
-      </div>
+      {props.kind === "agent" && search}
       {props.kind === "agent" ? (
         <>
           {props.loading && (
@@ -318,17 +221,35 @@ function DesktopCatalog(
             toggleFavorite={props.toggleFavorite}
           />
           <div className="model-picker-reasoning" role="group" aria-label="模型设置">
-            <div className="model-picker-section-title" title={props.previewModel}>
-              思考强度 · {props.previewModel}
+            <div className="model-picker-section-title" title={props.selectedModel}>
+              思考强度 · {props.selectedModel}
             </div>
             {props.effort}
           </div>
         </>
       ) : (
-        <SessionMediaModelList key={props.kind} {...props.media} kind={props.kind!} query={props.query} />
+        <SessionMediaModelCatalog
+          key={props.kind}
+          {...props.media}
+          kind={props.kind!}
+          query={props.query}
+          onQuery={props.onQuery}
+        >
+          {search}
+        </SessionMediaModelCatalog>
       )}
       <footer>
         <ModelRankingLink />
+        {props.kind === "agent" && (
+          <button
+            type="button"
+            disabled={props.disabled || props.loading || !!props.error || !props.models.includes(props.selectedModel)}
+            onClick={props.onDone}
+          >
+            <Check size={14} />
+            完成
+          </button>
+        )}
       </footer>
     </section>
   );
