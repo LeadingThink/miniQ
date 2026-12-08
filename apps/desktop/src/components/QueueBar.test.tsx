@@ -275,6 +275,7 @@ describe("pending queue editing", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "下移第 2 条排队消息" }).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "上移第 2 条排队消息" }));
     await waitFor(() => expect(props.onMove).toHaveBeenCalledWith(second, "up"));
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "下移第 1 条排队消息" }).disabled).toBe(false));
     fireEvent.keyDown(screen.getByText("原来的消息"), {
       key: "ArrowDown",
       altKey: true,
