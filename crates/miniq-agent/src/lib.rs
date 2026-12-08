@@ -204,6 +204,13 @@ pub trait ToolExecutor: Send + Sync {
         serde_json::to_string(&(&call.name, &call.arguments)).unwrap_or_default()
     }
 
+    /// True only when a successful, side-effect-free blocking wait returned
+    /// with its owned task still pending. Errors and completed tasks must not
+    /// bypass repeated-call protection.
+    fn is_pending_wait(&self, _call: &ToolCallRequest, _output: &Value) -> bool {
+        false
+    }
+
     fn result_images(
         &self,
         _call: &ToolCallRequest,
@@ -899,7 +906,7 @@ async fn run_turn_inner(
             "tool batch finished"
         );
         let results = &state.history[state.history.len() - tool_calls.len()..];
-        loop_guard.record(batch_fingerprint, loop_guard::result_fingerprint(results));
+        loop_guard.record_batch(executor, &tool_calls, batch_fingerprint, results);
     }
 }
 
@@ -933,6 +940,8 @@ mod observation_tests;
 #[cfg(test)]
 mod image_history_wire_tests;
 
+#[cfg(test)]
+mod pending_wait_tests;
 #[cfg(test)]
 mod run_limits_tests;
 

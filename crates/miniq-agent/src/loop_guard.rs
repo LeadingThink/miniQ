@@ -6,9 +6,13 @@
 //! their (normalized) results match the previous round. When the limit is
 //! reached the next identical batch is not executed; the model first receives
 //! a corrective tool result, and only an immediate repeat ends the turn.
+//! Successful blocking waits that are still pending reset the guard;
+//! completed waits, errors and mixed batches retain this protection.
 
 use miniq_models::{ChatMessage, ToolCallRequest};
 use serde_json::{json, Value};
+
+use crate::ToolExecutor;
 
 /// Result fields that change on every execution without carrying progress.
 const VOLATILE_RESULT_KEYS: &[&str] = &[
@@ -73,6 +77,29 @@ impl LoopGuard {
         }
         self.calls = calls;
         self.results = results;
+    }
+
+    pub(crate) fn record_batch(
+        &mut self,
+        executor: &dyn ToolExecutor,
+        calls: &[ToolCallRequest],
+        fingerprint: String,
+        results: &[ChatMessage],
+    ) {
+        // A timeout from a real blocking wait is not a lack of progress.
+        // Require the entire batch to be pending waits so a repeated mutation
+        // cannot hide behind an unrelated wait in the same response.
+        let pending_wait = !calls.is_empty()
+            && calls.len() == results.len()
+            && calls.iter().zip(results).all(|(call, message)| {
+                serde_json::from_str::<Value>(&message.content)
+                    .is_ok_and(|output| executor.is_pending_wait(call, &output))
+            });
+        if pending_wait {
+            *self = Self::default();
+        } else {
+            self.record(fingerprint, result_fingerprint(results));
+        }
     }
 }
 

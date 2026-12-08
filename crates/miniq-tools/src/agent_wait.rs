@@ -18,6 +18,19 @@ struct WaitInput {
     #[schemars(range(min = 1, max = 600000))]
     timeout_ms: Option<u64>,
 }
+impl WaitInput {
+    fn validate(&self) -> Result<(), ToolError> {
+        if self.ids.is_empty()
+            || self.ids.iter().any(|id| !id.starts_with("agent_"))
+            || !(1..=600000).contains(&self.timeout_ms.unwrap_or(30_000))
+        {
+            return Err(ToolError::InvalidInput(
+                "agent IDs and timeoutMs (1..600000) are required".into(),
+            ));
+        }
+        Ok(())
+    }
+}
 pub struct AgentWaitTool;
 #[async_trait]
 impl Tool for AgentWaitTool {
@@ -36,17 +49,19 @@ impl Tool for AgentWaitTool {
             reason: "waits for session-owned agents".into(),
         }
     }
+    fn is_pending_wait(&self, input: &Value, output: &Value) -> bool {
+        serde_json::from_value::<WaitInput>(input.clone())
+            .is_ok_and(|input| input.validate().is_ok())
+            && output["timed_out"] == true
+            && output["status"]
+                .as_object()
+                .is_some_and(|status| status.is_empty())
+            && output.get("error").is_none()
+    }
     async fn execute(&self, ctx: &ToolContext, input: Value) -> Result<Value, ToolError> {
         let input: WaitInput = crate::router::parse_input(input)?;
+        input.validate()?;
         let timeout = input.timeout_ms.unwrap_or(30_000);
-        if input.ids.is_empty()
-            || input.ids.iter().any(|id| !id.starts_with("agent_"))
-            || !(1..=600000).contains(&timeout)
-        {
-            return Err(ToolError::InvalidInput(
-                "agent IDs and timeoutMs (1..600000) are required".into(),
-            ));
-        }
         let bridge = ctx
             .agents
             .as_ref()

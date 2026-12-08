@@ -282,6 +282,13 @@ pub trait Tool: Send + Sync {
     /// containment must still be enforced here.
     async fn execute(&self, ctx: &ToolContext, input: Value) -> Result<Value, ToolError>;
 
+    /// A successful blocking wait may time out while its owned task is still
+    /// pending. Only side-effect-free waits may opt out of loop detection;
+    /// failed, completed and nonblocking calls must return false.
+    fn is_pending_wait(&self, _input: &Value, _output: &Value) -> bool {
+        false
+    }
+
     /// Only the producing tool may attach host-owned images to its result.
     fn output_images(&self, _ctx: &ToolContext, _output: &Value) -> Vec<ChatImage> {
         Vec::new()

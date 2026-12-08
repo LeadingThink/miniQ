@@ -82,6 +82,7 @@ async fn timeout_is_not_completion_and_wait_can_be_cancelled() {
         .await
         .unwrap();
     assert_eq!(result["timed_out"], true);
+    assert!(AgentWaitTool.is_pending_wait(&json!({"ids":["agent_slow"],"timeoutMs":5}), &result));
     ctx.cancellation.cancel();
     assert!(AgentWaitTool
         .execute(&ctx, json!({"ids":["agent_slow"],"timeoutMs":600000}))
@@ -91,4 +92,27 @@ async fn timeout_is_not_completion_and_wait_can_be_cancelled() {
         .execute(&ctx, json!({"ids":[],"timeoutMs":1}))
         .await
         .is_err());
+}
+
+#[test]
+fn only_successful_pending_agent_waits_bypass_the_loop_guard() {
+    let input = json!({"ids":["agent_slow"]});
+    let pending = json!({"status":{},"timed_out":true});
+    assert!(AgentWaitTool.is_pending_wait(&input, &pending));
+    for output in [
+        json!({"status":{"agent_slow":{"status":"completed"}},"timed_out":false}),
+        json!({"status":{},"timed_out":true,"error":"cancelled"}),
+        json!({"error":"not owned"}),
+    ] {
+        assert!(!AgentWaitTool.is_pending_wait(&input, &output));
+    }
+    for input in [
+        json!({"ids":[]}),
+        json!({"ids":["shell_1"]}),
+        json!({"ids":["agent_slow"],"timeoutMs":0}),
+        json!({"ids":["agent_slow"],"timeoutMs":600001}),
+        json!({"ids":["agent_slow"],"unknown":true}),
+    ] {
+        assert!(!AgentWaitTool.is_pending_wait(&input, &pending));
+    }
 }

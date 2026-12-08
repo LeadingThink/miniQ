@@ -219,6 +219,9 @@ impl ToolExecutor for ToolHistoryExecutor<'_> {
     fn call_fingerprint(&self, call: &ToolCallRequest) -> String {
         self.inner.call_fingerprint(call)
     }
+    fn is_pending_wait(&self, call: &ToolCallRequest, output: &Value) -> bool {
+        self.inner.is_pending_wait(call, output)
+    }
     fn result_images(
         &self,
         call: &ToolCallRequest,

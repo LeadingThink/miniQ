@@ -63,6 +63,15 @@ impl OutputInput {
             raw: self.raw,
         }
     }
+    fn is_pending_wait(&self, output: &Value) -> bool {
+        self.validate().is_ok()
+            && self.id.starts_with("shell_")
+            && !self.wait().is_zero()
+            && output["shellId"] == self.id
+            && output["status"] == "running"
+            && output["ok"] == true
+            && output.get("error").is_none()
+    }
 }
 pub struct ProcessOutputTool;
 #[async_trait]
@@ -78,6 +87,10 @@ impl Tool for ProcessOutputTool {
     }
     fn evaluate_risk(&self, _: &ToolContext, _: &Value) -> Risk {
         risk(RiskLevel::Low, "read process output; use shell_* handles")
+    }
+    fn is_pending_wait(&self, input: &Value, output: &Value) -> bool {
+        serde_json::from_value::<OutputInput>(input.clone())
+            .is_ok_and(|input| input.is_pending_wait(output))
     }
     async fn execute(&self, ctx: &ToolContext, input: Value) -> Result<Value, ToolError> {
         let p: OutputInput = crate::router::parse_input(input)?;
@@ -102,6 +115,20 @@ struct Input {
     #[serde(default)]
     #[schemars(range(min = 1, max = 65536))]
     max_output_tokens: Option<usize>,
+}
+impl Input {
+    fn output_input(&self) -> OutputInput {
+        OutputInput {
+            id: self.id.clone(),
+            block: false,
+            timeout_secs: None,
+            yield_time_ms: Some(self.yield_time_ms.unwrap_or(1000)),
+            raw: false,
+            stdout_offset: None,
+            stderr_offset: None,
+            max_output_tokens: self.max_output_tokens,
+        }
+    }
 }
 pub struct ProcessInputTool;
 #[async_trait]
@@ -128,18 +155,14 @@ impl Tool for ProcessInputTool {
             Err(_) => risk(RiskLevel::Blocked, "invalid process input"),
         }
     }
+    fn is_pending_wait(&self, input: &Value, output: &Value) -> bool {
+        serde_json::from_value::<Input>(input.clone()).is_ok_and(|input| {
+            input.chars.is_empty() && !input.eof && input.output_input().is_pending_wait(output)
+        })
+    }
     async fn execute(&self, ctx: &ToolContext, input: Value) -> Result<Value, ToolError> {
         let p: Input = crate::router::parse_input(input)?;
-        let output = OutputInput {
-            id: p.id,
-            block: false,
-            timeout_secs: None,
-            yield_time_ms: Some(p.yield_time_ms.unwrap_or(1000)),
-            raw: false,
-            stdout_offset: None,
-            stderr_offset: None,
-            max_output_tokens: p.max_output_tokens,
-        };
+        let output = p.output_input();
         output.validate()?;
         ctx.processes.input(ctx, &output.id, p.chars, p.eof).await?;
         ctx.processes

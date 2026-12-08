@@ -11,6 +11,9 @@ mod regression_tests;
 #[path = "terminal_tests.rs"]
 mod terminal_tests;
 
+#[path = "wait_tests.rs"]
+mod wait_tests;
+
 async fn launch(ctx: &ToolContext, command: &str) -> Value {
     ShellRunTool
         .execute(

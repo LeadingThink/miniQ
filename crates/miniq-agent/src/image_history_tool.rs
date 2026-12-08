@@ -272,6 +272,10 @@ impl ToolExecutor for ImageHistoryExecutor<'_> {
         self.inner.call_fingerprint(call)
     }
 
+    fn is_pending_wait(&self, call: &ToolCallRequest, output: &Value) -> bool {
+        self.inner.is_pending_wait(call, output)
+    }
+
     async fn record_history_read(
         &self,
         call: &ToolCallRequest,

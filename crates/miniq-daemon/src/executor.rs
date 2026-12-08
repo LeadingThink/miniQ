@@ -25,6 +25,8 @@ mod hooks;
 mod image_history;
 mod interaction;
 #[cfg(test)]
+mod pending_wait_tests;
+#[cfg(test)]
 mod permission_tests;
 mod plan;
 mod plan_review;
@@ -571,6 +573,21 @@ impl ToolExecutor for SessionToolExecutor {
             .map(|adapted| &adapted.call)
             .unwrap_or(call);
         serde_json::to_string(&(&call.name, &call.arguments)).unwrap_or_default()
+    }
+
+    fn is_pending_wait(&self, call: &ToolCallRequest, output: &Value) -> bool {
+        let resolved = self.resolve_registered_call(call);
+        let call = resolved.as_ref().unwrap_or(call);
+        let Ok(adapted) = miniq_tools::adapt_native_tool_call(call) else {
+            return false;
+        };
+        let call = adapted
+            .as_ref()
+            .map(|adapted| &adapted.call)
+            .unwrap_or(call);
+        self.router
+            .get(&call.name)
+            .is_some_and(|tool| tool.is_pending_wait(&call.arguments, output))
     }
 
     async fn completion_gate(&self, cancel: &CancellationToken) -> Option<String> {
