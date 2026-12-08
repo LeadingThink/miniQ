@@ -114,7 +114,7 @@ it("ships the shared frontend through the Tauri and Capacitor WebView entry poin
   );
   const pickerCss = readFileSync(new URL("./components/SessionModelDesktopPicker.css", import.meta.url), "utf8");
   expect(pickerCss).toMatch(
-    /\.model-picker-catalog\s*\{[^}]*height:\s*min\(520px, calc\(100dvh - 32px\)\);/,
+    /\.model-picker-catalog\s*\{[^}]*height:\s*min\(520px, var\(--model-picker-max-height, calc\(100dvh - 32px\)\)\);/,
   );
   expect(experienceCss).toMatch(
     /\.model-picker-list\s*\{[^}]*flex:\s*1;[^}]*min-height:\s*0;/,
@@ -200,8 +200,8 @@ it("ships the shared frontend through the Tauri and Capacitor WebView entry poin
   expect(mobilePicker).toContain("<ModelIntelligenceBadge");
   const desktopPicker = readFileSync(new URL("./components/SessionModelDesktopPicker.tsx", import.meta.url), "utf8");
   expect(desktopPicker).toContain('import "./SessionModelDesktopPicker.css"');
-  expect(desktopPicker).toContain("onMouseEnter={() => props.onPreview(id)}");
-  expect(desktopPicker).toContain("onFocus={() => props.onPreview(id)}");
+  expect(desktopPicker).toMatch(/onClick=\{\(\) => \{\s*if \(!props\.disabled\) props\.onSelect\(id\);/);
+  expect(desktopPicker).toMatch(/event\.key === "Enter" \|\| event\.key === " "[\s\S]*?props\.onSelect\(id\);/);
   const performanceIndicator = readFileSync(
     new URL("./components/ModelPerformanceIndicator.tsx", import.meta.url),
     "utf8",
