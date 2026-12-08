@@ -74,6 +74,14 @@
   transform: translateY(0);
 }
 
+/* The sidebar toggle sits at the left edge of the clipped main column.
+   Size its hint against the toolbar container, including in split panes. */
+.app-toolbar-sidebar[data-tooltip]::after {
+  left: 0;
+  right: auto;
+  max-width: min(280px, calc(100cqw - 40px));
+}
+
 .statusbar-icon-button:hover {
   color: var(--text);
   background: var(--bg-hover);
