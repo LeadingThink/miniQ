@@ -63,7 +63,8 @@
 }
 .reasoning-effort-ticks button {
   position: absolute;
-  transform: translateX(-50%);
+  /* Keep centering independent of the global button:active scale transform. */
+  translate: -50%;
   min-height: 28px;
   max-width: calc(100% / var(--effort-intervals));
   padding: 2px 4px;

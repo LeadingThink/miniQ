@@ -153,4 +153,26 @@ describe.each([false, true])("model selection with coarse pointer=%s", (touch) =
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(save).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_MODEL_SETTINGS, model: "claude-opus-4.8" });
   });
+
+  it("keeps effort labels mounted through a press and saves the clicked level on Done", async () => {
+    const { save } = setup();
+    const dialog = await openPicker();
+    fireEvent.click(within(dialog).getByRole("option", { name: "claude-opus-4.8" }));
+    const high = await within(dialog).findByRole("button", { name: "高" });
+    fireEvent.pointerDown(high, { pointerType: touch ? "touch" : "mouse" });
+    fireEvent.mouseDown(high);
+    expect(within(dialog).getByRole("button", { name: "高" })).toBe(high);
+    expect(high.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.pointerUp(high, { pointerType: touch ? "touch" : "mouse" });
+    fireEvent.mouseUp(high);
+    fireEvent.click(high);
+    expect(within(dialog).getByRole("button", { name: "高" })).toBe(high);
+    expect(high.getAttribute("aria-pressed")).toBe("true");
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(save).toHaveBeenCalledExactlyOnceWith({
+      ...DEFAULT_MODEL_SETTINGS, model: "claude-opus-4.8", reasoningEffort: "high",
+    });
+  });
 });
