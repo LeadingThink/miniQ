@@ -395,6 +395,37 @@ mod tests {
     }
 
     #[test]
+    fn skill_creation_lifecycle_is_available_to_remote_and_forwarded_clients() {
+        for (method, expected, params) in [
+            (
+                "skill.create",
+                RemoteLevel::Allow,
+                json!({"goal":"create a weekly report skill"}),
+            ),
+            (
+                "skill.job.get",
+                RemoteLevel::ReadOnly,
+                json!({"jobId":"job-a"}),
+            ),
+            (
+                "skill.validate",
+                RemoteLevel::ReadOnly,
+                json!({"content":"complete skill draft"}),
+            ),
+            (
+                "skill.save",
+                RemoteLevel::Allow,
+                json!({"content":"complete skill draft"}),
+            ),
+        ] {
+            assert_eq!(level(method), Some(expected));
+            assert!(check(method, Some(&params)).is_ok(), "{method}");
+            let forwarded = json!({"hostId":"host-a", "method":method, "params":params});
+            assert!(check("host.call", Some(&forwarded)).is_ok(), "{method}");
+        }
+    }
+
+    #[test]
     fn model_intelligence_is_available_as_read_only_remote_data() {
         assert_eq!(level("model.intelligence"), Some(RemoteLevel::ReadOnly));
         assert!(check("model.intelligence", None).is_ok());

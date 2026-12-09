@@ -3,6 +3,7 @@ import "./Distill.css";
 import { useFocusTrap } from "./ui/useFocusTrap";
 import { errorMessage } from "../errorMessage";
 import type { RpcClient } from "../rpc";
+import { bounded, JobFailed, JobTimeout, waitForSkillJob, type SkillJob } from "../skillJobs";
 
 interface DistillResult {
   skipped: boolean;
@@ -12,13 +13,6 @@ interface DistillResult {
   description?: string;
   warnings?: string[];
   existingSkill?: boolean;
-}
-
-interface SkillJob {
-  id: string;
-  state: "running" | "completed" | "failed" | "cancelled";
-  result?: DistillResult & { kept?: boolean };
-  error?: string;
 }
 
 type DistillPhase = "loading" | "skipped" | "draft" | "saved" | "error" | "timeout";
@@ -47,25 +41,6 @@ interface DistillSnapshot {
 
 const snapshots = new WeakMap<RpcClient, Map<string, DistillSnapshot>>();
 const POLL_DEADLINE_MS = 180_000;
-class JobTimeout extends Error {}
-class JobFailed extends Error {}
-
-// Race every RPC against the overall deadline, including transports that never settle.
-function bounded<T>(promise: Promise<T>, deadline: number, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const abort = () => finish(() => reject(new Error("任务已停止等待")));
-    const timer = window.setTimeout(() => finish(() => reject(new JobTimeout("等待已超时；任务可能仍在后台运行，请检查状态或取消任务。"))), Math.max(0, deadline - Date.now()));
-    function finish(action: () => void) {
-      window.clearTimeout(timer);
-      signal.removeEventListener("abort", abort);
-      action();
-    }
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort();
-    promise.then(value => finish(() => resolve(value)), error => finish(() => reject(error)));
-  });
-}
-
 function update(cache: DistillSnapshot, changes: Partial<DistillSnapshot>) {
   Object.assign(cache, changes);
   for (const listener of cache.listeners) listener();
@@ -80,24 +55,17 @@ async function runJob(cache: DistillSnapshot, client: RpcClient, sessionId: stri
   try {
     if (!resume) {
       update(cache, { jobId: undefined });
-      const starting = client.call<SkillJob>("skill.job.start", { kind, ...(kind === "refine" ? { name: cache.name } : {}), sessionId });
+      const starting = client.call<SkillJob<DistillResult>>("skill.job.start", { kind, ...(kind === "refine" ? { name: cache.name } : {}), sessionId });
       // Even a late start response must remain recoverable without creating another paid job.
       starting.then(job => { if (cache.generation === generation) update(cache, { jobId: job.id }); }, () => {});
       await bounded(starting, deadline, controller.signal);
     }
-    while (cache.generation === generation) {
-      const job = await bounded(client.call<SkillJob>("skill.job.get", { jobId: cache.jobId, sessionId }), deadline, controller.signal);
-      if (cache.generation !== generation) return;
-      if (job.state === "completed") {
-        const result = job.result;
-        if (!result) throw new JobFailed("任务未返回技能草稿，请重试。");
-        if (result.skipped || result.kept) update(cache, { phase: "skipped", reason: result.reason ?? "现有技能已覆盖本次经验，无需更新。" });
-        else update(cache, { phase: "draft", draft: result.content ?? "", name: result.name ?? cache.name, warnings: result.warnings ?? [], existing: result.existingSkill ?? false });
-        return;
-      }
-      if (job.state === "failed" || job.state === "cancelled") throw new JobFailed(job.error ?? "技能草稿任务已取消");
-      await bounded(new Promise<void>(resolve => window.setTimeout(resolve, 1000)), deadline, controller.signal);
-    }
+    const result = await waitForSkillJob<DistillResult & { kept?: boolean }>(
+      client, { jobId: cache.jobId!, sessionId }, deadline, controller.signal,
+    );
+    if (cache.generation !== generation) return;
+    if (result.skipped || result.kept) update(cache, { phase: "skipped", reason: result.reason ?? "现有技能已覆盖本次经验，无需更新。" });
+    else update(cache, { phase: "draft", draft: result.content ?? "", name: result.name ?? cache.name, warnings: result.warnings ?? [], existing: result.existingSkill ?? false });
   } catch (caught) {
     if (cache.generation === generation) {
       const message = errorMessage(caught);

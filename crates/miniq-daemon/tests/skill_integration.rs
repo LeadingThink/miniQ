@@ -362,6 +362,8 @@ async fn skill_create_drafts_without_installing_and_validate_flags_secrets() {
         json!({"goal": "每周五整理周报"}),
     )
     .await;
+    assert_eq!(started["result"]["state"], "running");
+    assert!(started["result"].get("content").is_none());
     let job_id = started["result"]["id"].as_str().unwrap().to_owned();
     let created = loop {
         let status = call(
@@ -377,6 +379,7 @@ async fn skill_create_drafts_without_installing_and_validate_flags_secrets() {
             _ => tokio::time::sleep(std::time::Duration::from_millis(5)).await,
         }
     };
+    assert_eq!(created["content"], draft.trim());
     assert_eq!(created["name"], "weekly-report");
     assert_eq!(created["validation"]["valid"], true);
     // Drafting never installs: the skill is absent until skill.save.
@@ -386,6 +389,34 @@ async fn skill_create_drafts_without_installing_and_validate_flags_secrets() {
         .unwrap()
         .iter()
         .any(|s| s["name"] == "weekly-report"));
+
+    let validated = call(
+        &mut ws,
+        "validate-draft",
+        "skill.validate",
+        json!({"content": created["content"]}),
+    )
+    .await;
+    assert_eq!(validated["result"]["valid"], true);
+    let saved = call(
+        &mut ws,
+        "save-draft",
+        "skill.save",
+        json!({"content": created["content"]}),
+    )
+    .await;
+    assert_eq!(saved["result"]["name"], "weekly-report");
+    let read = call(
+        &mut ws,
+        "read-saved",
+        "skill.read",
+        json!({"name": "weekly-report"}),
+    )
+    .await;
+    assert!(read["result"]["body"]
+        .as_str()
+        .unwrap()
+        .contains("如何确认完成"));
 
     let short = call(&mut ws, "short", "skill.create", json!({"goal": "  a "})).await;
     assert!(short["error"].is_object());
