@@ -50,7 +50,8 @@ impl ProviderError {
     }
 
     pub(crate) fn from_stream_error(prefix: &str, error: &Value) -> Self {
-        if indicates_request_too_large(&error.to_string()) {
+        let serialized = error.to_string();
+        if indicates_request_too_large(&serialized) {
             return Self::RequestTooLarge {
                 bytes: None,
                 limit: None,
@@ -63,11 +64,10 @@ impl ProviderError {
             .map(str::to_owned)
             .unwrap_or_else(|| error.to_string());
         let message = format!("{prefix}: {detail}");
-        if indicates_context_window_overflow(&error.to_string()) {
+        if indicates_context_window_overflow(&serialized) {
             Self::ContextWindowExceeded
-        } else if indicates_content_filter_or_refusal(&error.to_string()) {
-            Self::InvalidResponse(message)
-        } else if requires_user_action(error) && !is_transient_file_download_timeout(prefix, error)
+        } else if is_permanent_stream_error(error, &detail)
+            || (requires_user_action(error) && !is_transient_file_download_timeout(prefix, error))
         {
             Self::InvalidResponse(message)
         } else {
@@ -75,8 +75,7 @@ impl ProviderError {
             // returned and the stream started), so a mid-stream failure is
             // almost always the upstream or network, not the request itself.
             // Default to retryable and only fail fast on known permanent
-            // classes above. Mis-retrying costs one backoff step; not
-            // retrying drops the whole task.
+            // classes above. The caller bounds attempts using its retry budget.
             Self::Transient(message)
         }
     }
@@ -175,15 +174,37 @@ fn requires_user_action(error: &Value) -> bool {
     .any(|value| detail.contains(value))
 }
 
-/// Refusals and content-filter blocks are final: retrying the unchanged
-/// request returns the same block. They stay non-retryable while every
-/// other mid-stream failure defaults to retryable.
-fn indicates_content_filter_or_refusal(detail: &str) -> bool {
-    let detail = detail.to_ascii_lowercase();
-    detail.contains("content_filter")
-        || detail.contains("content-filter")
-        || detail.contains("content filtered")
-        || detail.contains("refusal")
+/// Match provider codes exactly. An outage in a content-filter service can
+/// mention the filter in its message without actually rejecting the request.
+fn is_permanent_stream_error(error: &Value, message: &str) -> bool {
+    if ["code", "type", "status"]
+        .iter()
+        .filter_map(|field| error.get(field)?.as_str())
+        .any(|field| {
+            matches!(
+                field.to_ascii_lowercase().as_str(),
+                "content_filter"
+                    | "content_policy_violation"
+                    | "image_content_policy_violation"
+                    | "refusal"
+                    | "invalid_prompt"
+                    | "image_file_not_found"
+                    | "not_found"
+                    | "billing_error"
+            )
+        })
+    {
+        return true;
+    }
+    let message = message.trim().to_ascii_lowercase();
+    matches!(
+        message.as_str(),
+        "content_filter"
+            | "content-filter"
+            | "refusal"
+            | "content filtered"
+            | "response incomplete: content_filter"
+    ) || message.starts_with("refusal:")
 }
 
 fn indicates_request_too_large(detail: &str) -> bool {

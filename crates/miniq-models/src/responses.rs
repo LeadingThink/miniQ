@@ -418,8 +418,7 @@ impl EventDecoder for ResponsesDecoder {
                 } else {
                     // Compatible gateways also report interrupted streams as
                     // incomplete reasons. Classify them through the same path
-                    // as response.failed, without retrying content filters or
-                    // arbitrary invalid responses.
+                    // as response.failed, preserving terminal content filters.
                     ProviderError::from_stream_error(
                         "Responses API returned an incomplete response",
                         &Value::String(reason.into()),

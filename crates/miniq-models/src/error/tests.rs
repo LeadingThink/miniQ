@@ -135,6 +135,7 @@ fn unknown_midstream_errors_default_to_retryable() {
         json!({"message": "openai_error", "type": "bad_response_status_code", "code": "bad_response_status_code"}),
         json!({"type": "api_error", "message": "Internal server error"}),
         json!({"type": "server_error", "message": "busy"}),
+        json!({"type": "server_error", "message": "content_filter service unavailable"}),
         json!({"message": "524 timeout"}),
         json!({"message": "503 Service Unavailable"}),
         json!({}),
@@ -159,6 +160,11 @@ fn known_permanent_midstream_errors_still_fail_fast() {
         json!({"type": "invalid_request_error", "message": "invalid tools"}),
         json!({"message": "response incomplete: content_filter"}),
         json!({"message": "refusal: blocked by safety system"}),
+        json!({"code": "image_content_policy_violation"}),
+        json!({"code": "invalid_prompt"}),
+        json!({"code": "image_file_not_found"}),
+        json!({"status": "NOT_FOUND"}),
+        json!({"type": "billing_error"}),
     ] {
         let classified = ProviderError::from_stream_error("provider stream error", &error);
         assert!(
