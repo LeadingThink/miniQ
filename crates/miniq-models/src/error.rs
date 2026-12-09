@@ -50,7 +50,8 @@ impl ProviderError {
     }
 
     pub(crate) fn from_stream_error(prefix: &str, error: &Value) -> Self {
-        if indicates_request_too_large(&error.to_string()) {
+        let serialized = error.to_string();
+        if indicates_request_too_large(&serialized) {
             return Self::RequestTooLarge {
                 bytes: None,
                 limit: None,
@@ -63,14 +64,19 @@ impl ProviderError {
             .map(str::to_owned)
             .unwrap_or_else(|| error.to_string());
         let message = format!("{prefix}: {detail}");
-        if indicates_context_window_overflow(&error.to_string()) {
+        if indicates_context_window_overflow(&serialized) {
             Self::ContextWindowExceeded
-        } else if is_transient_error(error)
-            && (!requires_user_action(error) || is_transient_file_download_timeout(prefix, error))
+        } else if is_permanent_stream_error(error, &detail)
+            || (requires_user_action(error) && !is_transient_file_download_timeout(prefix, error))
         {
-            Self::Transient(message)
-        } else {
             Self::InvalidResponse(message)
+        } else {
+            // The request already passed upstream validation (HTTP 200 was
+            // returned and the stream started), so a mid-stream failure is
+            // almost always the upstream or network, not the request itself.
+            // Default to retryable and only fail fast on known permanent
+            // classes above. The caller bounds attempts using its retry budget.
+            Self::Transient(message)
         }
     }
 
@@ -162,9 +168,43 @@ fn requires_user_action(error: &Value) -> bool {
         "invalid_request_error",
         "invalid_argument",
         "not_found_error",
+        "model_not_found",
     ]
     .iter()
     .any(|value| detail.contains(value))
+}
+
+/// Match provider codes exactly. An outage in a content-filter service can
+/// mention the filter in its message without actually rejecting the request.
+fn is_permanent_stream_error(error: &Value, message: &str) -> bool {
+    if ["code", "type", "status"]
+        .iter()
+        .filter_map(|field| error.get(field)?.as_str())
+        .any(|field| {
+            matches!(
+                field.to_ascii_lowercase().as_str(),
+                "content_filter"
+                    | "content_policy_violation"
+                    | "image_content_policy_violation"
+                    | "refusal"
+                    | "invalid_prompt"
+                    | "image_file_not_found"
+                    | "not_found"
+                    | "billing_error"
+            )
+        })
+    {
+        return true;
+    }
+    let message = message.trim().to_ascii_lowercase();
+    matches!(
+        message.as_str(),
+        "content_filter"
+            | "content-filter"
+            | "refusal"
+            | "content filtered"
+            | "response incomplete: content_filter"
+    ) || message.starts_with("refusal:")
 }
 
 fn indicates_request_too_large(detail: &str) -> bool {
@@ -173,60 +213,6 @@ fn indicates_request_too_large(detail: &str) -> bool {
         || detail.contains("request too large")
         || detail.contains("body_too_large")
         || detail.contains("body too large")
-}
-
-fn is_transient_error(error: &Value) -> bool {
-    let transient_code = ["code", "type", "status"]
-        .iter()
-        .filter_map(|field| error.get(field)?.as_str())
-        .any(|value| {
-            matches!(
-                value.to_ascii_lowercase().as_str(),
-                "overloaded_error"
-                    | "server_is_overloaded"
-                    | "rate_limit_error"
-                    | "rate_limit_exceeded"
-                    | "slow_down"
-                    | "server_error"
-                    | "internal_server_error"
-                    | "resource_exhausted"
-                    | "unavailable"
-                    | "stream_read_error"
-                    | "deadline_exceeded"
-            )
-        });
-    let detail = error
-        .get("message")
-        .and_then(Value::as_str)
-        .or_else(|| error.as_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    transient_code
-        || [
-            "overloaded",
-            "temporarily unavailable",
-            "stream_read_error",
-            "stream read error",
-            "premature eof",
-            // Gateways such as OneAPI report a dropped upstream SSE stream
-            // with free-form text, e.g. "Upstream response stream was
-            // interrupted". The request itself is valid, so retry it.
-            "stream was interrupted",
-            "stream interrupted",
-            "upstream http/2 stream failed",
-            "stream was closed",
-            "stream closed unexpectedly",
-            "timed out while trying to download the file",
-            "connection reset",
-            "connection was reset",
-            "connection closed",
-            "broken pipe",
-            "upstream connect error",
-            "bad gateway",
-            "gateway timeout",
-        ]
-        .iter()
-        .any(|pattern| detail.contains(pattern))
 }
 
 /// Anthropic can report a remote attachment download timeout as an

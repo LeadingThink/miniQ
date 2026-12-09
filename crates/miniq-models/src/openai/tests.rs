@@ -468,10 +468,14 @@ fn surfaces_error_objects_inside_successful_sse_responses() {
     );
 
     assert!(terminal);
+    // Issue #79: mid-stream failures default to retryable; the request
+    // already passed upstream validation, so "upstream unavailable" must
+    // enter the retry budget instead of failing the task.
     assert!(matches!(
         deltas.as_slice(),
-        [Err(ProviderError::InvalidResponse(detail))] if detail.contains("upstream unavailable")
+        [Err(ProviderError::Transient(detail))] if detail.contains("upstream unavailable")
     ));
+    assert!(matches!(deltas.as_slice(), [Err(error)] if error.is_retryable()));
 }
 
 #[test]
