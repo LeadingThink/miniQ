@@ -65,12 +65,19 @@ impl ProviderError {
         let message = format!("{prefix}: {detail}");
         if indicates_context_window_overflow(&error.to_string()) {
             Self::ContextWindowExceeded
-        } else if is_transient_error(error)
-            && (!requires_user_action(error) || is_transient_file_download_timeout(prefix, error))
-        {
-            Self::Transient(message)
-        } else {
+        } else if indicates_content_filter_or_refusal(&error.to_string()) {
             Self::InvalidResponse(message)
+        } else if requires_user_action(error) && !is_transient_file_download_timeout(prefix, error)
+        {
+            Self::InvalidResponse(message)
+        } else {
+            // The request already passed upstream validation (HTTP 200 was
+            // returned and the stream started), so a mid-stream failure is
+            // almost always the upstream or network, not the request itself.
+            // Default to retryable and only fail fast on known permanent
+            // classes above. Mis-retrying costs one backoff step; not
+            // retrying drops the whole task.
+            Self::Transient(message)
         }
     }
 
@@ -162,9 +169,21 @@ fn requires_user_action(error: &Value) -> bool {
         "invalid_request_error",
         "invalid_argument",
         "not_found_error",
+        "model_not_found",
     ]
     .iter()
     .any(|value| detail.contains(value))
+}
+
+/// Refusals and content-filter blocks are final: retrying the unchanged
+/// request returns the same block. They stay non-retryable while every
+/// other mid-stream failure defaults to retryable.
+fn indicates_content_filter_or_refusal(detail: &str) -> bool {
+    let detail = detail.to_ascii_lowercase();
+    detail.contains("content_filter")
+        || detail.contains("content-filter")
+        || detail.contains("content filtered")
+        || detail.contains("refusal")
 }
 
 fn indicates_request_too_large(detail: &str) -> bool {
@@ -173,60 +192,6 @@ fn indicates_request_too_large(detail: &str) -> bool {
         || detail.contains("request too large")
         || detail.contains("body_too_large")
         || detail.contains("body too large")
-}
-
-fn is_transient_error(error: &Value) -> bool {
-    let transient_code = ["code", "type", "status"]
-        .iter()
-        .filter_map(|field| error.get(field)?.as_str())
-        .any(|value| {
-            matches!(
-                value.to_ascii_lowercase().as_str(),
-                "overloaded_error"
-                    | "server_is_overloaded"
-                    | "rate_limit_error"
-                    | "rate_limit_exceeded"
-                    | "slow_down"
-                    | "server_error"
-                    | "internal_server_error"
-                    | "resource_exhausted"
-                    | "unavailable"
-                    | "stream_read_error"
-                    | "deadline_exceeded"
-            )
-        });
-    let detail = error
-        .get("message")
-        .and_then(Value::as_str)
-        .or_else(|| error.as_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    transient_code
-        || [
-            "overloaded",
-            "temporarily unavailable",
-            "stream_read_error",
-            "stream read error",
-            "premature eof",
-            // Gateways such as OneAPI report a dropped upstream SSE stream
-            // with free-form text, e.g. "Upstream response stream was
-            // interrupted". The request itself is valid, so retry it.
-            "stream was interrupted",
-            "stream interrupted",
-            "upstream http/2 stream failed",
-            "stream was closed",
-            "stream closed unexpectedly",
-            "timed out while trying to download the file",
-            "connection reset",
-            "connection was reset",
-            "connection closed",
-            "broken pipe",
-            "upstream connect error",
-            "bad gateway",
-            "gateway timeout",
-        ]
-        .iter()
-        .any(|pattern| detail.contains(pattern))
 }
 
 /// Anthropic can report a remote attachment download timeout as an
