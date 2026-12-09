@@ -97,7 +97,7 @@ jobs:
           npm run test:mobile
           npx vitest run --maxWorkers=4 src/hooks/useSessionModel.test.tsx src/components/SessionModelControls.mobile.apply.test.tsx
           npx vitest run --maxWorkers=4 devModelProxy.test.ts src/mobileVoice.test.ts
-          VITE_MINIQ_API_BASE_URL="$MINIQ_BUILD_API_BASE_URL" npm run build
+          NODE_OPTIONS=--max-old-space-size=4096 VITE_MINIQ_API_BASE_URL="$MINIQ_BUILD_API_BASE_URL" npm run build
           npx cap sync ios
           xcodebuild -list -json -project ios/App/App.xcodeproj | tee "$IOS_CI_DIR-project.json"
           grep -q '"App"' "$IOS_CI_DIR-project.json"
