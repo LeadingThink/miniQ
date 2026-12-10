@@ -84,7 +84,7 @@ fn idle() -> SessionInteraction {
     interaction
 }
 #[test]
-fn session_delete_checks_receipt_preparing_run_approval_question_queue() {
+fn session_delete_only_blocks_local_work_and_daemon_busy_statuses() {
     let mut interaction = idle();
     assert!(can_delete(&interaction, false, false));
     interaction.reset(2);
@@ -95,23 +95,27 @@ fn session_delete_checks_receipt_preparing_run_approval_question_queue() {
     interaction = idle();
     assert!(!can_delete(&interaction, true, false));
     assert!(!can_delete(&interaction, false, true));
-    for status in ["running", "cancelling", "waiting_approval", "unknown"] {
+    for status in ["running", "cancelling"] {
         interaction.status = status.into();
         assert!(!can_delete(&interaction, false, false));
+    }
+    for status in ["", "idle", "failed", "waiting_approval", "unknown"] {
+        interaction.status = status.into();
+        assert!(can_delete(&interaction, false, false));
     }
     interaction = idle();
     interaction
         .pending
         .push(Pending::question(json!({"id":"q"})).unwrap());
-    assert!(!can_delete(&interaction, false, false));
+    assert!(can_delete(&interaction, false, false));
     interaction.pending.clear();
     interaction
         .pending
         .push(Pending::approval(json!({"approval":{"id":"a"}})).unwrap());
-    assert!(!can_delete(&interaction, false, false));
+    assert!(can_delete(&interaction, false, false));
     interaction.pending.clear();
     interaction.queue.push(json!({"id":"queued"}));
-    assert!(!can_delete(&interaction, false, false));
+    assert!(can_delete(&interaction, false, false));
     interaction.queue.clear();
     interaction.begin_send();
     interaction.sent(&SendOutcome::Message(json!({"id":"m"})));

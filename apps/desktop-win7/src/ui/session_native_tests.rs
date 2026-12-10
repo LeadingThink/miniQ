@@ -207,12 +207,24 @@ fn session_native_buttons_guard_reentry_target_capture_and_failure_draft() {
 fn session_native_delete_button_rpc_confirmation_converges_only_target() {
     let mut f = fixture();
     f.state.dialogs.confirm = confirm;
+    f.state.interactions.status = "waiting_approval".into();
+    f.state.interactions.pending.push(
+        crate::interaction::Pending::approval(json!({"approval":{"id":"approval"}})).unwrap(),
+    );
+    f.state.interactions.queue.push(json!({"id":"queued"}));
     input(&f.state, "A removed");
     f.state
         .sessions
         .drafts
         .insert("b".into(), "B retained".into());
+    f.state.sync_controls();
     unsafe {
+        assert_ne!(
+            windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(
+                f.state.control(DELETE)
+            ),
+            0
+        );
         SendMessageW(f.state.control(DELETE), BM_CLICK, 0, 0);
     }
     assert_eq!(f.state.sessions.pending.as_ref().unwrap().session_id, "a");
@@ -398,12 +410,15 @@ fn session_directory_native_switches_without_stale_paths_and_ignores_older_metad
 #[test]
 fn session_native_delete_gate_uses_interaction_not_list_status() {
     let mut f = fixture();
-    for status in ["running", "cancelling", "waiting_approval"] {
+    for status in ["running", "cancelling"] {
         f.state.interactions.status = status.into();
         assert!(f.state.can_manage(false), "rename is allowed during run");
         assert!(!f.state.can_manage(true));
     }
-    f.state.interactions.status = "idle".into();
+    for status in ["idle", "failed", "waiting_approval", "unknown", ""] {
+        f.state.interactions.status = status.into();
+        assert!(f.state.can_manage(true));
+    }
     let ticket = f.state.attachments.pending.begin("a");
     assert!(!f.state.can_manage(true));
     drop(ticket);
