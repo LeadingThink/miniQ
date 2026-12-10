@@ -1,6 +1,6 @@
 [package]
 name = "miniq-desktop-win7"
-version = "0.1.260"
+version = "0.1.261"
 edition = "2021"
 license = "MIT"
 

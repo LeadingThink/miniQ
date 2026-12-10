@@ -1,7 +1,7 @@
 ; Inno Setup 6 configuration for miniQ Legacy on Windows 7 SP1.
 ; Build after producing the two executables in the same staging directory.
 #define AppName "miniQ Legacy"
-#define AppVersion "0.1.260"
+#define AppVersion "0.1.261"
 #define AppPublisher "LeadingThink"
 #define AppExeName "miniq-desktop-win7.exe"
 
