@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::theme::{Palette, ThemeMode};
 use crate::{connection::LocalDaemonEndpoint, controller::RequestKind};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::json;
@@ -7,6 +8,95 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio_tungstenite::tungstenite::Message;
+use windows_sys::Win32::Foundation::{LPARAM, RECT, WPARAM};
+
+fn point_lparam(x: i32, y: i32) -> LPARAM {
+    ((y as u16 as usize) << 16 | x as u16 as usize) as LPARAM
+}
+
+#[test]
+fn chat_view_routes_wheel_from_focused_editor_and_drags_wide_thumb_target() {
+    unsafe {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetCapture;
+
+        let parent = CreateWindowExW(
+            0,
+            wide("STATIC").as_ptr(),
+            wide("").as_ptr(),
+            WS_OVERLAPPEDWINDOW,
+            40,
+            40,
+            500,
+            400,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        assert!(!parent.is_null());
+        let editor = CreateWindowExW(
+            0,
+            wide("EDIT").as_ptr(),
+            wide("").as_ptr(),
+            WS_CHILD | WS_VISIBLE,
+            10,
+            300,
+            300,
+            40,
+            parent,
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        let chat = crate::ui::chat_view::create(
+            parent,
+            MESSAGES,
+            Palette::for_mode(ThemeMode::Light),
+            96,
+            false,
+        );
+        assert!(!editor.is_null() && !chat.is_null());
+        MoveWindow(chat, 10, 10, 300, 240, 1);
+        crate::ui::chat_view::test_set_scroll_state(
+            chat,
+            100,
+            1000,
+            200,
+            RECT {
+                left: 287,
+                top: 20,
+                right: 294,
+                bottom: 60,
+            },
+        );
+
+        let mut screen: RECT = std::mem::zeroed();
+        assert_ne!(GetWindowRect(chat, &mut screen), 0);
+        let wheel = MSG {
+            hwnd: editor,
+            message: WM_MOUSEWHEEL,
+            wParam: ((-120i16 as u16 as usize) << 16) as WPARAM,
+            lParam: point_lparam(screen.left + 100, screen.top + 100),
+            time: 0,
+            pt: std::mem::zeroed(),
+        };
+        assert!(appearance::route_chat_wheel(&wheel, chat));
+        let (after_wheel, max_scroll, hit) = crate::ui::chat_view::test_scroll_state(chat);
+        assert!(after_wheel > 100 && max_scroll == 800);
+
+        let drag_x = hit.left + 2;
+        assert!(drag_x < 287, "test must start left of the visible thumb");
+        SendMessageW(chat, WM_LBUTTONDOWN, 0, point_lparam(drag_x, 30));
+        assert_eq!(GetCapture(), chat);
+        SendMessageW(chat, WM_MOUSEMOVE, 0, point_lparam(drag_x, 150));
+        let (after_drag, _, _) = crate::ui::chat_view::test_scroll_state(chat);
+        assert!(after_drag > after_wheel);
+        SendMessageW(chat, WM_LBUTTONUP, 0, point_lparam(drag_x, 150));
+        assert!(GetCapture().is_null());
+
+        DestroyWindow(parent);
+    }
+}
 
 #[test]
 fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {

@@ -26,6 +26,7 @@ use windows_sys::Win32::{
 };
 
 const CLASS_NAME: &str = "miniQWin7ChatCanvas";
+const WM_MOUSE_LEAVE: u32 = 0x02A3;
 pub const WM_CHAT_COPIED: u32 = WM_APP + 91;
 
 #[derive(Clone)]
@@ -110,13 +111,8 @@ impl ChatState {
 
     fn scroll_by(&mut self, delta: i32) {
         let max = self.max_scroll();
-        if max <= 0 {
-            self.scroll_y = 0;
-            self.stick_bottom = true;
-            return;
-        }
-        self.scroll_y = (self.scroll_y + delta).clamp(0, max);
-        self.stick_bottom = self.scroll_y >= max - scale(12, self.dpi);
+        (self.scroll_y, self.stick_bottom) =
+            scroll_position(self.scroll_y, delta, max, scale(12, self.dpi));
     }
 
     pub(super) fn is_copied(&self, id: &str) -> bool {
@@ -256,7 +252,7 @@ unsafe extern "system" fn procedure(
             on_mouse_move(hwnd, state, lparam);
             0
         }
-        WM_MOUSELEAVE => {
+        WM_MOUSE_LEAVE => {
             state.tracking_mouse = false;
             if state.hover_index.is_some() || state.hover_thumb {
                 state.hover_index = None;
@@ -314,7 +310,7 @@ unsafe fn on_mouse_move(hwnd: HWND, state: &mut ChatState, lparam: LPARAM) {
         return;
     }
     let next_hit = state.hits.iter().position(|h| pt_in_rect(&h.rect, x, y));
-    let next_thumb = pt_in_rect(&state.thumb_rect, x, y);
+    let next_thumb = pt_in_rect(&thumb_hit_rect(state), x, y);
     if next_hit != state.hover_index || next_thumb != state.hover_thumb {
         state.hover_index = next_hit;
         state.hover_thumb = next_thumb;
@@ -326,7 +322,7 @@ unsafe fn on_mouse_down(hwnd: HWND, state: &mut ChatState, lparam: LPARAM) {
     SetFocus(hwnd);
     let x = (lparam & 0xFFFF) as i16 as i32;
     let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
-    if state.max_scroll() > 0 && pt_in_rect(&state.thumb_rect, x, y) {
+    if state.max_scroll() > 0 && pt_in_rect(&thumb_hit_rect(state), x, y) {
         state.dragging_thumb = true;
         state.drag_grab_y = y - state.thumb_rect.top;
         SetCapture(hwnd);
@@ -401,6 +397,49 @@ fn pt_in_rect(rect: &RECT, x: i32, y: i32) -> bool {
     x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom
 }
 
+fn scroll_position(current: i32, delta: i32, max: i32, bottom_margin: i32) -> (i32, bool) {
+    if max <= 0 {
+        return (0, true);
+    }
+    let position = (current + delta).clamp(0, max);
+    (position, position >= max - bottom_margin)
+}
+
+fn thumb_hit_rect(state: &ChatState) -> RECT {
+    RECT {
+        left: state.thumb_rect.left - scale(12, state.dpi),
+        top: state.thumb_rect.top,
+        right: state.thumb_rect.right + scale(6, state.dpi),
+        bottom: state.thumb_rect.bottom,
+    }
+}
+
+#[cfg(test)]
+pub(super) unsafe fn test_scroll_state(hwnd: HWND) -> (i32, i32, RECT) {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut ChatState;
+    assert!(!ptr.is_null());
+    let state = &*ptr;
+    (state.scroll_y, state.max_scroll(), thumb_hit_rect(state))
+}
+
+#[cfg(test)]
+pub(super) unsafe fn test_set_scroll_state(
+    hwnd: HWND,
+    scroll_y: i32,
+    content_height: i32,
+    viewport_height: i32,
+    thumb_rect: RECT,
+) {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut ChatState;
+    assert!(!ptr.is_null());
+    let state = &mut *ptr;
+    state.scroll_y = scroll_y;
+    state.content_height = content_height;
+    state.viewport_height = viewport_height;
+    state.stick_bottom = false;
+    state.thumb_rect = thumb_rect;
+}
+
 unsafe fn paint(hwnd: HWND, state: &mut ChatState) {
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
     let target_dc = BeginPaint(hwnd, &mut ps);
@@ -446,4 +485,16 @@ unsafe fn paint(hwnd: HWND, state: &mut ChatState) {
         buffer.blit(target_dc, 0, 0);
     }
     EndPaint(hwnd, &ps);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn scroll_position_moves_both_directions_and_clamps_to_content() {
+        assert_eq!(super::scroll_position(400, -120, 800, 12), (280, false));
+        assert_eq!(super::scroll_position(400, 120, 800, 12), (520, false));
+        assert_eq!(super::scroll_position(20, -120, 800, 12), (0, false));
+        assert_eq!(super::scroll_position(760, 120, 800, 12), (800, true));
+        assert_eq!(super::scroll_position(50, 20, 0, 12), (0, true));
+    }
 }

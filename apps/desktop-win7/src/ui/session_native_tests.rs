@@ -64,7 +64,10 @@ fn fixture() -> Fixture {
                     }
                     "session.rename" => json!({"id":request["params"]["sessionId"],"title":request["params"]["title"]}),
                     "session.delete" => {
-                        assert_eq!(request["params"], json!({"sessionId":"a"}));
+                        assert!(matches!(
+                            request["params"]["sessionId"].as_str(),
+                            Some("a" | "error")
+                        ));
                         json!({"deleted":true})
                     }
                     other => panic!("unexpected {other}"),
@@ -224,6 +227,40 @@ fn session_native_delete_button_rpc_confirmation_converges_only_target() {
     assert_eq!(read_control(f.state.control(EDITOR)), "B retained");
     assert!(f.state.sessions.alive("b"));
     assert!(f.state.sessions.pending.is_none());
+}
+
+#[test]
+fn session_native_open_failure_remains_deletable() {
+    let mut f = fixture();
+    f.state
+        .model
+        .sessions
+        .push(serde_json::from_value(json!({"id":"error","title":"Unreadable session"})).unwrap());
+    f.state.dialogs.confirm = confirm;
+    f.state.open("error".into());
+    wait_open(&mut f.state);
+
+    assert_eq!(f.state.model.active_session.as_deref(), Some("error"));
+    assert_eq!(f.state.interactions.status, "");
+    assert!(f.state.can_manage(true));
+    f.state.sync_controls();
+    unsafe {
+        assert_ne!(
+            windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(
+                f.state.control(DELETE)
+            ),
+            0
+        );
+        SendMessageW(f.state.control(DELETE), BM_CLICK, 0, 0);
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while f.state.sessions.alive("error") {
+        assert!(Instant::now() < deadline);
+        f.state.drain();
+        std::thread::yield_now();
+    }
+    assert!(!f.state.sessions.alive("error"));
 }
 #[test]
 fn session_native_failure_belongs_to_a_without_replacing_b_running_status() {

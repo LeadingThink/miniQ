@@ -35,7 +35,7 @@ pub fn title(text: &str) -> Result<String, String> {
 pub fn can_delete(interaction: &SessionInteraction, sending: bool, preparing: bool) -> bool {
     !sending
         && !preparing
-        && matches!(interaction.status.as_str(), "idle" | "failed")
+        && matches!(interaction.status.as_str(), "" | "idle" | "failed")
         && interaction.pending.is_empty()
         && interaction.queue.is_empty()
 }

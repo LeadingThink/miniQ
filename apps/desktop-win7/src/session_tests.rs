@@ -87,9 +87,15 @@ fn idle() -> SessionInteraction {
 fn session_delete_checks_receipt_preparing_run_approval_question_queue() {
     let mut interaction = idle();
     assert!(can_delete(&interaction, false, false));
+    interaction.reset(2);
+    assert!(
+        can_delete(&interaction, false, false),
+        "an unavailable history snapshot must not make its session undeletable"
+    );
+    interaction = idle();
     assert!(!can_delete(&interaction, true, false));
     assert!(!can_delete(&interaction, false, true));
-    for status in ["running", "cancelling", "waiting_approval", "unknown", ""] {
+    for status in ["running", "cancelling", "waiting_approval", "unknown"] {
         interaction.status = status.into();
         assert!(!can_delete(&interaction, false, false));
     }

@@ -261,13 +261,35 @@ pub fn run_native_chat_window(
             if result == 0 {
                 break;
             }
-            if !state.route_auxiliary(&message) && IsDialogMessageW(hwnd, &message) == 0 {
+            if !state.route_auxiliary(&message)
+                && !route_chat_wheel(&message, state.control(MESSAGES))
+                && IsDialogMessageW(hwnd, &message) == 0
+            {
                 TranslateMessage(&message);
                 DispatchMessageW(&message);
             }
         }
     }
     Ok(())
+}
+
+pub(super) unsafe fn route_chat_wheel(message: &MSG, chat: HWND) -> bool {
+    if message.message != WM_MOUSEWHEEL || message.hwnd == chat || chat.is_null() {
+        return false;
+    }
+    let point_x = (message.lParam & 0xFFFF) as i16 as i32;
+    let point_y = ((message.lParam >> 16) & 0xFFFF) as i16 as i32;
+    let mut rect: RECT = std::mem::zeroed();
+    if GetWindowRect(chat, &mut rect) == 0
+        || point_x < rect.left
+        || point_x >= rect.right
+        || point_y < rect.top
+        || point_y >= rect.bottom
+    {
+        return false;
+    }
+    SendMessageW(chat, WM_MOUSEWHEEL, message.wParam, message.lParam);
+    true
 }
 
 pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
