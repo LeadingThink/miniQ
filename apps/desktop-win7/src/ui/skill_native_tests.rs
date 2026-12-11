@@ -53,6 +53,12 @@ fn fixture(deny_save: bool) -> Fixture {
                         let meta = store.save(p["content"].as_str().unwrap()).unwrap();
                         json!({"name":meta.name,"path":store.user_root().join(&meta.name).join("SKILL.md"),"scope":"user"})
                     }
+                    "skill.import" => {
+                        let imported = store
+                            .import_directory(std::path::Path::new(p["path"].as_str().unwrap()))
+                            .unwrap();
+                        json!({"imported":imported,"skills":store.discover(None)})
+                    }
                     method => panic!("unexpected {method}"),
                 };
                 if response.get("error").is_none() { response["result"] = result; }
@@ -158,4 +164,39 @@ fn skill_native_distilled_draft_requires_save_then_is_selectable_and_invocable()
         "使用技能「summarized-skill」："
     );
     assert_eq!(read(f.window.state.control(EDIT)), draft);
+}
+
+#[test]
+fn skill_native_import_is_immediately_visible_selected_and_invocable() {
+    let source = tempfile::tempdir().unwrap();
+    std::fs::write(
+        source.path().join("SKILL.md"),
+        format!("```markdown\n{}\n```", content("imported-skill")),
+    )
+    .unwrap();
+    let mut f = fixture(false);
+    f.window.sync(Some("original-session".into()), true);
+
+    f.window.state.start(Operation::Import(
+        source.path().to_string_lossy().into_owned(),
+    ));
+    wait(&mut f.window);
+
+    assert_eq!(f.window.state.selected.as_deref(), Some("imported-skill"));
+    assert!(f
+        .window
+        .state
+        .skills
+        .iter()
+        .any(|skill| skill.meta.name == "imported-skill"));
+    assert_eq!(
+        unsafe { SendMessageW(f.window.state.control(LIST), LB_GETCURSEL, 0, 0) },
+        1
+    );
+    assert!(read(f.window.state.control(STATUS)).contains("已导入并在列表中选中"));
+    click(&f.window, USE);
+    assert_eq!(
+        f.window.actions.try_recv().unwrap().prompt,
+        "使用技能「imported-skill」："
+    );
 }

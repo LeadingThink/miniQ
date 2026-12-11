@@ -333,3 +333,34 @@ fn imports_and_updates_a_skill_package_without_following_symlinks() {
         .body
         .contains("Updated"));
 }
+
+#[test]
+fn imports_fenced_generated_skill_and_discovers_it_immediately() {
+    let data = tempfile::tempdir().unwrap();
+    let package = tempfile::tempdir().unwrap();
+    let skill_dir = package.path().join("generated-review");
+    std::fs::create_dir_all(&skill_dir).unwrap();
+    std::fs::write(
+        skill_dir.join("SKILL.md"),
+        "\u{feff}```markdown\n---\nname: generated-review\ndescription: Review generated documents\n---\n\nUse the complete workflow.\n```\n",
+    )
+    .unwrap();
+    let store = store(data.path());
+    assert!(store
+        .discover(None)
+        .iter()
+        .all(|skill| skill.meta.name != "generated-review"));
+
+    let imported = store.import_directory(package.path()).unwrap();
+
+    assert_eq!(imported[0].name, "generated-review");
+    assert!(store
+        .discover(None)
+        .iter()
+        .any(|skill| skill.meta.name == "generated-review"));
+    let installed =
+        std::fs::read_to_string(store.user_root().join("generated-review").join("SKILL.md"))
+            .unwrap();
+    assert!(installed.starts_with("---\n"));
+    assert!(!installed.contains("```"));
+}

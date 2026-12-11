@@ -49,9 +49,15 @@ pub enum Operation {
 #[derive(Debug)]
 pub enum Outcome {
     List(Vec<Skill>),
-    Draft { content: String, origin: String },
+    Draft {
+        content: String,
+        origin: String,
+    },
     Saved(Saved),
-    Imported(Vec<SkillMeta>),
+    Imported {
+        imported: Vec<SkillMeta>,
+        skills: Vec<Skill>,
+    },
     Enabled,
 }
 #[derive(Deserialize)]
@@ -126,6 +132,7 @@ pub async fn execute(client: &RpcClient, operation: Operation) -> Result<Outcome
             #[derive(Deserialize)]
             struct Imported {
                 imported: Vec<SkillMeta>,
+                skills: Vec<Skill>,
             }
             let imported: Imported = client
                 .call("skill.import", json!({"path":directory}))
@@ -133,7 +140,18 @@ pub async fn execute(client: &RpcClient, operation: Operation) -> Result<Outcome
             if imported.imported.is_empty() {
                 return Err("daemon 未确认导入任何技能".into());
             }
-            Ok(Outcome::Imported(imported.imported))
+            if imported.imported.iter().any(|meta| {
+                !imported
+                    .skills
+                    .iter()
+                    .any(|skill| skill.meta.name == meta.name)
+            }) {
+                return Err("daemon 已复制技能，但刷新后的技能库中未找到导入项".into());
+            }
+            Ok(Outcome::Imported {
+                imported: imported.imported,
+                skills: imported.skills,
+            })
         }
         Operation::Distill(session) => {
             let content = distill(client, &session).await?;

@@ -198,9 +198,12 @@ impl State {
                     );
                     self.start(Operation::List);
                 }
-                Ok(Outcome::Imported(imported)) => {
+                Ok(Outcome::Imported { imported, skills }) => {
+                    self.selected = imported.first().map(|meta| meta.name.clone());
+                    self.skills = skills;
+                    self.render_list();
                     self.text(INFO, &format!("已导入：{}\r\n已复制技能目录及其中的模板、脚本和参考资料，可跨项目调用。", imported.iter().map(|meta| meta.name.as_str()).collect::<Vec<_>>().join("、")));
-                    self.start(Operation::List);
+                    self.text(STATUS, "技能已导入并在列表中选中，可立即查看或调用。");
                 }
                 Ok(Outcome::Enabled) => self.start(Operation::List),
             }

@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use thiserror::Error;
 
+use crate::learn::strip_code_fence;
 use crate::parse::{parse_skill_md, render_skill_md, valid_name, ParseError, SkillMeta};
 
 mod cache;
@@ -300,7 +301,8 @@ impl SkillStore {
         let mut names = HashSet::new();
         for root in roots {
             let raw = std::fs::read_to_string(root.join("SKILL.md"))?;
-            let (mut meta, body) = parse_skill_md(&raw).map_err(|e| StoreError::Parse {
+            let normalized = strip_code_fence(raw.trim_start_matches('\u{feff}'));
+            let (mut meta, body) = parse_skill_md(normalized).map_err(|e| StoreError::Parse {
                 path: root.join("SKILL.md").display().to_string(),
                 source: e,
             })?;

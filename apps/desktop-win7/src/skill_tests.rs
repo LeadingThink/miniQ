@@ -241,9 +241,10 @@ async fn skill_rpc_imports_the_definition_with_its_whole_folder() {
         assert_eq!(request["method"], "skill.import");
         assert_eq!(request["params"], json!({"path":directory}));
         let imported = installed.import_directory(&directory).unwrap();
+        let skills = installed.discover(None);
         socket
             .send(Message::Text(
-                json!({"jsonrpc":"2.0","id":request["id"],"result":{"imported":imported}})
+            json!({"jsonrpc":"2.0","id":request["id"],"result":{"imported":imported,"skills":skills}})
                     .to_string()
                     .into(),
             ))
@@ -254,7 +255,7 @@ async fn skill_rpc_imports_the_definition_with_its_whole_folder() {
     });
     let client = RpcClient::connect(&endpoint).await.unwrap();
     let file = source.path().join("SKILL.md");
-    let Outcome::Imported(imported) =
+    let Outcome::Imported { imported, skills } =
         execute(&client, Operation::Import(file.to_str().unwrap().into()))
             .await
             .unwrap()
@@ -262,6 +263,9 @@ async fn skill_rpc_imports_the_definition_with_its_whole_folder() {
         panic!("expected import receipt")
     };
     assert_eq!(imported[0].name, "imported-template");
+    assert!(skills
+        .iter()
+        .any(|skill| skill.meta.name == "imported-template"));
     drop(source);
     let detail = store.read(None, "imported-template").unwrap();
     assert_eq!(detail.files, ["templates/input.txt"]);
