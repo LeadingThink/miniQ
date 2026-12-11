@@ -7,16 +7,17 @@ pub(super) struct Requests {
     pub open: Option<Request>,
     pub older: Option<Request>,
     pub send: Option<Request>,
+    pub cancel: Option<Request>,
     pub(super) deferred_open: Option<String>,
     pub stream_id: Option<String>,
     pub disconnected: bool,
 }
 impl Requests {
     pub fn can_navigate(&self) -> bool {
-        !self.disconnected && self.send.is_none()
+        !self.disconnected && self.send.is_none() && self.cancel.is_none()
     }
     pub fn allow_open(&mut self, id: &str) -> bool {
-        if self.send.is_some() {
+        if self.send.is_some() || self.cancel.is_some() {
             self.deferred_open = Some(id.to_owned());
             return false;
         }
@@ -44,6 +45,7 @@ impl Requests {
             RequestKind::Open => &mut self.open,
             RequestKind::Older => &mut self.older,
             RequestKind::Send => &mut self.send,
+            RequestKind::Cancel => &mut self.cancel,
         }
     }
     pub fn finish(&mut self, request: Request) -> bool {
@@ -63,18 +65,17 @@ impl Requests {
 mod tests {
     use super::*;
     #[test]
-    fn interaction_send_blocks_navigation_and_defers_snapshot_until_receipt() {
-        for success in [true, false] {
+    fn interaction_send_and_cancel_block_navigation_until_receipt() {
+        for kind in [RequestKind::Send, RequestKind::Cancel] {
             let mut requests = Requests::default();
-            let send = requests.begin(RequestKind::Send);
+            let pending = requests.begin(kind);
             assert!(!requests.can_navigate());
             assert!(!requests.allow_open("a"));
             assert!(requests.take_deferred_open().is_none());
-            assert_eq!(requests.send, Some(send));
-            assert_eq!(requests.generation, send.generation);
+            assert_eq!(*requests.slot(kind), Some(pending));
+            assert_eq!(requests.generation, pending.generation);
             assert!(requests.open.is_none(), "refresh must not start loading");
-            // Both Sent and Error finish the same request before reopening.
-            assert!(requests.finish(send), "success={success}");
+            assert!(requests.finish(pending));
             assert!(requests.can_navigate());
             assert_eq!(requests.take_deferred_open().as_deref(), Some("a"));
             assert!(requests.take_deferred_open().is_none());
@@ -83,7 +84,12 @@ mod tests {
     }
     #[test]
     fn interaction_switch_a_b_a_rejects_old_open_send_and_history_results() {
-        for kind in [RequestKind::Open, RequestKind::Older, RequestKind::Send] {
+        for kind in [
+            RequestKind::Open,
+            RequestKind::Older,
+            RequestKind::Send,
+            RequestKind::Cancel,
+        ] {
             let mut requests = Requests::default();
             let old = requests.begin(kind);
             requests.generation += 2;

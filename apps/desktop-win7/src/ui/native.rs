@@ -117,6 +117,7 @@ impl Window {
         self.requests.open = None;
         self.requests.older = None;
         self.requests.send = None;
+        self.requests.cancel = None;
         self.loading = false;
         self.sending = false;
         self.pending_events.clear();
@@ -340,6 +341,26 @@ impl Window {
                     self.status(&self.interactions.summary());
                     self.render();
                 }
+                Notice::Cancelled {
+                    request,
+                    session_id,
+                    cancelled,
+                } => {
+                    if self.model.active_session.as_deref() != Some(&session_id)
+                        || !self.requests.finish(request)
+                    {
+                        continue;
+                    }
+                    if cancelled {
+                        self.sending = false;
+                        self.interactions.status = "idle".into();
+                    }
+                    self.status(if cancelled {
+                        "已终止当前对话"
+                    } else {
+                        "当前对话已经停止"
+                    });
+                }
                 Notice::Resolved {
                     token,
                     session_id,
@@ -415,6 +436,7 @@ impl Window {
                 crate::controller::RequestKind::Send => {
                     self.sending = false;
                 }
+                crate::controller::RequestKind::Cancel => {}
                 crate::controller::RequestKind::Older => {}
             }
         }

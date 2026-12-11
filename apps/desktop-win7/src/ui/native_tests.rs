@@ -297,3 +297,116 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
         server.abort();
     }
 }
+
+#[test]
+fn native_stop_button_cancels_the_active_session_and_prevents_reentry() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let (client, server) = runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = LocalDaemonEndpoint {
+            port: listener.local_addr().unwrap().port(),
+            token: "test".into(),
+        };
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let mut cancellations = 0;
+            while let Some(Ok(Message::Text(text))) = socket.next().await {
+                let request: Value = serde_json::from_str(&text).unwrap();
+                let result = match request["method"].as_str().unwrap() {
+                    "session.list" => json!({"sessions":[]}),
+                    "settings.get" | "session.modelGet" => json!({}),
+                    "session.cancel" => {
+                        cancellations += 1;
+                        assert_eq!(cancellations, 1, "stop must reject reentry");
+                        assert_eq!(request["params"], json!({"sessionId":"active"}));
+                        json!({"cancelled":true})
+                    }
+                    method => panic!("unexpected method {method}"),
+                };
+                socket
+                    .send(Message::Text(
+                        json!({"jsonrpc":"2.0","id":request["id"],"result":result})
+                            .to_string()
+                            .into(),
+                    ))
+                    .await
+                    .unwrap();
+            }
+        });
+        (RpcClient::connect(&endpoint).await.unwrap(), server)
+    });
+    let mut state = Window {
+        bridge: crate::controller::start(client.clone(), runtime.handle()),
+        settings_snapshot: SettingsSnapshot::start(client.clone(), runtime.handle()),
+        client,
+        runtime: runtime.handle().clone(),
+        appearance: unsafe { Appearance::new() },
+        model: ChatViewModel::default(),
+        controls: Vec::new(),
+        streaming: String::new(),
+        cursor: None,
+        sending: false,
+        pending_events: Vec::new(),
+        loading: false,
+        last_sequence: 0,
+        requests: Requests::default(),
+        interactions: SessionInteraction::default(),
+        interaction_window: None,
+        skill_window: None,
+        search_window: None,
+        attachments: Default::default(),
+        sessions: Default::default(),
+        dialogs: Default::default(),
+    };
+    state.model.active_session = Some("active".into());
+    state.interactions.status = "running".into();
+    let hwnd = unsafe {
+        CreateWindowExW(
+            0,
+            wide("STATIC").as_ptr(),
+            wide("").as_ptr(),
+            WS_OVERLAPPEDWINDOW,
+            0,
+            0,
+            1100,
+            760,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        )
+    };
+    assert!(!hwnd.is_null());
+    assert!(unsafe { create_controls(hwnd, &mut state) });
+    state.sync_controls();
+    unsafe {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+        assert_ne!(IsWindowEnabled(state.control(STOP)), 0);
+    }
+    command(hwnd, &mut state, STOP);
+    assert!(state.requests.cancel.is_some());
+    state.sync_controls();
+    unsafe {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+        assert_eq!(IsWindowEnabled(state.control(STOP)), 0);
+    }
+    command(hwnd, &mut state, STOP);
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while state.requests.cancel.is_some() {
+        assert!(Instant::now() < deadline, "cancellation RPC did not finish");
+        state.drain();
+        std::thread::yield_now();
+    }
+    state.sync_controls();
+    assert_eq!(state.interactions.status, "idle");
+    assert_eq!(read_control(state.control(STATUS)), "已终止当前对话");
+    unsafe {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+        assert_eq!(IsWindowEnabled(state.control(STOP)), 0);
+        DestroyWindow(hwnd);
+    }
+    drop(state);
+    server.abort();
+}

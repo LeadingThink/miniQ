@@ -110,6 +110,13 @@ impl Window {
                         false,
                         p.surface,
                     ),
+                    STOP => (
+                        ButtonVariant::Danger,
+                        Some(Icon::Stop),
+                        None,
+                        false,
+                        p.surface,
+                    ),
                     _ => (ButtonVariant::Secondary, None, None, false, p.canvas),
                 };
                 draw_owner_button(

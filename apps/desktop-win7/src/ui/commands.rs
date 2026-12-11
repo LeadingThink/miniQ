@@ -38,6 +38,22 @@ pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
         {
             send(hwnd, state)
         }
+        STOP if can_stop(
+            state.sending,
+            &state.interactions.status,
+            state.requests.cancel.is_some(),
+            state.requests.disconnected,
+            state.model.active_session.is_some(),
+        ) =>
+        {
+            let session_id = state.model.active_session.clone().unwrap();
+            let request = state.requests.begin(RequestKind::Cancel);
+            state.status("正在终止当前对话…");
+            state.command(Command::Cancel {
+                request,
+                session_id,
+            });
+        }
         REFRESH => {
             state.settings_snapshot.refresh();
             state.refresh_sessions();

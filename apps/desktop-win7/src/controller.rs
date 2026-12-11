@@ -10,6 +10,7 @@ pub enum RequestKind {
     Open,
     Older,
     Send,
+    Cancel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,10 @@ pub enum Command {
         attachments: Vec<String>,
         attachment_ids: Vec<u64>,
     },
+    Cancel {
+        request: Request,
+        session_id: String,
+    },
     Resolve {
         token: Resolution,
         session_id: String,
@@ -51,7 +56,8 @@ impl Command {
         match self {
             Self::Open { request, .. }
             | Self::Older { request, .. }
-            | Self::Send { request, .. } => Some(*request),
+            | Self::Send { request, .. }
+            | Self::Cancel { request, .. } => Some(*request),
             _ => None,
         }
     }
@@ -76,6 +82,11 @@ pub enum Notice {
         text: String,
         attachment_ids: Vec<u64>,
         outcome: SendOutcome,
+    },
+    Cancelled {
+        request: Request,
+        session_id: String,
+        cancelled: bool,
     },
     Resolved {
         token: Resolution,
@@ -223,6 +234,22 @@ async fn execute(
                 text,
                 attachment_ids,
                 outcome,
+            });
+        }
+        Command::Cancel {
+            request,
+            session_id,
+        } => {
+            let response: Value = client
+                .call("session.cancel", json!({"sessionId":session_id}))
+                .await?;
+            let cancelled = response["cancelled"]
+                .as_bool()
+                .ok_or("session.cancel 响应缺少 cancelled")?;
+            let _ = notify.send(Notice::Cancelled {
+                request,
+                session_id,
+                cancelled,
             });
         }
         Command::Resolve {

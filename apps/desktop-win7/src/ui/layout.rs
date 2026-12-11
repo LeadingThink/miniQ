@@ -24,6 +24,7 @@ pub const DIRECTORY: usize = 1021;
 pub const SKILLS: usize = 1022;
 pub const SEARCH: usize = 1023;
 pub const THEME_TOGGLE: usize = 1024;
+pub const STOP: usize = 1025;
 
 pub const SIDEBAR_WIDTH: i32 = 320;
 pub const SESSION_ROW_HEIGHT: i32 = 44;
@@ -58,6 +59,19 @@ pub fn provider_ready(base_url: &str, model: &str) -> bool {
 
 pub fn can_send(busy: bool, loading: bool, ready: bool, disconnected: bool, active: bool) -> bool {
     !busy && !loading && ready && !disconnected && active
+}
+
+pub fn can_stop(
+    sending: bool,
+    status: &str,
+    cancelling: bool,
+    disconnected: bool,
+    active: bool,
+) -> bool {
+    active
+        && !disconnected
+        && !cancelling
+        && (sending || matches!(status, "running" | "waiting_approval"))
 }
 
 fn logical_size(width: i32, height: i32, dpi: i32) -> (i32, i32) {
@@ -121,6 +135,8 @@ pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
 
     let composer_top = h - 166;
     let send_w = 92;
+    let stop_w = 92;
+    let composer_action_gap = 8;
     let send_h = 34;
 
     [
@@ -166,8 +182,15 @@ pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
             INPUT_HINT,
             stage_left + 14,
             composer_top + 96,
-            (stage_w - send_w - 38).max(120),
+            (stage_w - send_w - stop_w - composer_action_gap - 38).max(120),
             24,
+        ),
+        (
+            STOP,
+            stage_right - send_w - stop_w - composer_action_gap - 12,
+            composer_top + 90,
+            stop_w,
+            send_h,
         ),
         (
             SEND,
@@ -225,10 +248,24 @@ mod tests {
                 assert!(get(DIRECTORY).y + get(DIRECTORY).height < get(MESSAGES).y);
                 assert!(get(MESSAGES).y + get(MESSAGES).height < get(EDITOR).y);
                 assert!(get(EDITOR).y + get(EDITOR).height < get(SEND).y);
-                assert!(get(INPUT_HINT).x + get(INPUT_HINT).width < get(SEND).x);
+                assert!(get(INPUT_HINT).x + get(INPUT_HINT).width < get(STOP).x);
+                assert!(get(STOP).x + get(STOP).width < get(SEND).x);
                 assert!(get(SEND).y + get(SEND).height < get(STATUS).y);
             }
         }
+    }
+
+    #[test]
+    fn stop_is_available_only_for_an_active_turn() {
+        assert!(can_stop(true, "idle", false, false, true));
+        assert!(can_stop(false, "running", false, false, true));
+        assert!(can_stop(false, "waiting_approval", false, false, true));
+        for status in ["", "idle", "failed", "cancelling"] {
+            assert!(!can_stop(false, status, false, false, true));
+        }
+        assert!(!can_stop(true, "running", true, false, true));
+        assert!(!can_stop(true, "running", false, true, true));
+        assert!(!can_stop(true, "running", false, false, false));
     }
 
     #[test]

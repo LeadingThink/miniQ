@@ -126,6 +126,16 @@ impl Window {
                 ),
             );
             enable_if_changed(
+                self.control(STOP),
+                layout::can_stop(
+                    self.sending,
+                    &self.interactions.status,
+                    self.requests.cancel.is_some(),
+                    !connected,
+                    self.model.active_session.is_some(),
+                ),
+            );
+            enable_if_changed(
                 self.control(OLDER),
                 connected
                     && !self.loading
@@ -347,6 +357,7 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
             "Enter 换行 · Ctrl+Enter 发送 · 支持粘贴图片/文件",
             static_label,
         ),
+        (STOP, "BUTTON", "终止", owner_btn),
         (SEND, "BUTTON", "发送", owner_btn),
         (STATUS, "STATIC", "连接中…", static_label),
     ] {

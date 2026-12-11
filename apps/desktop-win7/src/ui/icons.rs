@@ -14,6 +14,7 @@ pub enum Icon {
     Paperclip,
     Shield,
     Send,
+    Stop,
     Rename,
     Trash,
     Sun,
@@ -113,6 +114,19 @@ impl Canvas {
                 self.draw_line(cx - r + 2, cy, cx + r - 2, cy, stroke, color);
                 self.draw_line(cx + 1, cy - r + 3, cx + r - 2, cy, stroke, color);
                 self.draw_line(cx + 1, cy + r - 3, cx + r - 2, cy, stroke, color);
+            }
+            Icon::Stop => {
+                let half = (r * 2 / 3).max(3);
+                self.fill_round_rect(
+                    RECT {
+                        left: cx - half,
+                        top: cy - half,
+                        right: cx + half + 1,
+                        bottom: cy + half + 1,
+                    },
+                    2,
+                    color,
+                );
             }
             Icon::Rename => {
                 self.draw_line(
