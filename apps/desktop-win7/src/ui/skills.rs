@@ -133,22 +133,20 @@ impl State {
     }
     fn render_list(&self) {
         unsafe {
-            SendMessageW(self.control(LIST), LB_RESETCONTENT, 0, 0);
+            let list = self.control(LIST);
+            let top_index = SendMessageW(list, LB_GETTOPINDEX, 0, 0).max(0) as usize;
+            SendMessageW(list, LB_RESETCONTENT, 0, 0);
             let mut extent = 0;
             for (index, skill) in self.skills.iter().enumerate() {
                 let label = skill.label();
                 extent = extent.max(label.encode_utf16().count() * 18);
-                SendMessageW(
-                    self.control(LIST),
-                    LB_ADDSTRING,
-                    0,
-                    wide(&label).as_ptr() as isize,
-                );
+                SendMessageW(list, LB_ADDSTRING, 0, wide(&label).as_ptr() as isize);
                 if Some(&skill.meta.name) == self.selected.as_ref() {
-                    SendMessageW(self.control(LIST), LB_SETCURSEL, index, 0);
+                    SendMessageW(list, LB_SETCURSEL, index, 0);
                 }
             }
-            SendMessageW(self.control(LIST), LB_SETHORIZONTALEXTENT, extent, 0);
+            SendMessageW(list, LB_SETTOPINDEX, top_index, 0);
+            SendMessageW(list, LB_SETHORIZONTALEXTENT, extent, 0);
         }
     }
     fn poll(&mut self) {

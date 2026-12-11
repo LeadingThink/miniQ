@@ -27,9 +27,17 @@ impl Drop for Fixture {
     }
 }
 fn fixture(deny_save: bool) -> Fixture {
+    fixture_with_extra_skills(deny_save, 0)
+}
+fn fixture_with_extra_skills(deny_save: bool, extra_skills: usize) -> Fixture {
     let data = tempfile::tempdir().unwrap();
     let store = Arc::new(miniq_skills::SkillStore::new(data.path(), vec![]));
     store.save(&content("existing-skill")).unwrap();
+    for index in 0..extra_skills {
+        store
+            .save(&content(&format!("extra-skill-{index:02}")))
+            .unwrap();
+    }
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let (client, server) = runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -281,4 +289,40 @@ fn skill_native_splitter_resizes_panes_and_enable_disable_are_separate() {
         .skills
         .iter()
         .any(|skill| { skill.meta.name == "existing-skill" && skill.enabled }));
+}
+
+#[test]
+fn skill_native_selection_keeps_the_scrolled_list_viewport() {
+    let mut f = fixture_with_extra_skills(false, 30);
+    let list = f.window.state.control(LIST);
+    let selected_index = 15;
+    let selected_name = f.window.state.skills[selected_index].meta.name.clone();
+    unsafe {
+        SendMessageW(list, LB_SETTOPINDEX, 12, 0);
+        SendMessageW(list, LB_SETCURSEL, selected_index, 0);
+    }
+    let top_index = unsafe { SendMessageW(list, LB_GETTOPINDEX, 0, 0) };
+    assert!(top_index > 0);
+    unsafe {
+        SendMessageW(
+            f.window.hwnd,
+            WM_COMMAND,
+            LIST | ((LBN_SELCHANGE as usize) << 16),
+            0,
+        );
+    }
+    wait(&mut f.window);
+
+    assert_eq!(
+        f.window.state.selected.as_deref(),
+        Some(selected_name.as_str())
+    );
+    assert_eq!(
+        unsafe { SendMessageW(list, LB_GETCURSEL, 0, 0) },
+        selected_index as isize
+    );
+    assert_eq!(
+        unsafe { SendMessageW(list, LB_GETTOPINDEX, 0, 0) },
+        top_index
+    );
 }
