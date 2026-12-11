@@ -17,9 +17,9 @@ impl Skill {
     pub fn label(&self) -> String {
         let title = self.meta.display_name.as_deref().unwrap_or(&self.meta.name);
         format!(
-            "{title} · {}{}",
-            self.meta.name,
-            if self.enabled { "" } else { "（已停用）" }
+            "{} {title} · {}",
+            if self.enabled { "[启用]" } else { "[停用]" },
+            self.meta.name
         )
         .replace('\0', "\\0")
     }

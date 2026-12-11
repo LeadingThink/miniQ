@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio_tungstenite::tungstenite::Message;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetCapture, IsWindowEnabled};
 
 fn content(name: &str) -> String {
     format!(
@@ -58,6 +59,15 @@ fn fixture(deny_save: bool) -> Fixture {
                             .import_directory(std::path::Path::new(p["path"].as_str().unwrap()))
                             .unwrap();
                         json!({"imported":imported,"skills":store.discover(None)})
+                    }
+                    "skill.setEnabled" => {
+                        store
+                            .set_enabled(
+                                p["name"].as_str().unwrap(),
+                                p["enabled"].as_bool().unwrap(),
+                            )
+                            .unwrap();
+                        p.clone()
                     }
                     method => panic!("unexpected {method}"),
                 };
@@ -199,4 +209,76 @@ fn skill_native_import_is_immediately_visible_selected_and_invocable() {
         f.window.actions.try_recv().unwrap().prompt,
         "使用技能「imported-skill」："
     );
+}
+
+#[test]
+fn skill_native_splitter_resizes_panes_and_enable_disable_are_separate() {
+    let mut f = fixture(false);
+    f.window.sync(Some("original-session".into()), true);
+    select_first(&f.window);
+    wait(&mut f.window);
+
+    let mut list_before = unsafe { std::mem::zeroed() };
+    let mut edit_before = unsafe { std::mem::zeroed() };
+    unsafe {
+        GetWindowRect(f.window.state.control(LIST), &mut list_before);
+        GetWindowRect(f.window.state.control(EDIT), &mut edit_before);
+    }
+    let splitter = f.window.state.control(SPLITTER);
+    let mut cursor_before = POINT { x: 0, y: 0 };
+    unsafe {
+        GetCursorPos(&mut cursor_before);
+        SendMessageW(splitter, WM_LBUTTONDOWN, 0, 0);
+        assert_eq!(GetCapture(), splitter);
+        SetCursorPos(cursor_before.x + 100, cursor_before.y);
+        SendMessageW(splitter, WM_MOUSEMOVE, 0, 0);
+        SendMessageW(splitter, WM_LBUTTONUP, 0, 0);
+        assert!(GetCapture().is_null());
+        SetCursorPos(cursor_before.x, cursor_before.y);
+    }
+    let mut list_after = unsafe { std::mem::zeroed() };
+    let mut edit_after = unsafe { std::mem::zeroed() };
+    unsafe {
+        GetWindowRect(f.window.state.control(LIST), &mut list_after);
+        GetWindowRect(f.window.state.control(EDIT), &mut edit_after);
+    }
+    assert_eq!(
+        list_after.right - list_after.left,
+        list_before.right - list_before.left + 100
+    );
+    assert_eq!(edit_after.left, edit_before.left + 100);
+    assert_eq!(
+        unsafe { IsWindowEnabled(f.window.state.control(ENABLE)) },
+        0
+    );
+    assert_ne!(
+        unsafe { IsWindowEnabled(f.window.state.control(DISABLE)) },
+        0
+    );
+
+    click(&f.window, DISABLE);
+    wait(&mut f.window);
+    assert_eq!(
+        unsafe { IsWindowEnabled(f.window.state.control(DISABLE)) },
+        0
+    );
+    assert_ne!(
+        unsafe { IsWindowEnabled(f.window.state.control(ENABLE)) },
+        0
+    );
+    assert!(f
+        .window
+        .state
+        .skills
+        .iter()
+        .any(|skill| { skill.meta.name == "existing-skill" && !skill.enabled }));
+
+    click(&f.window, ENABLE);
+    wait(&mut f.window);
+    assert!(f
+        .window
+        .state
+        .skills
+        .iter()
+        .any(|skill| { skill.meta.name == "existing-skill" && skill.enabled }));
 }

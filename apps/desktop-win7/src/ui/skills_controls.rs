@@ -2,7 +2,19 @@ use super::*;
 use std::{ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
 use windows_sys::Win32::UI::Controls::EM_SETLIMITTEXT;
 
+const SPLITTER_CLASS: &str = "miniQ.Win7.SkillSplitter";
+
 pub(super) unsafe fn create(hwnd: HWND, state: &mut State) -> bool {
+    let splitter_class = wide(SPLITTER_CLASS);
+    let splitter_spec = WNDCLASSW {
+        lpfnWndProc: Some(splitter_procedure),
+        hInstance: GetModuleHandleW(null()),
+        hCursor: LoadCursorW(null_mut(), IDC_SIZEWE),
+        hbrBackground: GetSysColorBrush(COLOR_3DFACE),
+        lpszClassName: splitter_class.as_ptr(),
+        ..Default::default()
+    };
+    RegisterClassW(&splitter_spec);
     let base = WS_CHILD | WS_VISIBLE | WS_TABSTOP;
     let edit = base | WS_BORDER | WS_VSCROLL | ES_MULTILINE as u32 | ES_AUTOVSCROLL as u32;
     for (id, class, title, style) in [
@@ -31,6 +43,8 @@ pub(super) unsafe fn create(hwnd: HWND, state: &mut State) -> bool {
         (SAVE, "BUTTON", "保存到 miniQ", base),
         (USE, "BUTTON", "插入会话调用", base),
         (ENABLE, "BUTTON", "启用技能", base),
+        (DISABLE, "BUTTON", "停用技能", base),
+        (SPLITTER, SPLITTER_CLASS, "", WS_CHILD | WS_VISIBLE),
     ] {
         let control = CreateWindowExW(
             0,
@@ -69,7 +83,7 @@ pub(super) unsafe fn create(hwnd: HWND, state: &mut State) -> bool {
 pub(super) unsafe fn resize(hwnd: HWND, state: &State) {
     let mut rect = std::mem::zeroed();
     GetClientRect(hwnd, &mut rect);
-    for item in crate::ui::skill_layout::bounds(rect.right, rect.bottom) {
+    for item in crate::ui::skill_layout::bounds(rect.right, rect.bottom, state.list_width) {
         MoveWindow(
             state.control(item.id),
             item.x,
@@ -78,6 +92,54 @@ pub(super) unsafe fn resize(hwnd: HWND, state: &State) {
             item.height,
             1,
         );
+    }
+}
+
+unsafe extern "system" fn splitter_procedure(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    match message {
+        WM_LBUTTONDOWN => {
+            let mut point = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut point);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, point.x as isize + 1);
+            SetCapture(hwnd);
+            SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
+            0
+        }
+        WM_MOUSEMOVE if GetCapture() == hwnd && GetWindowLongPtrW(hwnd, GWLP_USERDATA) != 0 => {
+            let mut point = POINT { x: 0, y: 0 };
+            GetCursorPos(&mut point);
+            let previous = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as i32 - 1;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, point.x as isize + 1);
+            let parent = GetParent(hwnd);
+            SendMessageW(
+                parent,
+                WM_SKILL_SPLITTER_MOVED,
+                0,
+                (point.x - previous) as LPARAM,
+            );
+            0
+        }
+        WM_LBUTTONUP => {
+            if GetWindowLongPtrW(hwnd, GWLP_USERDATA) != 0 {
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                ReleaseCapture();
+            }
+            0
+        }
+        WM_CAPTURECHANGED => {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+            0
+        }
+        WM_SETCURSOR => {
+            SetCursor(LoadCursorW(null_mut(), IDC_SIZEWE));
+            1
+        }
+        _ => DefWindowProcW(hwnd, message, wparam, lparam),
     }
 }
 pub(super) fn choose_skill_file(owner: HWND) -> Result<Option<PathBuf>, String> {

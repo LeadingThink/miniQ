@@ -11,13 +11,18 @@ use std::{
 };
 use tokio::{runtime::Handle, task::JoinHandle};
 use windows_sys::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
-    Graphics::Gdi::{GetSysColorBrush, COLOR_WINDOW},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+    Graphics::Gdi::{GetSysColorBrush, COLOR_3DFACE, COLOR_WINDOW},
     System::LibraryLoader::GetModuleHandleW,
-    UI::{Input::KeyboardAndMouse::EnableWindow, WindowsAndMessaging::*},
+    UI::{
+        Input::KeyboardAndMouse::{EnableWindow, GetCapture, ReleaseCapture, SetCapture},
+        WindowsAndMessaging::*,
+    },
 };
 #[path = "skills_controls.rs"]
 mod controls;
+
+const WM_SKILL_SPLITTER_MOVED: u32 = WM_APP + 92;
 
 thread_local! { static BUSY: Cell<bool> = const { Cell::new(false) }; }
 struct Guard;
@@ -43,6 +48,7 @@ struct State {
     runtime: Handle,
     skills: Vec<Skill>,
     selected: Option<String>,
+    list_width: i32,
     session: Option<String>,
     connected: bool,
     baseline: String,
@@ -94,19 +100,16 @@ impl State {
                     && self.session.is_some()
                     && self.selected().is_some_and(|skill| skill.enabled)) as i32,
             );
+            let selected = self.selected();
             EnableWindow(
                 self.control(ENABLE),
-                (idle && self.selected().is_some()) as i32,
+                (idle && selected.is_some_and(|skill| !skill.enabled)) as i32,
+            );
+            EnableWindow(
+                self.control(DISABLE),
+                (idle && selected.is_some_and(|skill| skill.enabled)) as i32,
             );
         }
-        self.text(
-            ENABLE,
-            if self.selected().is_some_and(|skill| skill.enabled) {
-                "停用技能"
-            } else {
-                "启用技能"
-            },
-        );
     }
     fn start(&mut self, operation: Operation) {
         if self.pending.is_some() || !self.connected {
@@ -287,7 +290,16 @@ impl State {
             }
             ENABLE => {
                 if let Some(skill) = self.selected() {
-                    self.start(Operation::Enable(skill.meta.name.clone(), !skill.enabled));
+                    if !skill.enabled {
+                        self.start(Operation::Enable(skill.meta.name.clone(), true));
+                    }
+                }
+            }
+            DISABLE => {
+                if let Some(skill) = self.selected() {
+                    if skill.enabled {
+                        self.start(Operation::Enable(skill.meta.name.clone(), false));
+                    }
                 }
             }
             USE => {
@@ -319,6 +331,7 @@ impl SkillWindow {
             runtime,
             skills: vec![],
             selected: None,
+            list_width: 240,
             session: None,
             connected: true,
             baseline: String::new(),
@@ -447,7 +460,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             };
         }
     }
-    if !matches!(msg, WM_COMMAND | WM_SIZE | WM_GETMINMAXINFO) {
+    if !matches!(
+        msg,
+        WM_COMMAND | WM_SIZE | WM_GETMINMAXINFO | WM_SKILL_SPLITTER_MOVED
+    ) {
         return DefWindowProcW(hwnd, msg, wp, lp);
     }
     let Some(_guard) = Guard::enter() else {
@@ -459,6 +475,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     match msg {
         WM_COMMAND => state.command(hwnd, wp),
         WM_SIZE => controls::resize(hwnd, state),
+        WM_SKILL_SPLITTER_MOVED => {
+            state.list_width = (state.list_width + lp as i32).max(0);
+            controls::resize(hwnd, state);
+        }
         WM_GETMINMAXINFO => {
             let info = &mut *(lp as *mut MINMAXINFO);
             info.ptMinTrackSize.x = 900;

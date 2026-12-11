@@ -25,8 +25,10 @@ fn skill_invocation_uses_the_stable_name_and_respects_disabled_state() {
         source: "user".into(),
     };
     assert_eq!(skill.invocation().unwrap(), "使用技能「document-skill」：");
+    assert!(skill.label().starts_with("[启用]"));
     assert!(skill.label().contains("复用文档技能"));
     skill.enabled = false;
+    assert!(skill.label().starts_with("[停用]"));
     assert!(skill.invocation().is_err());
 }
 #[test]
