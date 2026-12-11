@@ -1,12 +1,17 @@
-//! Snapshot system-owned HGLOBAL bytes while open; never free or DragFinish them.
+//! Snapshot system-owned clipboard bytes and bitmaps while open; never free source handles.
 use super::lifecycle::{CopyState, CopyTicket, OwnedFile, Prepared};
 use super::{formats, image, validate_files};
-use std::{path::PathBuf, ptr::copy_nonoverlapping};
+use std::{mem::size_of, path::PathBuf, ptr::copy_nonoverlapping};
 use windows_sys::Win32::{
     Foundation::{GlobalFree, HWND},
+    Graphics::Gdi::{
+        GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+        DIB_RGB_COLORS, HBITMAP,
+    },
     System::{DataExchange::*, Memory::*},
 };
 
+const CF_BITMAP: u32 = 2;
 const CF_HDROP: u32 = 15;
 const CF_DIB: u32 = 8;
 const CF_DIBV5: u32 = 17;
@@ -66,6 +71,80 @@ unsafe fn bytes(format: u32, remaining: usize) -> Result<Vec<u8>, String> {
     Ok(result)
 }
 
+unsafe fn bitmap_dib(owner: HWND, bitmap: HBITMAP, remaining: usize) -> Result<Vec<u8>, String> {
+    let mut object = BITMAP::default();
+    if bitmap.is_null()
+        || GetObjectW(
+            bitmap,
+            size_of::<BITMAP>() as i32,
+            (&mut object as *mut BITMAP).cast(),
+        ) != size_of::<BITMAP>() as i32
+        || object.bmWidth <= 0
+        || object.bmHeight <= 0
+    {
+        return Err("剪贴板位图尺寸无效".into());
+    }
+    let pixel_bytes = bitmap_pixel_bytes(object.bmWidth, object.bmHeight, remaining)?;
+    let length = size_of::<BITMAPINFOHEADER>() + pixel_bytes;
+    let mut dib = Vec::new();
+    dib.try_reserve_exact(length)
+        .map_err(|_| "剪贴板位图内存不足")?;
+    dib.resize(length, 0);
+    let mut info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: object.bmWidth,
+            biHeight: -object.bmHeight,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            biSizeImage: pixel_bytes as u32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let dc = GetDC(owner);
+    if dc.is_null() {
+        return Err("无法读取剪贴板位图".into());
+    }
+    let lines = GetDIBits(
+        dc,
+        bitmap,
+        0,
+        object.bmHeight as u32,
+        dib[size_of::<BITMAPINFOHEADER>()..].as_mut_ptr().cast(),
+        &mut info,
+        DIB_RGB_COLORS,
+    );
+    ReleaseDC(owner, dc);
+    if lines != object.bmHeight {
+        return Err(format!(
+            "剪贴板位图读取不完整：{lines}/{} 行",
+            object.bmHeight
+        ));
+    }
+    dib[..size_of::<BITMAPINFOHEADER>()].copy_from_slice(std::slice::from_raw_parts(
+        (&info.bmiHeader as *const BITMAPINFOHEADER).cast(),
+        size_of::<BITMAPINFOHEADER>(),
+    ));
+    Ok(dib)
+}
+
+fn bitmap_pixel_bytes(width: i32, height: i32, remaining: usize) -> Result<usize, String> {
+    if width <= 0 || height <= 0 {
+        return Err("剪贴板位图尺寸无效".into());
+    }
+    let pixel_bytes = (width as usize)
+        .checked_mul(4)
+        .and_then(|row| row.checked_mul(height as usize))
+        .ok_or("剪贴板位图过大")?;
+    let remaining = remaining
+        .checked_sub(size_of::<BITMAPINFOHEADER>())
+        .ok_or("剪贴板附件超过 256 MiB 总字节预算或为空；未截断，请改用添加文件")?;
+    check_budget(pixel_bytes, remaining)?;
+    Ok(pixel_bytes)
+}
+
 /// None delegates text to EDIT's original WM_PASTE handler. Files always win.
 pub fn capture(owner: HWND) -> Result<Option<Snapshot>, String> {
     let png = png_format()?;
@@ -85,6 +164,11 @@ pub fn capture(owner: HWND) -> Result<Option<Snapshot>, String> {
                 remaining -= data.len();
                 candidates.push((data, dib));
             }
+        }
+        if IsClipboardFormatAvailable(CF_BITMAP) != 0 {
+            let bitmap = GetClipboardData(CF_BITMAP) as HBITMAP;
+            let data = bitmap_dib(owner, bitmap, remaining)?;
+            candidates.push((data, true));
         }
         if !candidates.is_empty() {
             return Ok(Some(Snapshot::Images(candidates)));
@@ -214,6 +298,23 @@ pub fn publish(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows_sys::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
+
+    #[test]
+    fn attachment_cf_bitmap_snapshot_normalizes_to_png() {
+        unsafe {
+            let pixels = [0x11u8, 0x33, 0x77, 0xff, 0x22, 0x55, 0x99, 0xff];
+            let bitmap = CreateBitmap(2, 1, 1, 32, pixels.as_ptr().cast());
+            assert!(!bitmap.is_null());
+            let dib = bitmap_dib(std::ptr::null_mut(), bitmap, BYTE_BUDGET).unwrap();
+            assert_ne!(DeleteObject(bitmap), 0);
+            assert_eq!(&dib[..4], &40u32.to_le_bytes());
+            assert_eq!(&dib[4..8], &2i32.to_le_bytes());
+            assert_eq!(&dib[8..12], &(-1i32).to_le_bytes());
+            let file = negotiate(vec![(b"bad png".to_vec(), false), (dib, true)]).unwrap();
+            assert!(file.path.exists());
+        }
+    }
     #[test]
     fn attachment_clipboard_budget_rejects_without_truncation() {
         assert!(check_budget(BYTE_BUDGET, BYTE_BUDGET).is_ok());
@@ -221,6 +322,10 @@ mod tests {
         assert!(check_budget(usize::MAX, BYTE_BUDGET).is_err());
         assert!(check_budget(2, 1).is_err());
         assert!(check_budget(0, BYTE_BUDGET).is_err());
+        assert_eq!(bitmap_pixel_bytes(2, 3, BYTE_BUDGET).unwrap(), 24);
+        assert!(bitmap_pixel_bytes(0, 3, BYTE_BUDGET).is_err());
+        assert!(bitmap_pixel_bytes(2, 3, 63).is_err());
+        assert!(bitmap_pixel_bytes(i32::MAX, i32::MAX, BYTE_BUDGET).is_err());
     }
     #[test]
     fn attachment_format_negotiation_decodes_dib_after_bad_png_and_icc_v5() {
@@ -276,6 +381,45 @@ mod tests {
             match capture(owner).unwrap().unwrap() {
                 Snapshot::Files(bytes) => assert_eq!(formats::hdrop_wide(&bytes).unwrap(), paths),
                 _ => panic!("expected files"),
+            }
+            DestroyWindow(owner);
+        }
+    }
+
+    #[test]
+    #[ignore = "Explicit opt-in only on a disposable desktop: overwrites that desktop's clipboard"]
+    fn attachment_real_win32_clipboard_bitmap_roundtrip() {
+        use windows_sys::Win32::Graphics::Gdi::CreateBitmap;
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        unsafe {
+            let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+            let owner = CreateWindowExW(
+                0,
+                class.as_ptr(),
+                std::ptr::null(),
+                0,
+                0,
+                0,
+                1,
+                1,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            );
+            assert!(!owner.is_null());
+            let pixels = [0x11u8, 0x33, 0x77, 0xff];
+            let bitmap = CreateBitmap(1, 1, 1, 32, pixels.as_ptr().cast());
+            assert!(!bitmap.is_null());
+            assert_ne!(OpenClipboard(owner), 0);
+            assert_ne!(EmptyClipboard(), 0);
+            assert!(!SetClipboardData(CF_BITMAP, bitmap).is_null());
+            assert_ne!(CloseClipboard(), 0);
+            match capture(owner).unwrap().unwrap().prepare().unwrap() {
+                Prepared { attachments, .. } => {
+                    assert_eq!(attachments.len(), 1);
+                    assert_eq!(attachments[0].mime_type.as_deref(), Some("image/png"));
+                }
             }
             DestroyWindow(owner);
         }
