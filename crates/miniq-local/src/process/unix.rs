@@ -15,12 +15,9 @@ impl Process {
             use std::os::fd::FromRawFd;
             let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) } as i32;
             if fd < 0 {
-                let error = io::Error::last_os_error();
-                return if error.raw_os_error() == Some(libc::ESRCH) {
-                    Ok(None)
-                } else {
-                    Err(error)
-                };
+                return pidfd_open_error(pid, io::Error::last_os_error(), || {
+                    std::fs::read(format!("/proc/{pid}/status"))
+                });
             }
             unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) }
         };
@@ -95,6 +92,64 @@ impl Process {
         }
         Ok(())
     }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn pidfd_open_error(
+    pid: u32,
+    error: io::Error,
+    read_status: impl FnOnce() -> io::Result<Vec<u8>>,
+) -> io::Result<Option<Process>> {
+    match error.raw_os_error() {
+        Some(libc::ESRCH) => return Ok(None),
+        Some(libc::EINVAL) => {}
+        _ => return Err(error),
+    }
+    // pidfd_open(pid, 0) rejects a non-leader thread. Only treat EINVAL as
+    // stale if the task disappeared or its thread group confirms PID reuse.
+    let status = match read_status().map_err(process_error) {
+        Ok(status) => status,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    // The task name in /proc may contain non-UTF8 bytes.
+    let tgid = status
+        .split(|&byte| byte == b'\n')
+        .find_map(|line| line.strip_prefix(b"Tgid:"))
+        .and_then(|value| std::str::from_utf8(value).ok())
+        .and_then(|value| value.trim().parse::<u32>().ok());
+    if tgid.is_some_and(|id| id != pid && validate_pid(id).is_ok()) {
+        return Ok(None);
+    }
+    Err(error)
+}
+
+#[cfg(test)]
+#[test]
+fn pidfd_open_reused_thread_id_is_stale() {
+    let result = pidfd_open_error(42, io::Error::from_raw_os_error(libc::EINVAL), || {
+        Ok(b"Name:\tworker\xff\nTgid:\t40\nPid:\t42\n".to_vec())
+    });
+    assert!(result.unwrap().is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn pidfd_open_preserves_unconfirmed_errors_and_handles_exit_races() {
+    let invalid = || io::Error::from_raw_os_error(libc::EINVAL);
+    for status in ["Tgid:\t42\n", "Tgid:\t0\n", "Tgid: ???\n", "Pid:\t42\n"] {
+        let result = pidfd_open_error(42, invalid(), || Ok(status.as_bytes().to_vec()));
+        assert_eq!(result.err().unwrap().raw_os_error(), Some(libc::EINVAL));
+    }
+    for code in [libc::ESRCH, libc::ENOENT] {
+        let result = pidfd_open_error(42, invalid(), || Err(io::Error::from_raw_os_error(code)));
+        assert!(result.unwrap().is_none());
+    }
+    let denied = || io::Error::from_raw_os_error(libc::EACCES);
+    let result = pidfd_open_error(42, invalid(), || Err(denied()));
+    assert_eq!(result.err().unwrap().raw_os_error(), Some(libc::EACCES));
+    let result = pidfd_open_error(42, denied(), || panic!("unexpected status read"));
+    assert_eq!(result.err().unwrap().raw_os_error(), Some(libc::EACCES));
 }
 
 #[cfg(target_os = "linux")]

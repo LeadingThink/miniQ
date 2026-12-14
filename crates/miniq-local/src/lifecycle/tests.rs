@@ -77,6 +77,28 @@ async fn stale_pid_record_does_not_stop_unrelated_process_and_can_be_replaced() 
     assert_ne!(started.pid, std::process::id());
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn reused_thread_id_does_not_block_daemon_startup() {
+    let fixture = Fixture::new();
+    let mut stale = ConnectionInfo::current(1, "private".into()).unwrap();
+    // Keep a real non-leader TID alive throughout daemon discovery and startup.
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let (release, wait) = tokio::sync::oneshot::channel::<()>();
+    let worker = tokio::task::spawn_blocking(move || {
+        send.send(unsafe { libc::gettid() } as u32).unwrap();
+        let _ = wait.blocking_recv();
+    });
+    stale.pid = receive.await.unwrap();
+    assert_ne!(stale.pid, std::process::id());
+    crate::write_connection_info(fixture.path(), &stale).unwrap();
+    let started = fixture.start("ready").await;
+    assert_ne!(started.pid, stale.pid);
+    assert_eq!(fixture.record().await, started);
+    drop(release);
+    worker.await.unwrap();
+}
+
 #[tokio::test]
 async fn concurrent_startup_spawns_only_one_daemon() {
     let fixture = Fixture::new();
