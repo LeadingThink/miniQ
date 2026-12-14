@@ -102,11 +102,12 @@ fn pidfd_open_error(
 ) -> io::Result<Option<Process>> {
     match error.raw_os_error() {
         Some(libc::ESRCH) => return Ok(None),
-        Some(libc::EINVAL) => {}
+        // A non-leader TID yields EINVAL on older kernels and ENOENT on newer ones.
+        Some(libc::EINVAL | libc::ENOENT) => {}
         _ => return Err(error),
     }
-    // pidfd_open(pid, 0) rejects a non-leader thread. Only treat EINVAL as
-    // stale if the task disappeared or its thread group confirms PID reuse.
+    // Only treat the record as stale if the task disappeared or its thread
+    // group confirms PID reuse.
     let status = match read_status().map_err(process_error) {
         Ok(status) => status,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -127,10 +128,12 @@ fn pidfd_open_error(
 #[cfg(test)]
 #[test]
 fn pidfd_open_reused_thread_id_is_stale() {
-    let result = pidfd_open_error(42, io::Error::from_raw_os_error(libc::EINVAL), || {
-        Ok(b"Name:\tworker\xff\nTgid:\t40\nPid:\t42\n".to_vec())
-    });
-    assert!(result.unwrap().is_none());
+    for code in [libc::EINVAL, libc::ENOENT] {
+        let result = pidfd_open_error(42, io::Error::from_raw_os_error(code), || {
+            Ok(b"Name:\tworker\xff\nTgid:\t40\nPid:\t42\n".to_vec())
+        });
+        assert!(result.unwrap().is_none());
+    }
 }
 
 #[cfg(test)]
