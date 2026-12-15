@@ -30,7 +30,12 @@ pub(super) async fn read(state: &AppState, input: Option<Value>) -> Result<Value
     if call.session_id != input.session_id
         || !matches!(
             call.tool_name.as_str(),
-            "computer_use" | "app_automation" | "browser_automation" | "view_image" | "view_pdf"
+            "computer_use"
+                | "app_automation"
+                | "browser_automation"
+                | "view_image"
+                | "view_pdf"
+                | "view_video"
         )
     {
         return Err(RpcError::new(
@@ -42,6 +47,12 @@ pub(super) async fn read(state: &AppState, input: Option<Value>) -> Result<Value
         if call.tool_name == "view_pdf" {
             output
                 .get("pages")?
+                .as_array()?
+                .get(input.image_index)?
+                .get("screenshot")
+        } else if call.tool_name == "view_video" {
+            output
+                .get("frames")?
                 .as_array()?
                 .get(input.image_index)?
                 .get("screenshot")
@@ -218,6 +229,42 @@ mod tests {
         assert!(read(
             &state,
             Some(json!({"sessionId":session.id,"toolCallId":pdf.id,"imageIndex":2}))
+        )
+        .await
+        .is_err());
+        let video = state
+            .store
+            .create_tool_call(
+                &session.id,
+                "view_video",
+                &json!({"path":"clip.mp4"}),
+                None,
+                miniq_protocol::ToolCallStatus::Running,
+            )
+            .unwrap();
+        state
+            .store
+            .finish_tool_call(
+                &video.id,
+                miniq_protocol::ToolCallStatus::Succeeded,
+                Some(&json!({"frames":[
+                    {"index":0,"timestampSeconds":0.0,"label":"00:00.000","screenshot":{"id":id}},
+                    {"index":1,"timestampSeconds":1.6,"label":"00:01.600","screenshot":{"id":id}}
+                ]})),
+            )
+            .unwrap();
+        assert_eq!(
+            read(
+                &state,
+                Some(json!({"sessionId":session.id,"toolCallId":video.id,"imageIndex":1}))
+            )
+            .await
+            .unwrap()["base64"],
+            "dGVzdA=="
+        );
+        assert!(read(
+            &state,
+            Some(json!({"sessionId":session.id,"toolCallId":video.id,"imageIndex":2}))
         )
         .await
         .is_err());

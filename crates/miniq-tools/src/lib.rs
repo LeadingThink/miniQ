@@ -29,6 +29,7 @@ mod interact;
 mod line_ending;
 mod mcp;
 mod media;
+mod media_binaries;
 mod media_capabilities;
 mod memory;
 mod native;
@@ -44,6 +45,7 @@ mod search;
 mod shell;
 mod skill;
 mod tasks;
+mod video_visual;
 mod visual;
 mod web;
 mod web_search;
@@ -76,6 +78,7 @@ pub use media::{
     GetMusicClipsTool, GetMusicGenerationTool, GetVideoGenerationTool, SynthesizeSpeechTool,
     TranscribeAudioTool,
 };
+pub use media_binaries::{ensure_managed_ffmpeg_in, resolve_installed_ffmpeg, FfmpegPaths};
 pub use media_capabilities::{
     MediaCapabilityRegistry, MediaCapabilitySnapshot, MEDIA_REFRESH_INTERVAL_SECS,
 };
@@ -105,6 +108,7 @@ pub use search::{FileGlobTool, FileGrepTool};
 pub use shell::{ShellBatchTool, ShellRunTool};
 pub use skill::{SkillReadTool, SkillSearchTool};
 pub use tasks::{TaskCreateTool, TaskGetTool, TaskItemUpdateTool, TaskListTool, TaskManager};
+pub use video_visual::ViewVideoTool;
 pub use visual::ViewImageTool;
 pub use web::WebFetchTool;
 pub use web_search::WebSearchTool;
@@ -120,6 +124,7 @@ pub fn default_router() -> ToolRouter {
         std::sync::Arc::new(FileReadTool),
         std::sync::Arc::new(ViewImageTool),
         std::sync::Arc::new(ViewPdfTool),
+        std::sync::Arc::new(ViewVideoTool),
         std::sync::Arc::new(FileListTool),
         std::sync::Arc::new(FileWriteTool),
         std::sync::Arc::new(FileEditTool),

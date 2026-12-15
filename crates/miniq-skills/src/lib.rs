@@ -53,6 +53,9 @@ pub fn bundled_skills() -> Vec<BundledSkill> {
             content: include_str!("../assets/pdf-workflow/SKILL.md"),
         },
         BundledSkill {
+            content: include_str!("../assets/video-understanding/SKILL.md"),
+        },
+        BundledSkill {
             content: include_str!("../assets/spreadsheet-workflow/SKILL.md"),
         },
         BundledSkill {

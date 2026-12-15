@@ -1,6 +1,6 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Download, Expand, ExternalLink, Maximize, Minimize, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { loadObservation, observationImage, observationPages } from "../computerObservation";
+import { loadObservation, observationFrames, observationImage, observationPages } from "../computerObservation";
 import type { RpcClient } from "../rpc";
 import type { ToolCall } from "../types";
 import "./ComputerObservation.css";
@@ -9,10 +9,24 @@ import { ObservationViewer } from "./ObservationViewer";
 export function ComputerObservation({ call, client }: { call: ToolCall; client: RpcClient }) {
   const [page, setPage] = useState(0);
   const pages = observationPages(call);
+  const frames = observationFrames(call);
+  const itemCount = call.toolName === "view_video" ? frames.length : pages.length;
+  const prevLabel = call.toolName === "view_video" ? "上一帧" : "上一页";
+  const nextLabel = call.toolName === "view_video" ? "下一帧" : "下一页";
   const image = observationImage(call, page);
   const target = (call.output as { target?: { appName?: unknown; title?: unknown } } | null)?.target;
   const appName = call.toolName === "app_automation" && typeof target?.appName === "string" ? target.appName : "";
-  const title = call.toolName === "app_automation" ? `应用观察${appName ? ` · ${appName}` : ""}` : call.toolName === "computer_use" ? "桌面观察" : call.toolName === "view_pdf" ? `PDF 第 ${pages[page]} 页` : call.toolName === "view_image" ? "图片观察" : "浏览器观察";
+  const title = call.toolName === "app_automation"
+    ? `应用观察${appName ? ` · ${appName}` : ""}`
+    : call.toolName === "computer_use"
+      ? "桌面观察"
+      : call.toolName === "view_pdf"
+        ? `PDF 第 ${pages[page]} 页`
+        : call.toolName === "view_video"
+          ? `视频帧 · ${frames[page] ?? `#${page + 1}`}`
+          : call.toolName === "view_image"
+            ? "图片观察"
+            : "浏览器观察";
   const alt = call.toolName === "app_automation" ? `${appName || "目标应用"}窗口截图` : call.toolName === "computer_use" ? "操作后的桌面截图" : call.toolName === "browser_automation" ? "操作后的网页截图" : title;
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,10 +73,10 @@ export function ComputerObservation({ call, client }: { call: ToolCall; client: 
       <strong title={typeof target?.title === "string" ? target.title : undefined}>{title}</strong>
       <span className="observation-size">{image.width} × {image.height}</span>
       <div className="observation-actions" role="toolbar" aria-label="截图操作">
-      {pages.length > 1 && <>
-        <button type="button" className="icon-button" title="上一页" aria-label="上一页" disabled={page === 0} onClick={() => setPage(value => value - 1)}><ChevronLeft size={15} /></button>
-        <span className="observation-page-count">{page + 1} / {pages.length}</span>
-        <button type="button" className="icon-button" title="下一页" aria-label="下一页" disabled={page + 1 >= pages.length} onClick={() => setPage(value => value + 1)}><ChevronRight size={15} /></button>
+      {itemCount > 1 && <>
+        <button type="button" className="icon-button" title={prevLabel} aria-label={prevLabel} disabled={page === 0} onClick={() => setPage(value => value - 1)}><ChevronLeft size={15} /></button>
+        <span className="observation-page-count">{page + 1} / {itemCount}</span>
+        <button type="button" className="icon-button" title={nextLabel} aria-label={nextLabel} disabled={page + 1 >= itemCount} onClick={() => setPage(value => value + 1)}><ChevronRight size={15} /></button>
       </>}
       <button type="button" className="icon-button" title={original ? "适应宽度" : "原始尺寸"}
         aria-label={original ? "适应宽度" : "原始尺寸"} aria-pressed={original} onClick={() => setOriginal(!original)}>

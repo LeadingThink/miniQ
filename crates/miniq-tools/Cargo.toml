@@ -27,6 +27,9 @@ globset = { workspace = true }
 regex = { workspace = true }
 reqwest = { workspace = true }
 base64 = "0.22"
+flate2 = "1"
+fs2 = "0.4"
+sha2 = { workspace = true }
 futures-util = { workspace = true }
 html2text = { workspace = true }
 url = { workspace = true }

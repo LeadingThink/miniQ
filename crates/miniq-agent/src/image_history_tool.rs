@@ -84,6 +84,7 @@ impl<'a> ImageHistoryExecutor<'a> {
                 tool.name.as_str(),
                 "view_image"
                     | "view_pdf"
+                    | "view_video"
                     | "computer_use"
                     | "browser_automation"
                     | "app_automation"

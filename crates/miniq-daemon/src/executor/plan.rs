@@ -13,6 +13,7 @@ pub(super) fn plan_mode_allows(call: &ToolCallRequest, risk: RiskLevel) -> bool 
         | "doc_read"
         | "view_image"
         | "view_pdf"
+        | "view_video"
         | "skill_read"
         | "skill_search"
         | "memory_search"
@@ -97,6 +98,7 @@ mod tests {
         for (name, action, allowed) in [
             ("view_image", "", true),
             ("view_pdf", "", true),
+            ("view_video", "", true),
             ("memory_read", "", true),
             ("memory_project_read", "", true),
             ("memory_write", "", false),

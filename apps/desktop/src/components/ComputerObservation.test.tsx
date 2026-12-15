@@ -107,6 +107,22 @@ it("loads only the selected PDF page and revokes the previous image", async () =
   expect(screen.getByRole("button",{name:"下一页"}).hasAttribute("disabled")).toBe(true);
 });
 
+it("loads timestamped video frames lazily and steps between frames", async () => {
+  const client = {call:vi.fn().mockResolvedValue(response)} as unknown as RpcClient;
+  const screenshot = (call.output as {screenshot: object}).screenshot;
+  const videoCall = {...call, toolName:"view_video", output:{frames:[
+    {index:0, timestampSeconds:0, label:"00:00.000", screenshot},
+    {index:1, timestampSeconds:1.6, label:"00:01.600", screenshot:{...screenshot,id:"bb8091e1-3bf0-4b0f-b699-260f2ac9e081"}},
+  ]}};
+  render(<ComputerObservation call={videoCall} client={client} />);
+  await screen.findByAltText("视频帧 · 00:00.000");
+  expect(client.call).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button",{name:"下一帧"}));
+  await waitFor(() => expect(client.call).toHaveBeenLastCalledWith("observation.read",{sessionId:"session-1",toolCallId:"call-1",offset:0,imageIndex:1},{signal:expect.any(AbortSignal)}));
+  await screen.findByAltText("视频帧 · 00:01.600");
+  expect(screen.getByRole("button",{name:"下一帧"}).hasAttribute("disabled")).toBe(true);
+});
+
 it("uses the loaded screenshot for fullscreen zoom and closes without downloading again", async () => {
   HTMLDialogElement.prototype.showModal = vi.fn(function(this: HTMLDialogElement) { this.setAttribute("open", ""); });
   HTMLDialogElement.prototype.close = vi.fn(function(this: HTMLDialogElement) { this.removeAttribute("open"); });

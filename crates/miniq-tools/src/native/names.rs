@@ -5,6 +5,7 @@ pub fn native_aliases(canonical: &str) -> &'static [&'static str] {
         "file_read" => &["Read", "read", "read_file"],
         "view_image" => &["ViewImage"],
         "view_pdf" => &["ViewPDF"],
+        "view_video" => &["ViewVideo", "video_view"],
         "file_write" => &["Write", "write", "write_file"],
         "file_edit" => &["Edit", "edit", "edit_file"],
         "file_patch" => &["MultiEdit", "multi_edit"],

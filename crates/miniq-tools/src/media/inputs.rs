@@ -78,6 +78,14 @@ pub(super) struct TranscribeInput {
     pub(super) model: Option<String>,
     #[serde(default)]
     pub(super) language: Option<String>,
+    /// Optional inclusive clip start in seconds (requires ffmpeg when specified).
+    #[serde(default)]
+    #[schemars(range(min = 0.0))]
+    pub(super) start: Option<f64>,
+    /// Optional exclusive clip end in seconds (requires ffmpeg when specified).
+    #[serde(default)]
+    #[schemars(range(min = 0.0))]
+    pub(super) end: Option<f64>,
 }
 
 #[derive(Deserialize, JsonSchema)]

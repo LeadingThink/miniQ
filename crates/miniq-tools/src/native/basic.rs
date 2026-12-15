@@ -238,6 +238,32 @@ pub(super) fn adapt_read(call: &ToolCallRequest) -> Result<(&'static str, Value)
             )?,
         ));
     }
+    if extension
+        .as_deref()
+        .is_some_and(|ext| matches!(ext, "mp4" | "mov" | "webm" | "mkv" | "avi" | "m4v"))
+    {
+        return Ok((
+            "view_video",
+            remap(
+                call,
+                &[
+                    ("file_path", "path"),
+                    ("path", "path"),
+                    ("mode", "mode"),
+                    ("start", "start"),
+                    ("end", "end"),
+                    ("fps", "fps"),
+                    ("resolution", "resolution"),
+                    ("original", "original"),
+                    ("max_frames", "maxFrames"),
+                    ("maxFrames", "maxFrames"),
+                    ("crop", "crop"),
+                    ("rotate", "rotate"),
+                ],
+                &[],
+            )?,
+        ));
+    }
     let document = extension.as_deref().is_some_and(|extension| {
         matches!(
             extension,

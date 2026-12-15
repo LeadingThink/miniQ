@@ -87,7 +87,7 @@ impl Tool for TranscribeAudioTool {
         "transcribe_audio"
     }
     fn description(&self) -> &str {
-        "Transcribe a local audio or video file into text."
+        "Transcribe a local audio or video file into text. Optionally pass start and/or end (in seconds) to extract and transcribe only a specific clip using ffmpeg."
     }
     fn parameters_schema(&self) -> Value {
         serde_json::to_value(schemars::schema_for!(TranscribeInput)).unwrap()
@@ -97,19 +97,31 @@ impl Tool for TranscribeAudioTool {
     }
     async fn execute(&self, ctx: &ToolContext, raw: Value) -> Result<Value, ToolError> {
         let input: TranscribeInput = parse_input(raw)?;
+        validate_transcribe_window(input.start, input.end)?;
         let media = config(ctx)?;
         let path = ctx
             .resolve_read_path(&input.path)
             .map_err(|e| ToolError::SandboxDenied(e.to_string()))?;
-        let bytes = tokio::fs::read(&path)
-            .await
-            .map_err(|e| ToolError::ExecutionFailed(format!("read audio: {e}")))?;
-        let part = reqwest::multipart::Part::bytes(bytes).file_name(
-            path.file_name()
+        let (bytes, file_name) = if input.start.is_some() || input.end.is_some() {
+            let wav = extract_audio_window(ctx, &path, input.start, input.end).await?;
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("clip");
+            (wav, format!("{stem}.wav"))
+        } else {
+            let bytes = tokio::fs::read(&path)
+                .await
+                .map_err(|e| ToolError::ExecutionFailed(format!("read audio: {e}")))?;
+            let name = path
+                .file_name()
                 .unwrap_or_default()
                 .to_string_lossy()
-                .into_owned(),
-        );
+                .into_owned();
+            (bytes, name)
+        };
+        let part = reqwest::multipart::Part::bytes(bytes).file_name(file_name);
         let mut form = reqwest::multipart::Form::new()
             .text(
                 "model",
@@ -131,6 +143,81 @@ impl Tool for TranscribeAudioTool {
                 .map_err(|e| ToolError::ExecutionFailed(format!("transcription request: {e}")))?,
         )
         .await?;
-        Ok(json!({"kind":"transcript","text":value.get("text").cloned().unwrap_or(value)}))
+        let mut out =
+            json!({"kind":"transcript","text":value.get("text").cloned().unwrap_or(value)});
+        if input.start.is_some() || input.end.is_some() {
+            out["windowSeconds"] = json!([input.start.unwrap_or(0.0), input.end]);
+        }
+        Ok(out)
+    }
+}
+
+fn validate_transcribe_window(start: Option<f64>, end: Option<f64>) -> Result<(), ToolError> {
+    if let Some(s) = start {
+        if !s.is_finite() || s < 0.0 {
+            return Err(ToolError::InvalidInput(
+                "start must be a finite number >= 0".into(),
+            ));
+        }
+    }
+    if let Some(e) = end {
+        if !e.is_finite() || e <= 0.0 {
+            return Err(ToolError::InvalidInput(
+                "end must be a finite number > 0".into(),
+            ));
+        }
+        if let Some(s) = start {
+            if e <= s {
+                return Err(ToolError::InvalidInput(
+                    "end must be greater than start".into(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn extract_audio_window(
+    ctx: &ToolContext,
+    path: &std::path::Path,
+    start: Option<f64>,
+    end: Option<f64>,
+) -> Result<Vec<u8>, ToolError> {
+    let binaries = crate::media_binaries::ensure_ffmpeg_ready(ctx).await?;
+    let mut command = miniq_local::subprocess::async_command(&binaries.ffmpeg);
+    command.args(["-v", "error"]);
+    let start_sec = start.unwrap_or(0.0);
+    if start_sec > 0.0 {
+        command.args(["-ss", &format!("{start_sec:.6}")]);
+    }
+    command.arg("-i").arg(path);
+    if let Some(end_sec) = end {
+        let duration = end_sec - start_sec;
+        command.args(["-t", &format!("{duration:.6}")]);
+    }
+    command.args(["-vn", "-ac", "1", "-ar", "16000", "-f", "wav", "pipe:1"]);
+    let wav = crate::video_visual::run_media_command(ctx, "ffmpeg", &mut command).await?;
+    if wav.len() <= 44 {
+        return Err(ToolError::ExecutionFailed(
+            "extracted audio window is empty (file may have no audio track)".into(),
+        ));
+    }
+    Ok(wav)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_transcribe_time_windows() {
+        assert!(validate_transcribe_window(None, None).is_ok());
+        assert!(validate_transcribe_window(Some(0.0), Some(12.5)).is_ok());
+        assert!(validate_transcribe_window(Some(5.0), None).is_ok());
+        assert!(validate_transcribe_window(None, Some(10.0)).is_ok());
+        assert!(validate_transcribe_window(Some(-1.0), Some(5.0)).is_err());
+        assert!(validate_transcribe_window(Some(5.0), Some(5.0)).is_err());
+        assert!(validate_transcribe_window(Some(6.0), Some(5.0)).is_err());
+        assert!(validate_transcribe_window(None, Some(0.0)).is_err());
     }
 }

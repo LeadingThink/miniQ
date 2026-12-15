@@ -57,6 +57,26 @@ fn routes_native_document_reads_and_pdf_pages() {
     assert_eq!(docx.call.name, "doc_read");
     assert_eq!(docx.call.arguments["lineOffset"], 4);
     assert_eq!(docx.call.arguments["lineLimit"], 6);
+
+    let video = adapt_native_tool_call(&call(
+        "Read",
+        json!({"file_path":"clip.MP4","start":1.5,"max_frames":4}),
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(video.call.name, "view_video");
+    assert_eq!(video.call.arguments["path"], "clip.MP4");
+    assert_eq!(video.call.arguments["start"], 1.5);
+    assert_eq!(video.call.arguments["maxFrames"], 4);
+
+    let alias = adapt_native_tool_call(&call(
+        "video_view",
+        json!({"path":"clip.mov","mode":"metadata"}),
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(alias.call.name, "view_video");
+    assert_eq!(alias.call.arguments["mode"], "metadata");
 }
 
 #[test]

@@ -51,6 +51,11 @@ pub fn data_dir() -> PathBuf {
     read_configured_data_dir(&data_dir_config_path(&default)).unwrap_or(default)
 }
 
+/// Directory for miniQ-managed helper binaries (such as auto-provisioned FFmpeg).
+pub fn managed_bin_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("bin")
+}
+
 pub fn data_dir_is_managed_by_environment() -> bool {
     std::env::var_os("MINIQ_DATA_DIR").is_some()
 }

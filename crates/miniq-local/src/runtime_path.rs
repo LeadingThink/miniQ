@@ -26,7 +26,32 @@ pub fn resolve() -> PathResolution {
             }
         }
     }
+    let managed_bin = crate::managed_bin_dir(&crate::data_dir());
+    match append_path_entry(result.path.as_deref(), &managed_bin) {
+        Ok(path) => result.path = path,
+        Err(error) => {
+            let message = format!("could not add managed tools to PATH: {error}");
+            result.diagnostic = Some(match result.diagnostic {
+                Some(previous) => format!("{previous}; {message}"),
+                None => message,
+            });
+        }
+    }
     result
+}
+
+fn append_path_entry(
+    inherited: Option<&OsStr>,
+    entry: &Path,
+) -> Result<Option<OsString>, JoinPathsError> {
+    let mut paths = inherited
+        .into_iter()
+        .flat_map(std::env::split_paths)
+        .collect::<Vec<_>>();
+    if !paths.iter().any(|existing| existing == entry) {
+        paths.push(entry.to_path_buf());
+    }
+    std::env::join_paths(paths).map(Some)
 }
 
 fn with_bundled_tools(
@@ -317,6 +342,27 @@ mod tests {
         assert_eq!(
             std::env::split_paths(&path).collect::<Vec<_>>(),
             vec![root.path()]
+        );
+    }
+
+    #[test]
+    fn managed_bin_entry_is_appended_once_after_existing_path() {
+        let root = tempfile::tempdir().unwrap();
+        let managed = root.path().join("bin");
+        let existing = std::env::join_paths([root.path()]).unwrap();
+        let combined = append_path_entry(Some(&existing), &managed)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            std::env::split_paths(&combined).collect::<Vec<_>>(),
+            vec![root.path().to_path_buf(), managed.clone()]
+        );
+        let deduped = append_path_entry(Some(&combined), &managed)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            std::env::split_paths(&deduped).collect::<Vec<_>>(),
+            vec![root.path().to_path_buf(), managed]
         );
     }
 

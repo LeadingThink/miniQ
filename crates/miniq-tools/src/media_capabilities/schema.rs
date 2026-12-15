@@ -500,7 +500,7 @@ pub(super) fn tool_fields(tool: &str) -> Vec<&'static str> {
             "weirdness",
         ],
         "synthesize_speech" => vec!["input", "model", "voice", "response_format", "speed"],
-        "transcribe_audio" => vec!["path", "model", "language"],
+        "transcribe_audio" => vec!["path", "model", "language", "start", "end"],
         _ => Vec::new(),
     }
 }

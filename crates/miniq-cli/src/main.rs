@@ -393,12 +393,28 @@ async fn doctor(client: &mut Client) -> Result<Value> {
         .call("computer.permissions", json!({}))
         .await
         .unwrap_or_else(|error| json!({"error":error.to_string()}));
+    let managed_bin = miniq_local::managed_bin_dir(&miniq_local::data_dir());
     let mut dependencies = serde_json::Map::new();
-    for command in ["pdfinfo", "pdftoppm", "git"] {
-        let flag = if command == "git" { "--version" } else { "-v" };
+    for command in ["pdfinfo", "pdftoppm", "ffmpeg", "ffprobe", "git"] {
+        let flag = match command {
+            "git" => "--version",
+            "ffmpeg" | "ffprobe" => "-version",
+            _ => "-v",
+        };
+        let exe_name = if cfg!(windows) {
+            format!("{command}.exe")
+        } else {
+            command.to_string()
+        };
+        let managed = managed_bin.join(&exe_name);
+        let program = if managed.is_file() {
+            managed.into_os_string()
+        } else {
+            std::ffi::OsString::from(command)
+        };
         let available = tokio::time::timeout(
             std::time::Duration::from_secs(5),
-            tokio::process::Command::new(command)
+            tokio::process::Command::new(program)
                 .arg(flag)
                 .kill_on_drop(true)
                 .output(),

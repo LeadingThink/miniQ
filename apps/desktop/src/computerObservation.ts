@@ -10,10 +10,37 @@ export function observationPages(call: ToolCall): number[] {
   return Array.isArray(pages) ? pages.map(page => page.page).filter((page): page is number => Number.isSafeInteger(page) && page! > 0) : [];
 }
 
+export function observationFrames(call: ToolCall): string[] {
+  if (call.toolName !== "view_video") return [];
+  const frames = (call.output as { frames?: Array<{ label?: unknown; timestampSeconds?: unknown }> } | null)?.frames;
+  if (!Array.isArray(frames)) return [];
+  return frames.map((frame, index) => {
+    if (typeof frame?.label === "string" && frame.label.trim()) return frame.label;
+    if (typeof frame?.timestampSeconds === "number" && Number.isFinite(frame.timestampSeconds)) {
+      return `${frame.timestampSeconds.toFixed(3)}s`;
+    }
+    return `#${index + 1}`;
+  });
+}
+
+function isMultiImageObservation(toolName: string): boolean {
+  return toolName === "view_pdf" || toolName === "view_video";
+}
+
 export function observationImage(call: ToolCall, imageIndex = 0): ObservationImage | null {
-  if (!["computer_use", "app_automation", "browser_automation", "view_image", "view_pdf"].includes(call.toolName)) return null;
-  const output = call.output as { screenshot?: Partial<ObservationImage>; pages?: Array<{ screenshot?: Partial<ObservationImage> }> } | null;
-  const value = call.toolName === "view_pdf" ? output?.pages?.[imageIndex]?.screenshot : imageIndex === 0 ? output?.screenshot : null;
+  if (!["computer_use", "app_automation", "browser_automation", "view_image", "view_pdf", "view_video"].includes(call.toolName)) return null;
+  const output = call.output as {
+    screenshot?: Partial<ObservationImage>;
+    pages?: Array<{ screenshot?: Partial<ObservationImage> }>;
+    frames?: Array<{ screenshot?: Partial<ObservationImage> }>;
+  } | null;
+  const value = call.toolName === "view_pdf"
+    ? output?.pages?.[imageIndex]?.screenshot
+    : call.toolName === "view_video"
+      ? output?.frames?.[imageIndex]?.screenshot
+      : imageIndex === 0
+        ? output?.screenshot
+        : null;
   if (!value || typeof value.id !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value.id)
     || !Number.isSafeInteger(value.width) || !Number.isSafeInteger(value.height)
     || !Number.isSafeInteger(value.bytes) || value.width! <= 0 || value.height! <= 0
@@ -31,7 +58,7 @@ export async function loadObservation(client: RpcClient, call: ToolCall, signal:
   while (offset < image.bytes) {
     throwIfAborted(signal);
     const chunk = await client.call<Chunk>("observation.read", { sessionId: call.sessionId, toolCallId: call.id, offset,
-      ...(call.toolName === "view_pdf" ? { imageIndex } : {}) }, { signal });
+      ...(isMultiImageObservation(call.toolName) ? { imageIndex } : {}) }, { signal });
     throwIfAborted(signal);
     if (typeof chunk.base64 !== "string" || chunk.base64.length > 349_528) throw new Error("截图分块大小无效");
     const bytes = Uint8Array.from(atob(chunk.base64), character => character.charCodeAt(0));

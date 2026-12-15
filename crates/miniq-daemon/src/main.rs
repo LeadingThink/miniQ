@@ -119,11 +119,34 @@ async fn run(dir: std::path::PathBuf) -> anyhow::Result<()> {
     miniq_daemon::remote::spawn(state.clone());
     let media_worker = miniq_daemon::media_capabilities::spawn(state.clone());
     let memory_worker = miniq_daemon::memory::spawn(state.clone());
+    let ffmpeg_bin_dir = miniq_local::managed_bin_dir(&dir);
+    let ffmpeg_shutdown = state.shutdown.clone();
+    let ffmpeg_worker = tokio::spawn(async move {
+        if miniq_tools::resolve_installed_ffmpeg(&ffmpeg_bin_dir).is_some() {
+            return;
+        }
+        match miniq_tools::ensure_managed_ffmpeg_in(&ffmpeg_bin_dir, &ffmpeg_shutdown).await {
+            Ok(paths) => {
+                tracing::info!(
+                    ffmpeg = %paths.ffmpeg.display(),
+                    ffprobe = %paths.ffprobe.display(),
+                    "provisioned managed FFmpeg binaries"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    "background FFmpeg provisioning did not complete; view_video will retry on demand"
+                );
+            }
+        }
+    });
     let shutdown = state.shutdown.clone();
     let result = server::serve(listener, state).await;
     shutdown.cancel();
     let _ = media_worker.await;
     let _ = memory_worker.await;
+    let _ = ffmpeg_worker.await;
     let _ = std::fs::remove_file(dir.join("daemon.json"));
     result
 }
