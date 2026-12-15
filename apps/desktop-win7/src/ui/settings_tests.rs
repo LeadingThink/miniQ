@@ -189,6 +189,47 @@ fn recorded(server: &MockServer) -> Vec<Value> {
     server.requests.lock().unwrap().clone()
 }
 
+#[tokio::test(flavor = "current_thread")]
+async fn token_quota_opens_only_the_official_workbench_without_account_requests() {
+    let _guard = WindowGuard::new();
+    let (client, server) = mock_client(true).await;
+    let hwnd = unsafe { open(client, SESSION) };
+    until(|| current_status().is_some()).await;
+
+    let label = child(hwnd, USAGE_STATUS);
+    let button = child(hwnd, OPEN_USAGE);
+    assert_eq!(read(child(hwnd, QUOTA_FIELDS)), QUOTA_UNAVAILABLE);
+    assert_eq!(read(label), USAGE_HINT);
+    assert_eq!(read(button), "打开在问工作台");
+    assert_ne!(unsafe { IsWindowEnabled(button) }, 0);
+    let url = "https://platform.zaiwenai.com/user";
+    unsafe {
+        assert!(!open_usage_command(hwnd, OPEN_USAGE, 0, |_| unreachable!()));
+        assert!(open_usage_command(
+            hwnd,
+            OPEN_USAGE,
+            button as LPARAM,
+            |target| {
+                assert_eq!(target, url);
+                false
+            }
+        ));
+        assert!(read(label).starts_with("无法打开浏览器"));
+        assert!(read(label).ends_with(url));
+        assert!(open_usage_command(
+            hwnd,
+            OPEN_USAGE,
+            button as LPARAM,
+            |_| true
+        ));
+    }
+    assert_eq!(read(label), USAGE_HINT);
+    let requests = recorded(&server);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["method"], "settings.get");
+    assert_eq!(requests[0]["params"], json!({}));
+}
+
 fn verify_requests(server: &MockServer) {
     let requests = recorded(server);
     let methods: Vec<_> = requests.iter().map(|request| request["method"].as_str().unwrap()).collect();

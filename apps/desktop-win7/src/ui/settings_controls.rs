@@ -90,6 +90,10 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut State) -> bool {
         (RETRY, "BUTTON", "重新读取设置", WS_TABSTOP, (436, 362, 140, 30)),
         (0, "STATIC", "保存到全局默认，并更新打开设置时的会话；不覆盖其他历史会话。\r\n更换 API 地址必须输入新密钥，或勾选删除已存密钥后保存。", 0, (24, 410, 552, 44)),
         (STATUS, "STATIC", "正在读取设置…", 0, (24, 460, 552, 48)),
+        (0, "STATIC", "Token 额度（账户）", 0, (24, 512, 310, 24)),
+        (OPEN_USAGE, "BUTTON", "打开在问工作台", WS_TABSTOP, (396, 508, 180, 30)),
+        (QUOTA_FIELDS, "STATIC", QUOTA_UNAVAILABLE, 0, (24, 544, 552, 22)),
+        (USAGE_STATUS, "STATIC", USAGE_HINT, 0, (24, 566, 552, 22)),
     ];
     for (id, class, text, style, bounds) in specs {
         if !add_control(hwnd, state, id, class, text, style, bounds) {

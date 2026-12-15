@@ -17,6 +17,7 @@ use windows_sys::Win32::{
     UI::{
         Controls::{BST_CHECKED, BST_UNCHECKED},
         Input::KeyboardAndMouse::EnableWindow,
+        Shell::ShellExecuteW,
         WindowsAndMessaging::*,
     },
 };
@@ -35,7 +36,13 @@ const CLEAR: usize = 2007;
 const STATUS: usize = 2008;
 const RETRY: usize = 2009;
 const KEY_STATUS: usize = 2010;
+const QUOTA_FIELDS: usize = 2011;
+const OPEN_USAGE: usize = 2012;
+const USAGE_STATUS: usize = 2013;
 const TIMER: usize = 17;
+const USAGE_URL: &str = "https://platform.zaiwenai.com/user";
+const QUOTA_UNAVAILABLE: &str = "已用额度：不可读取　套餐额度：不可读取　剩余额度：不可读取";
+const USAGE_HINT: &str = "在问用户可登录工作台查看「调用记录」。";
 
 thread_local! {
     static WINDOW: Cell<HWND> = const { Cell::new(null_mut()) };
@@ -115,6 +122,28 @@ fn set_text(hwnd: HWND, text: &str) {
 }
 fn set_status(state: &State, text: &str) {
     set_text(control(state, STATUS), text);
+}
+
+unsafe fn open_usage_command(
+    hwnd: HWND,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    open: impl FnOnce(&str) -> bool,
+) -> bool {
+    let button = GetDlgItem(hwnd, OPEN_USAGE as i32);
+    if wparam != OPEN_USAGE || button.is_null() || lparam != button as LPARAM {
+        return false;
+    }
+    let status = if open(USAGE_URL) {
+        USAGE_HINT.to_owned()
+    } else {
+        format!("无法打开浏览器，请访问 {USAGE_URL}")
+    };
+    let label = GetDlgItem(hwnd, USAGE_STATUS as i32);
+    if !label.is_null() {
+        set_text(label, &status);
+    }
+    true
 }
 
 /// UI-thread snapshot of settings actually read from the daemon, never the draft.
@@ -224,7 +253,7 @@ pub(crate) unsafe fn show(
         CW_USEDEFAULT,
         CW_USEDEFAULT,
         620,
-        560,
+        624,
         owner,
         null_mut(),
         instance,
@@ -560,6 +589,21 @@ unsafe extern "system" fn procedure(
             0
         }
         WM_COMMAND => {
+            if wparam == OPEN_USAGE
+                && open_usage_command(hwnd, wparam, lparam, |url| {
+                    ShellExecuteW(
+                        hwnd,
+                        wide("open").as_ptr(),
+                        wide(url).as_ptr(),
+                        null(),
+                        null(),
+                        SW_SHOWNORMAL,
+                    ) as isize
+                        > 32
+                })
+            {
+                return 0;
+            }
             command(
                 &mut *pointer,
                 wparam & 0xffff,
