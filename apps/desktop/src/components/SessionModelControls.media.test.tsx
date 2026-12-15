@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import type { useSessionModel } from "../hooks/useSessionModel";
 import { DEFAULT_MODEL_SETTINGS } from "../modelSelection";
 import type { RpcClient } from "../rpc";
@@ -81,8 +82,35 @@ describe.each([false, true])("multimodal provider categories with coarse pointer
       await waitFor(() => expect(current.children[3].textContent).toBe(id));
       expect(current.children[2].outerHTML).toBe(option.querySelector("svg")!.outerHTML);
       expect(model.update).not.toHaveBeenCalled();
+      if (!touch) {
+        const dialog = screen.getByRole("dialog", { name: "选择会话模型" });
+        fireEvent.mouseDown(current);
+        fireEvent.mouseDown(screen.getByRole("region", { name: `${label}模型选择` }));
+        expect(screen.getByRole("dialog", { name: "选择会话模型" })).toBe(dialog);
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByRole("dialog", { name: "选择会话模型" })).toBeNull();
+        expect(call.mock.calls.filter(([method]) => method === "media.preferences.update")).toHaveLength(1);
+      }
     },
   );
+
+  it.skipIf(touch)("lets clicks below the shorter primary menu pass through while both panels remain interactive", async () => {
+    const style = document.createElement("style");
+    style.textContent = readFileSync("src/components/SessionModelDesktopPicker.css", "utf8");
+    document.head.append(style);
+    try {
+      await setup();
+      fireEvent.click(screen.getByRole("button", { name: "音乐" }));
+      const cascade = screen.getByRole("dialog", { name: "选择会话模型" });
+      expect(getComputedStyle(cascade).pointerEvents).toBe("none");
+      const primary = screen.getByRole("button", { name: "音乐" }).closest(".session-model-popover")!;
+      const catalog = screen.getByRole("region", { name: "音乐模型选择" });
+      expect(getComputedStyle(primary).pointerEvents).toBe("auto");
+      expect(getComputedStyle(catalog).pointerEvents).toBe("auto");
+    } finally {
+      style.remove();
+    }
+  });
 
   it("shows distinct image providers, searches across them and resets categories when switching kinds", async () => {
     await setup();

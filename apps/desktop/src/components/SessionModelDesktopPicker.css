@@ -3,9 +3,11 @@
   align-items: flex-start;
   gap: 8px;
   width: 100%;
-  pointer-events: auto;
+  /* Let gaps and the area below the shorter menu target the page beneath. */
+  pointer-events: none;
 }
 .model-picker-cascade > .session-model-popover {
+  pointer-events: auto;
   position: static;
   min-width: 0;
   max-height: var(--model-picker-max-height, calc(100dvh - 32px));
