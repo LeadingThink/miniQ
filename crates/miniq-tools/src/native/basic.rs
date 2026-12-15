@@ -249,7 +249,7 @@ pub(super) fn adapt_read(call: &ToolCallRequest) -> Result<(&'static str, Value)
                 &[
                     ("file_path", "path"),
                     ("path", "path"),
-                    ("mode", "mode"),
+                    ("modalities", "modalities"),
                     ("start", "start"),
                     ("end", "end"),
                     ("fps", "fps"),

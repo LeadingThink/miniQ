@@ -295,7 +295,7 @@ pub fn adapt_native_tool_call(
             &[
                 ("file_path", "path"),
                 ("path", "path"),
-                ("mode", "mode"),
+                ("modalities", "modalities"),
                 ("start", "start"),
                 ("end", "end"),
                 ("fps", "fps"),

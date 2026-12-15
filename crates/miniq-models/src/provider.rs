@@ -129,6 +129,10 @@ pub struct ChatMessage {
     /// User attachments or trusted tool observations, read at request encoding.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<ChatImage>,
+    /// Audio observations (for example video soundtrack slices), encoded natively
+    /// for audio-capable protocols.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audios: Vec<ChatAudio>,
     /// Local visual evidence catalog. Never serialized into provider requests.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub image_archive: Vec<ArchivedImage>,
@@ -172,6 +176,16 @@ pub struct ChatImage {
     pub mime_type: String,
     #[serde(default)]
     pub detail: ImageDetail,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatAudio {
+    pub path: String,
+    pub mime_type: String,
+    /// Container format hint (for example `"wav"` or `"mp3"`).
+    pub format: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// A stable reference to original pixels and every distinct recorded source.
@@ -250,6 +264,7 @@ impl ChatMessage {
             content: content.into(),
             turn_skill_context: None,
             images: Vec::new(),
+            audios: Vec::new(),
             image_archive: Vec::new(),
             working_memory: None,
             tool_call_id: Some(tool_call_id.into()),
@@ -263,6 +278,7 @@ impl ChatMessage {
             content: content.into(),
             turn_skill_context: None,
             images: Vec::new(),
+            audios: Vec::new(),
             image_archive: Vec::new(),
             working_memory: None,
             tool_call_id: None,

@@ -1,13 +1,14 @@
 //! Bounded local video inspection via ffprobe/ffmpeg.
 //!
-//! Returns structured video metadata plus private PNG frame observations with
-//! exact timestamps so multimodal models can inspect videos coarse-to-fine.
+//! Returns structured video metadata, private PNG frame observations with
+//! exact timestamps (interleaved per-frame on the wire), and optional 24 kHz
+//! mono PCM WAV audio clips sent directly to audio-capable models.
 
 use std::path::Path;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use miniq_models::{ChatImage, ImageDetail};
+use miniq_models::{ChatAudio, ChatImage, ImageDetail};
 use miniq_protocol::RiskLevel;
 use miniq_sandbox::Risk;
 use schemars::JsonSchema;
@@ -27,6 +28,8 @@ const MIN_RESOLUTION: u32 = 64;
 const MAX_RESOLUTION: u32 = 4096;
 const MAX_FPS: f64 = 30.0;
 const HIGH_DETAIL_RESOLUTION: u32 = 720;
+const AUDIO_SAMPLE_RATE_HZ: u32 = 24_000;
+const MAX_AUDIO_WINDOW_SECONDS: f64 = 120.0;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 
 #[cfg(test)]
@@ -35,12 +38,11 @@ mod tests;
 
 pub struct ViewVideoTool;
 
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-enum VideoViewMode {
-    #[default]
+enum VideoModality {
     Frames,
-    Metadata,
+    Audio,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
@@ -65,9 +67,9 @@ struct VideoCrop {
 struct VideoVisualInput {
     /// Local video file path (e.g. MP4, MOV, WebM, MKV, AVI, M4V).
     path: String,
-    /// Use "metadata" for duration/dimensions/fps/audio info only; "frames" extracts timestamped images.
-    #[serde(default)]
-    mode: VideoViewMode,
+    /// Modalities to extract: ["frames"] (default), ["audio"], ["frames", "audio"], or [] for metadata only.
+    #[serde(default = "default_modalities")]
+    modalities: Vec<VideoModality>,
     /// Inclusive window start in seconds (default 0).
     #[serde(default)]
     #[schemars(range(min = 0.0))]
@@ -100,6 +102,10 @@ struct VideoVisualInput {
     rotate: Option<f64>,
 }
 
+fn default_modalities() -> Vec<VideoModality> {
+    vec![VideoModality::Frames]
+}
+
 fn default_max_frames() -> usize {
     DEFAULT_MAX_FRAMES
 }
@@ -130,7 +136,7 @@ impl Tool for ViewVideoTool {
     }
 
     fn description(&self) -> &str {
-        "Inspect a local video's metadata and timestamped frames with the current model's vision. Automatically provisions managed ffprobe/ffmpeg if not already on PATH. Use mode='metadata' for duration, dimensions, fps, and audio availability. Default mode='frames' extracts an evenly spaced overview (up to 10 frames at 360px short side); narrow start/end with higher fps, original=true, crop, or rotate to read fine details or small text. Follow nextStart when frames remain. Use transcribe_audio separately for speech."
+        "Inspect a local video's metadata, timestamped frames, and native 24 kHz WAV audio directly with the model. Automatically provisions managed ffprobe/ffmpeg if not on PATH. Pass modalities=[] for metadata only, ['frames'] (default) for visual frames with per-frame timestamps, ['audio'] or ['frames','audio'] to send raw audio directly to audio-capable models (up to 120s per call; follow audioNextStart for longer clips). Default overview extracts up to 10 frames at 360px short side; narrow start/end with higher fps, original=true, crop, or rotate to read fine details or handwriting."
     }
 
     fn parameters_schema(&self) -> Value {
@@ -142,7 +148,7 @@ impl Tool for ViewVideoTool {
             ctx,
             input,
             RiskLevel::Low,
-            "read-only video visual inspection",
+            "read-only video visual and audio inspection",
         )
     }
 
@@ -160,7 +166,10 @@ impl Tool for ViewVideoTool {
 
         let binaries = crate::media_binaries::ensure_ffmpeg_ready(ctx).await?;
         let metadata = probe_metadata(ctx, &binaries.ffprobe, &path).await?;
-        if input.mode == VideoViewMode::Metadata {
+        let want_frames = input.modalities.contains(&VideoModality::Frames);
+        let want_audio = input.modalities.contains(&VideoModality::Audio);
+
+        if !want_frames && !want_audio {
             return Ok(json!({
                 "path": input.path,
                 "kind": "video_metadata",
@@ -168,40 +177,79 @@ impl Tool for ViewVideoTool {
             }));
         }
 
-        let plan = plan_frames(&input, &metadata)?;
-        let resolution = if input.original {
-            None
-        } else {
-            Some(input.resolution.unwrap_or(DEFAULT_RESOLUTION))
-        };
-        let high_detail =
-            input.original || resolution.is_some_and(|value| value >= HIGH_DETAIL_RESOLUTION);
-        let filter = build_video_filter(input.crop, input.rotate, resolution);
+        let (window_start, window_end) = resolve_window(&input, &metadata)?;
+        let mut frames = Vec::new();
+        let mut next_start = None;
+        let mut selection_complete = true;
+        let mut high_detail = false;
 
-        let mut frames = Vec::with_capacity(plan.timestamps.len());
-        for (index, timestamp) in plan.timestamps.iter().copied().enumerate() {
-            let seek = seek_timestamp(timestamp, metadata.duration_seconds);
-            let png =
-                extract_frame_png(ctx, &binaries.ffmpeg, &path, seek, filter.as_deref()).await?;
-            let screenshot = observation::save(ctx, &png).map_err(failed)?;
-            frames.push(json!({
-                "index": index,
-                "timestampSeconds": round_ms(timestamp),
-                "label": format_timestamp(timestamp),
-                "screenshot": screenshot,
-            }));
+        if want_frames {
+            let plan = plan_frames(&input, &metadata)?;
+            let resolution = if input.original {
+                None
+            } else {
+                Some(input.resolution.unwrap_or(DEFAULT_RESOLUTION))
+            };
+            high_detail =
+                input.original || resolution.is_some_and(|value| value >= HIGH_DETAIL_RESOLUTION);
+            let filter = build_video_filter(input.crop, input.rotate, resolution);
+
+            frames.reserve(plan.timestamps.len());
+            for (index, timestamp) in plan.timestamps.iter().copied().enumerate() {
+                let seek = seek_timestamp(timestamp, metadata.duration_seconds);
+                let png = extract_frame_png(ctx, &binaries.ffmpeg, &path, seek, filter.as_deref())
+                    .await?;
+                let screenshot = observation::save(ctx, &png).map_err(failed)?;
+                frames.push(json!({
+                    "index": index,
+                    "timestampSeconds": round_ms(timestamp),
+                    "label": format_timestamp(timestamp),
+                    "screenshot": screenshot,
+                }));
+            }
+            next_start = plan.next_start.map(round_ms);
+            selection_complete = plan.selection_complete;
         }
+
+        let (audio_status, audio, audio_next_start) = if !want_audio {
+            ("not_requested", Value::Null, None)
+        } else if !metadata.has_audio {
+            ("no_audio_track", Value::Null, None)
+        } else {
+            let audio_end = (window_start + MAX_AUDIO_WINDOW_SECONDS).min(window_end);
+            let wav =
+                extract_audio_wav(ctx, &binaries.ffmpeg, &path, window_start, audio_end).await?;
+            let mut saved = observation::save_audio(ctx, &wav).map_err(failed)?;
+            let samples = wav.len().saturating_sub(44) / 2;
+            let label = format!(
+                "Audio samples [0, {samples}) at {AUDIO_SAMPLE_RATE_HZ} Hz (window {:.3}s..{:.3}s).",
+                round_ms(window_start),
+                round_ms(audio_end)
+            );
+            saved["sampleRateHz"] = json!(AUDIO_SAMPLE_RATE_HZ);
+            saved["samples"] = json!(samples);
+            saved["windowSeconds"] = json!([round_ms(window_start), round_ms(audio_end)]);
+            saved["label"] = json!(label);
+            let next = (audio_end + 1e-3 < window_end).then(|| round_ms(audio_end));
+            if next.is_some() {
+                selection_complete = false;
+            }
+            ("present", saved, next)
+        };
 
         Ok(json!({
             "path": input.path,
             "kind": "video_visual",
             "detail": if high_detail { "original" } else { "high" },
             "metadata": metadata,
-            "windowSeconds": [round_ms(plan.window_start), round_ms(plan.window_end)],
+            "windowSeconds": [round_ms(window_start), round_ms(window_end)],
             "frameCount": frames.len(),
             "frames": frames,
-            "nextStart": plan.next_start.map(round_ms),
-            "selectionComplete": plan.selection_complete,
+            "audioStatus": audio_status,
+            "audio": audio,
+            "nextStart": next_start,
+            "audioNextStart": audio_next_start,
+            "selectionComplete": selection_complete,
         }))
     }
 
@@ -221,6 +269,10 @@ impl Tool for ViewVideoTool {
                 image
             })
             .collect()
+    }
+
+    fn output_audios(&self, ctx: &ToolContext, output: &Value) -> Vec<ChatAudio> {
+        observation::audios(ctx, output)
     }
 }
 
@@ -292,7 +344,10 @@ fn validate_input(input: &VideoVisualInput) -> Result<(), ToolError> {
     Ok(())
 }
 
-fn plan_frames(input: &VideoVisualInput, metadata: &VideoMetadata) -> Result<FramePlan, ToolError> {
+fn resolve_window(
+    input: &VideoVisualInput,
+    metadata: &VideoMetadata,
+) -> Result<(f64, f64), ToolError> {
     let duration = metadata.duration_seconds;
     let window_start = input.start.unwrap_or(0.0);
     if window_start >= duration {
@@ -306,6 +361,11 @@ fn plan_frames(input: &VideoVisualInput, metadata: &VideoMetadata) -> Result<Fra
             "end must be greater than start".into(),
         ));
     }
+    Ok((window_start, window_end))
+}
+
+fn plan_frames(input: &VideoVisualInput, metadata: &VideoMetadata) -> Result<FramePlan, ToolError> {
+    let (window_start, window_end) = resolve_window(input, metadata)?;
     let span = window_end - window_start;
 
     if let Some(fps) = input.fps {
@@ -550,6 +610,40 @@ async fn extract_frame_png(
         )));
     }
     Ok(bytes)
+}
+
+async fn extract_audio_wav(
+    ctx: &ToolContext,
+    ffmpeg: &Path,
+    path: &Path,
+    window_start: f64,
+    window_end: f64,
+) -> Result<Vec<u8>, ToolError> {
+    let duration = window_end - window_start;
+    let mut command = miniq_local::subprocess::async_command(ffmpeg);
+    command.args(["-v", "error"]);
+    if window_start > 0.0 {
+        command.args(["-ss", &format!("{window_start:.6}")]);
+    }
+    command.arg("-i").arg(path).args([
+        "-t",
+        &format!("{duration:.6}"),
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        &AUDIO_SAMPLE_RATE_HZ.to_string(),
+        "-c:a",
+        "pcm_s16le",
+        "-f",
+        "wav",
+        "pipe:1",
+    ]);
+    let wav = run_media_command(ctx, "ffmpeg", &mut command).await?;
+    if wav.len() <= 44 {
+        return Err(failed("ffmpeg extracted an empty audio clip"));
+    }
+    Ok(wav)
 }
 
 pub(crate) async fn run_media_command(

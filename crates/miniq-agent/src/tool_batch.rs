@@ -31,6 +31,7 @@ pub(super) fn complete(
 ) -> ChatMessage {
     let mut message = ChatMessage::tool_result(call.id.clone(), result.to_string());
     message.images = executor.result_images(call, &result);
+    message.audios = executor.result_audios(call, &result);
     message
 }
 

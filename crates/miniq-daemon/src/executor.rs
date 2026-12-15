@@ -491,6 +491,20 @@ impl SessionToolExecutor {
             completed_at,
         });
     }
+
+    fn resolve_output_tool(
+        &self,
+        call: &ToolCallRequest,
+    ) -> Option<std::sync::Arc<dyn miniq_tools::Tool>> {
+        let resolved = self.resolve_registered_call(call);
+        let call = resolved.as_ref().unwrap_or(call);
+        let adapted = miniq_tools::adapt_native_tool_call(call).ok().flatten();
+        let call = adapted
+            .as_ref()
+            .map(|adapted| &adapted.call)
+            .unwrap_or(call);
+        self.router.get(&call.name)
+    }
 }
 
 #[async_trait]
@@ -536,17 +550,18 @@ impl ToolExecutor for SessionToolExecutor {
         call: &ToolCallRequest,
         output: &Value,
     ) -> Vec<miniq_models::ChatImage> {
-        let resolved = self.resolve_registered_call(call);
-        let call = resolved.as_ref().unwrap_or(call);
-        let adapted = miniq_tools::adapt_native_tool_call(call).ok().flatten();
-        let call = adapted
-            .as_ref()
-            .map(|adapted| &adapted.call)
-            .unwrap_or(call);
-        let name = &call.name;
-        self.router
-            .get(name)
+        self.resolve_output_tool(call)
             .map(|tool| tool.output_images(&self.ctx, output))
+            .unwrap_or_default()
+    }
+
+    fn result_audios(
+        &self,
+        call: &ToolCallRequest,
+        output: &Value,
+    ) -> Vec<miniq_models::ChatAudio> {
+        self.resolve_output_tool(call)
+            .map(|tool| tool.output_audios(&self.ctx, output))
             .unwrap_or_default()
     }
 

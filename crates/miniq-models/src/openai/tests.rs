@@ -272,6 +272,43 @@ fn tool_observations_follow_the_complete_tool_batch_as_user_images() {
 }
 
 #[test]
+fn video_tool_observations_interleave_timestamps_and_input_audio() {
+    let directory = tempfile::tempdir().unwrap();
+    let frame_id = "bb8091e1-3bf0-4b0f-b699-260f2ac9e081";
+    let image_path = directory.path().join(format!("{frame_id}.png"));
+    std::fs::write(&image_path, [0x89_u8, b'P', b'N', b'G']).unwrap();
+    let wav_path = directory.path().join("clip.wav");
+    std::fs::write(&wav_path, b"RIFFwavdata").unwrap();
+    let mut tool = ChatMessage::tool_result(
+        "video-call",
+        json!({
+            "kind": "video_visual",
+            "frames": [{"index": 0, "timestampSeconds": 1.6, "label": "00:01.600", "screenshot": {"id": frame_id}}]
+        })
+        .to_string(),
+    );
+    tool.images.push(ChatImage {
+        path: image_path.to_string_lossy().into(),
+        mime_type: "image/png".into(),
+        detail: crate::ImageDetail::High,
+    });
+    tool.audios.push(crate::ChatAudio {
+        path: wav_path.to_string_lossy().into(),
+        mime_type: "audio/wav".into(),
+        format: "wav".into(),
+        label: Some("Audio samples [0, 24000) at 24000 Hz.".into()),
+    });
+    let encoded = messages_to_json(&[tool]).unwrap();
+    let parts = encoded[1]["content"].as_array().unwrap();
+    assert_eq!(parts[1]["text"], "Frame at 1.600 seconds (00:01.600).");
+    assert_eq!(parts[2]["type"], "image_url");
+    assert_eq!(parts[3]["text"], "Audio samples [0, 24000) at 24000 Hz.");
+    assert_eq!(parts[4]["type"], "input_audio");
+    assert_eq!(parts[4]["input_audio"]["format"], "wav");
+    assert!(!parts[4]["input_audio"]["data"].as_str().unwrap().is_empty());
+}
+
+#[test]
 fn done_event_finishes_a_normal_stream() {
     let mut pending = Vec::new();
     let mut saw_finish = false;

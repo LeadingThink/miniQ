@@ -280,6 +280,45 @@ fn tool_results_preserve_images_inside_the_tool_use_pair() {
     assert_eq!(result["is_error"], false);
 }
 
+#[test]
+fn video_tool_results_interleave_labels_and_note_unsupported_audio() {
+    let directory = tempfile::tempdir().unwrap();
+    let frame_id = "cc8091e1-3bf0-4b0f-b699-260f2ac9e081";
+    let image_path = directory.path().join(format!("{frame_id}.png"));
+    std::fs::write(&image_path, [0x89_u8, b'P', b'N', b'G']).unwrap();
+    let wav_path = directory.path().join("clip.wav");
+    std::fs::write(&wav_path, b"RIFFwavdata").unwrap();
+    let mut message = ChatMessage::tool_result(
+        "toolu-video",
+        json!({
+            "kind": "video_visual",
+            "frames": [{"index": 0, "timestampSeconds": 1.6, "label": "00:01.600", "screenshot": {"id": frame_id}}]
+        })
+        .to_string(),
+    );
+    message.images.push(ChatImage {
+        path: image_path.to_string_lossy().into(),
+        mime_type: "image/png".into(),
+        detail: crate::ImageDetail::High,
+    });
+    message.audios.push(crate::ChatAudio {
+        path: wav_path.to_string_lossy().into(),
+        mime_type: "audio/wav".into(),
+        format: "wav".into(),
+        label: Some("Audio samples [0, 24000) at 24000 Hz.".into()),
+    });
+    let body = provider().build_body(&request(vec![message]));
+    let content = body["messages"][0]["content"][0]["content"]
+        .as_array()
+        .unwrap();
+    assert_eq!(content[1]["text"], "Frame at 1.600 seconds (00:01.600).");
+    assert_eq!(content[2]["type"], "image");
+    assert!(content[3]["text"]
+        .as_str()
+        .unwrap()
+        .contains("transcribe_audio"));
+}
+
 fn decode(decoder: &mut AnthropicDecoder, event: Value) -> DecodedEvent {
     decoder.decode(&format!("data: {event}"))
 }

@@ -4,6 +4,7 @@
 //! execute tools; tool calls are parsed and dispatched by the agent runtime.
 
 mod anthropic;
+mod audio;
 mod compat_schema;
 mod configured;
 mod error;
@@ -36,10 +37,10 @@ pub use image::{
 pub use media_upload::{provider_media_uploader, ProviderMediaReference, ProviderMediaUploader};
 pub use openai::OpenAiCompatProvider;
 pub use provider::{
-    ApiProtocol, ArchivedImage, ArchivedImageSource, ArchivedToolResult, ChatDelta, ChatImage,
-    ChatMessage, ChatRole, CompletionRequest, DeltaStream, ImageDetail, ModelCapabilities,
-    ModelProvider, OutputTokenUsage, ProviderConfig, ProviderContext, ProviderError,
-    ToolCallRequest, ToolSpec, WorkingMemory,
+    ApiProtocol, ArchivedImage, ArchivedImageSource, ArchivedToolResult, ChatAudio, ChatDelta,
+    ChatImage, ChatMessage, ChatRole, CompletionRequest, DeltaStream, ImageDetail,
+    ModelCapabilities, ModelProvider, OutputTokenUsage, ProviderConfig, ProviderContext,
+    ProviderError, ToolCallRequest, ToolSpec, WorkingMemory,
 };
 pub use reasoning::{is_claude_model, reasoning_efforts};
 pub use request_body::ModelFirstRequest;

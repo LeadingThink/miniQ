@@ -354,3 +354,40 @@ fn normalizing_one_native_call_preserves_mixed_calls_and_reasoning_context() {
     assert_eq!(input[8]["content"][0]["text"], "Continue with the results.");
     assert_eq!(input.len(), 9);
 }
+
+#[test]
+fn video_tool_results_interleave_frame_timestamps_and_native_audio() {
+    let directory = tempfile::tempdir().unwrap();
+    let frame_id = "aa8091e1-3bf0-4b0f-b699-260f2ac9e081";
+    let image = screenshot(directory.path(), &format!("{frame_id}.png"), b"png-frame");
+    let wav_path = directory.path().join("clip.wav");
+    std::fs::write(&wav_path, b"RIFFwavdata").unwrap();
+    let mut result = ChatMessage::tool_result(
+        "video-call",
+        json!({
+            "kind": "video_visual",
+            "frames": [{"index": 0, "timestampSeconds": 1.6, "label": "00:01.600", "screenshot": {"id": frame_id}}]
+        })
+        .to_string(),
+    );
+    result.images.push(image);
+    result.audios.push(crate::ChatAudio {
+        path: wav_path.to_string_lossy().into_owned(),
+        mime_type: "audio/wav".into(),
+        format: "wav".into(),
+        label: Some("Audio samples [0, 24000) at 24000 Hz.".into()),
+    });
+    let input = build_input(&[result]).unwrap();
+    let parts = input[0]["output"].as_array().unwrap();
+    assert_eq!(parts[0]["type"], "input_text");
+    assert_eq!(parts[1]["type"], "input_text");
+    assert_eq!(parts[1]["text"], "Frame at 1.600 seconds (00:01.600).");
+    assert_eq!(parts[2]["type"], "input_image");
+    assert_eq!(parts[3]["type"], "input_text");
+    assert_eq!(parts[3]["text"], "Audio samples [0, 24000) at 24000 Hz.");
+    assert_eq!(parts[4]["type"], "input_audio");
+    assert!(parts[4]["audio_url"]
+        .as_str()
+        .unwrap()
+        .starts_with("data:audio/wav;base64,"));
+}

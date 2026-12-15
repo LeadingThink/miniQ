@@ -316,6 +316,18 @@ impl ToolExecutor for ImageHistoryExecutor<'_> {
         }
     }
 
+    fn result_audios(
+        &self,
+        call: &ToolCallRequest,
+        output: &Value,
+    ) -> Vec<miniq_models::ChatAudio> {
+        if self.enabled && call.name == TOOL_NAME {
+            Vec::new()
+        } else {
+            self.inner.result_audios(call, output)
+        }
+    }
+
     async fn completion_gate(
         &self,
         cancel: &tokio_util::sync::CancellationToken,

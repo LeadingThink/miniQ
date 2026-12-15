@@ -132,6 +132,9 @@ fn image_wire_bytes(
         sizes.insert(key, size);
         total += size;
     }
+    for audio in request.messages.iter().flat_map(|m| &m.audios) {
+        total += crate::audio::estimated_wire_bytes(audio);
+    }
     Ok(total)
 }
 
@@ -173,7 +176,9 @@ pub(crate) fn evict_oldest(request: &mut CompletionRequest) -> bool {
         for call in &message.tool_calls {
             owners.insert(call.id.as_str(), index);
         }
-        if message.role == ChatRole::Tool && !message.images.is_empty() {
+        if message.role == ChatRole::Tool
+            && (!message.images.is_empty() || !message.audios.is_empty())
+        {
             let owner = message
                 .tool_call_id
                 .as_deref()
@@ -189,16 +194,23 @@ pub(crate) fn evict_oldest(request: &mut CompletionRequest) -> bool {
                 && batches
                     .get(&index)
                     .is_some_and(|owner| Some(*owner) == last_batch));
-        (!m.images.is_empty() && !protected && matches!(m.role, ChatRole::Tool | ChatRole::User))
-            .then_some(index)
+        ((!m.images.is_empty() || !m.audios.is_empty())
+            && !protected
+            && matches!(m.role, ChatRole::Tool | ChatRole::User))
+        .then_some(index)
     });
     let Some(index) = candidate else {
         return false;
     };
     let message = &mut request.messages[index];
-    mark_omitted(message, 0);
-    let removed = message.images.remove(0);
-    let reference = json!({"path":removed.path,"toolCallId":message.tool_call_id,"reason":"request_image_budget"});
+    let reference = if !message.images.is_empty() {
+        mark_omitted(message, 0);
+        let removed = message.images.remove(0);
+        json!({"path":removed.path,"toolCallId":message.tool_call_id,"reason":"request_image_budget"})
+    } else {
+        let removed = message.audios.remove(0);
+        json!({"path":removed.path,"toolCallId":message.tool_call_id,"reason":"request_audio_budget"})
+    };
     ensure_nonempty(message);
     notice(&mut request.messages, vec![reference]);
     true
@@ -330,6 +342,22 @@ pub(crate) fn image_wire_size(value: &Value) -> usize {
                     } else {
                         0
                     };
+                }
+            }
+            if object.get("type").and_then(Value::as_str) == Some("input_audio") {
+                if let Some(url) = object.get("audio_url").and_then(Value::as_str) {
+                    return if url.starts_with("data:audio/") {
+                        url.len()
+                    } else {
+                        0
+                    };
+                }
+                if let Some(data) = object
+                    .get("input_audio")
+                    .and_then(|audio| audio.get("data"))
+                    .and_then(Value::as_str)
+                {
+                    return data.len();
                 }
             }
             if object.get("type").and_then(Value::as_str) == Some("image") {

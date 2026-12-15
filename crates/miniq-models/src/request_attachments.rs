@@ -54,17 +54,21 @@ pub(crate) async fn build_with_attachment_recovery(
         };
         let mut removed = 0;
         for message in &mut outgoing.to_mut().messages {
-            let before = message.images.len();
+            let before_images = message.images.len();
             message.images.retain(|image| image.path != *path);
-            removed += before - message.images.len();
-            if before != message.images.len()
+            let before_audios = message.audios.len();
+            message.audios.retain(|audio| audio.path != *path);
+            removed +=
+                (before_images - message.images.len()) + (before_audios - message.audios.len());
+            if (before_images != message.images.len() || before_audios != message.audios.len())
                 && message.images.is_empty()
+                && message.audios.is_empty()
                 && message.content.is_empty()
             {
-                // Image-only messages must remain a valid nonempty protocol
+                // Media-only messages must remain a valid nonempty protocol
                 // message, especially when they complete a tool-call pair.
                 message.content =
-                    "Attachment unavailable: its image could not be read in this request.".into();
+                    "Attachment unavailable: its media could not be read in this request.".into();
             }
         }
         // Every rebuild consumes at least one image field. A mismatched error

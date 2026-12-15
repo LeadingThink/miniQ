@@ -158,6 +158,23 @@ fn output_images_preserves_frame_order_and_detail_level() {
     let original_imgs = ViewVideoTool.output_images(&ctx, &original_out);
     assert_eq!(original_imgs.len(), 1);
     assert_eq!(original_imgs[0].detail, ImageDetail::High);
+
+    let saved_audio = observation::save_audio(&ctx, b"RIFFmockwavdata").unwrap();
+    let audio_out = json!({
+        "audio": {
+            "id": saved_audio["id"],
+            "mimeType": "audio/wav",
+            "format": "wav",
+            "label": "Audio samples [0, 12000) at 24000 Hz (window 0.000s..0.500s)."
+        }
+    });
+    let audios = ViewVideoTool.output_audios(&ctx, &audio_out);
+    assert_eq!(audios.len(), 1);
+    assert_eq!(audios[0].format, "wav");
+    assert_eq!(
+        audios[0].label.as_deref(),
+        Some("Audio samples [0, 12000) at 24000 Hz (window 0.000s..0.500s).")
+    );
 }
 
 #[tokio::test]
@@ -187,7 +204,7 @@ async fn actual_video_extracts_metadata_and_timestamped_frames() {
     assert!(status.success());
 
     let meta = ViewVideoTool
-        .execute(&ctx, json!({"path": "fixture.mp4", "mode": "metadata"}))
+        .execute(&ctx, json!({"path": "fixture.mp4", "modalities": []}))
         .await
         .unwrap();
     assert_eq!(meta["kind"], "video_metadata");

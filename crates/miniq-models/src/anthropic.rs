@@ -127,7 +127,7 @@ fn anthropic_input_schema(schema: &Value) -> Value {
 }
 
 fn content_blocks(message: &ChatMessage, text_type: &str) -> Result<Vec<Value>, ProviderError> {
-    let mut blocks = Vec::with_capacity(message.images.len() + 1);
+    let mut blocks = Vec::with_capacity(message.images.len() + 2);
     if !message.content.is_empty() {
         blocks.push(json!({ "type": text_type, "text": message.content }));
     }
@@ -135,6 +135,10 @@ fn content_blocks(message: &ChatMessage, text_type: &str) -> Result<Vec<Value>, 
         if message.role == ChatRole::User {
             blocks
                 .push(json!({"type": text_type, "text": crate::image::source_label(image, index)}));
+        } else if message.role == ChatRole::Tool {
+            if let Some(label) = crate::image::tool_image_label(&message.content, image) {
+                blocks.push(json!({ "type": text_type, "text": label }));
+            }
         }
         let image = encode_image(image)?;
         blocks.push(json!({
@@ -144,6 +148,12 @@ fn content_blocks(message: &ChatMessage, text_type: &str) -> Result<Vec<Value>, 
                 "media_type": image.mime_type,
                 "data": image.base64,
             }
+        }));
+    }
+    if !message.audios.is_empty() {
+        blocks.push(json!({
+            "type": text_type,
+            "text": "Audio clip omitted: Anthropic Messages API does not accept native input_audio blocks. Use transcribe_audio (with optional start/end seconds) to read speech from this media."
         }));
     }
     Ok(blocks)
@@ -185,7 +195,7 @@ fn build_messages(messages: &[ChatMessage]) -> Result<(String, Vec<Value>), Prov
                     vec![json!({
                         "type": "tool_result",
                         "tool_use_id": tool_use_id,
-                        "content": if message.images.is_empty() { json!(message.content) }
+                        "content": if message.images.is_empty() && message.audios.is_empty() { json!(message.content) }
                             else { json!(content_blocks(message, "text")?) },
                         "is_error": is_error,
                     })],

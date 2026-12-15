@@ -219,6 +219,14 @@ pub trait ToolExecutor: Send + Sync {
         Vec::new()
     }
 
+    fn result_audios(
+        &self,
+        _call: &ToolCallRequest,
+        _output: &Value,
+    ) -> Vec<miniq_models::ChatAudio> {
+        Vec::new()
+    }
+
     /// Hosts audit the runner's read-only history tools through their
     /// normal session/agent event channel. References are resolved by the
     /// runner from this conversation only, never from model-supplied paths.
@@ -855,6 +863,7 @@ async fn run_turn_inner(
             content: text,
             turn_skill_context: None,
             images: Vec::new(),
+            audios: Vec::new(),
             image_archive: Vec::new(),
             working_memory: None,
             tool_call_id: None,

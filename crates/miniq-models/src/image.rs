@@ -19,6 +19,49 @@ pub(crate) fn source_label(image: &ChatImage, index: usize) -> String {
     )
 }
 
+/// Bind a tool-produced visual observation (video frame or PDF page) to its
+/// exact timestamp or page number immediately preceding the image block.
+pub(crate) fn tool_image_label(content: &str, image: &ChatImage) -> Option<String> {
+    if !content.contains("video_visual") && !content.contains("pdf_visual") {
+        return None;
+    }
+    let stem = Path::new(&image.path).file_stem()?.to_str()?;
+    let payload: serde_json::Value = serde_json::from_str(content).ok()?;
+    match payload.get("kind").and_then(serde_json::Value::as_str)? {
+        "video_visual" => {
+            let frame = payload.get("frames")?.as_array()?.iter().find(|entry| {
+                entry
+                    .pointer("/screenshot/id")
+                    .and_then(serde_json::Value::as_str)
+                    == Some(stem)
+            })?;
+            let seconds = frame
+                .get("timestampSeconds")
+                .and_then(serde_json::Value::as_f64)?;
+            match frame.get("label").and_then(serde_json::Value::as_str) {
+                Some(label) => Some(format!("Frame at {seconds:.3} seconds ({label}).")),
+                None => Some(format!("Frame at {seconds:.3} seconds.")),
+            }
+        }
+        "pdf_visual" => {
+            let page = payload
+                .get("pages")?
+                .as_array()?
+                .iter()
+                .find(|entry| {
+                    entry
+                        .pointer("/screenshot/id")
+                        .and_then(serde_json::Value::as_str)
+                        == Some(stem)
+                })?
+                .get("page")
+                .and_then(serde_json::Value::as_u64)?;
+            Some(format!("PDF page {page}."))
+        }
+        _ => None,
+    }
+}
+
 // Sanity guards for pathological inputs, not target sizes. What actually
 // reaches the model is bounded by the geometry applied before encoding.
 const MAX_IMAGE_BYTES: u64 = 256 * 1024 * 1024;

@@ -24,7 +24,7 @@ fn text_part(kind: &str, text: &str) -> Value {
 }
 
 fn message_content(message: &ChatMessage, text_kind: &str) -> Result<Vec<Value>, ProviderError> {
-    let mut content = Vec::with_capacity(message.images.len() + 1);
+    let mut content = Vec::with_capacity(message.images.len() + message.audios.len() + 1);
     if !message.content.is_empty() {
         content.push(text_part(text_kind, &message.content));
     }
@@ -34,6 +34,10 @@ fn message_content(message: &ChatMessage, text_kind: &str) -> Result<Vec<Value>,
                 text_kind,
                 &crate::image::source_label(image, index),
             ));
+        } else if message.role == ChatRole::Tool {
+            if let Some(label) = crate::image::tool_image_label(&message.content, image) {
+                content.push(text_part(text_kind, &label));
+            }
         }
         let detail = image.detail.wire_detail();
         let image = encode_image(image)?;
@@ -41,6 +45,16 @@ fn message_content(message: &ChatMessage, text_kind: &str) -> Result<Vec<Value>,
             "type": "input_image",
             "image_url": format!("data:{};base64,{}", image.mime_type, image.base64),
             "detail": detail,
+        }));
+    }
+    for audio in &message.audios {
+        if let Some(label) = &audio.label {
+            content.push(text_part(text_kind, label));
+        }
+        let encoded = crate::audio::encode_audio(audio)?;
+        content.push(json!({
+            "type": "input_audio",
+            "audio_url": format!("data:{};base64,{}", encoded.mime_type, encoded.base64),
         }));
     }
     Ok(content)
@@ -315,7 +329,9 @@ fn append_tool_result(
         &message.content,
         call.map(|call| call.kind.as_str()),
     );
-    if !message.images.is_empty() && result["type"] == "function_call_output" {
+    if (!message.images.is_empty() || !message.audios.is_empty())
+        && result["type"] == "function_call_output"
+    {
         result["output"] = json!(message_content(message, "input_text")?);
     }
     input.push(result);

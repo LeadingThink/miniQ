@@ -3,16 +3,22 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use miniq_models::{ChatImage, ImageDetail};
+use miniq_models::{ChatAudio, ChatImage, ImageDetail};
 use serde_json::{json, Value};
 
 use crate::ToolContext;
 
 pub const MAX_OBSERVATION_BYTES: usize = 20 * 1024 * 1024;
+pub const MAX_AUDIO_OBSERVATION_BYTES: usize = 12 * 1024 * 1024;
 
 pub fn observation_path(root: &Path, id: &str) -> Result<PathBuf, String> {
     let id = uuid::Uuid::parse_str(id).map_err(|_| "invalid observation id")?;
     Ok(root.join(format!("{id}.png")))
+}
+
+pub fn audio_observation_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    let id = uuid::Uuid::parse_str(id).map_err(|_| "invalid audio observation id")?;
+    Ok(root.join(format!("{id}.wav")))
 }
 
 pub(crate) fn save(ctx: &ToolContext, png: &[u8]) -> Result<Value, String> {
@@ -44,6 +50,33 @@ pub(crate) fn save(ctx: &ToolContext, png: &[u8]) -> Result<Value, String> {
     }))
 }
 
+pub(crate) fn save_audio(ctx: &ToolContext, wav: &[u8]) -> Result<Value, String> {
+    check_cancelled(ctx)?;
+    if wav.len() > MAX_AUDIO_OBSERVATION_BYTES {
+        return Err("audio clip exceeds 12 MB; request a shorter time window".into());
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    std::fs::create_dir_all(&ctx.observation_dir).map_err(|error| error.to_string())?;
+    let path = audio_observation_path(&ctx.observation_dir, &id)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+        .open(path)
+        .and_then(|mut file| file.write_all(wav))
+        .map_err(|error| error.to_string())?;
+    Ok(json!({
+        "id": id,
+        "mimeType": "audio/wav",
+        "format": "wav",
+        "bytes": wav.len(),
+    }))
+}
+
 pub(crate) fn images(ctx: &ToolContext, output: &Value) -> Vec<ChatImage> {
     output
         .pointer("/screenshot/id")
@@ -56,6 +89,35 @@ pub(crate) fn images(ctx: &ToolContext, output: &Value) -> Vec<ChatImage> {
         })
         .into_iter()
         .collect()
+}
+
+pub(crate) fn audios(ctx: &ToolContext, output: &Value) -> Vec<ChatAudio> {
+    let Some(audio) = output.get("audio") else {
+        return Vec::new();
+    };
+    let Some(id) = audio.get("id").and_then(Value::as_str) else {
+        return Vec::new();
+    };
+    let Ok(path) = audio_observation_path(&ctx.observation_dir, id) else {
+        return Vec::new();
+    };
+    vec![ChatAudio {
+        path: path.to_string_lossy().into_owned(),
+        mime_type: audio
+            .get("mimeType")
+            .and_then(Value::as_str)
+            .unwrap_or("audio/wav")
+            .to_string(),
+        format: audio
+            .get("format")
+            .and_then(Value::as_str)
+            .unwrap_or("wav")
+            .to_string(),
+        label: audio
+            .get("label")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned),
+    }]
 }
 
 pub(crate) fn check_cancelled(ctx: &ToolContext) -> Result<(), String> {

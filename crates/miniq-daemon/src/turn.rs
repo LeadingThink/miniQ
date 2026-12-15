@@ -57,6 +57,7 @@ pub(crate) fn visible_message_to_chat(message: &Message) -> Option<ChatMessage> 
                 })
             })
             .collect(),
+        audios: Vec::new(),
         tool_call_id: None,
         tool_calls: Vec::new(),
         provider_context: None,
@@ -854,6 +855,7 @@ mod tests {
                 content: String::new(),
                 turn_skill_context: None,
                 images: Vec::new(),
+                audios: Vec::new(),
                 image_archive: Vec::new(),
                 working_memory: None,
                 tool_call_id: None,

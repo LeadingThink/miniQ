@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
-use miniq_models::{ChatImage, ToolSpec};
+use miniq_models::{ChatAudio, ChatImage, ToolSpec};
 use miniq_sandbox::Risk;
 use serde_json::Value;
 use thiserror::Error;
@@ -291,6 +291,11 @@ pub trait Tool: Send + Sync {
 
     /// Only the producing tool may attach host-owned images to its result.
     fn output_images(&self, _ctx: &ToolContext, _output: &Value) -> Vec<ChatImage> {
+        Vec::new()
+    }
+
+    /// Only the producing tool may attach host-owned audio clips to its result.
+    fn output_audios(&self, _ctx: &ToolContext, _output: &Value) -> Vec<ChatAudio> {
         Vec::new()
     }
 

@@ -229,6 +229,13 @@ impl ToolExecutor for ToolHistoryExecutor<'_> {
     ) -> Vec<miniq_models::ChatImage> {
         self.inner.result_images(call, output)
     }
+    fn result_audios(
+        &self,
+        call: &ToolCallRequest,
+        output: &Value,
+    ) -> Vec<miniq_models::ChatAudio> {
+        self.inner.result_audios(call, output)
+    }
     async fn record_history_read(
         &self,
         call: &ToolCallRequest,

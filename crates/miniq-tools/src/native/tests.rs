@@ -71,12 +71,15 @@ fn routes_native_document_reads_and_pdf_pages() {
 
     let alias = adapt_native_tool_call(&call(
         "video_view",
-        json!({"path":"clip.mov","mode":"metadata"}),
+        json!({"path":"clip.mov","modalities":["frames","audio"]}),
     ))
     .unwrap()
     .unwrap();
     assert_eq!(alias.call.name, "view_video");
-    assert_eq!(alias.call.arguments["mode"], "metadata");
+    assert_eq!(
+        alias.call.arguments["modalities"],
+        json!(["frames", "audio"])
+    );
 }
 
 #[test]
