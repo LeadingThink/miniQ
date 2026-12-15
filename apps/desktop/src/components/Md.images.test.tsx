@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SessionFileAccess } from "../sessionFileAccess";
 import { MarkdownLocalFilesContext } from "../markdownPolicy";
@@ -29,6 +29,14 @@ it.each([false, true])("loads chat images outside the workspace without local gr
   await waitFor(() => expect(screen.getByRole("img", { name: "图表" }).getAttribute("src")).toBe("blob:chat-image"));
   expect(read).toHaveBeenCalledWith("/output/chart.png", "/work", expect.objectContaining({ client, sessionId: "main", signal: expect.any(AbortSignal), download: true }));
   expect(read).toHaveBeenCalledWith("/work/images/chart.png", "/work", expect.anything());
+  const thumbnail = screen.getByRole("button", { name: "放大查看 图表" });
+  thumbnail.focus();
+  fireEvent.click(thumbnail);
+  expect(within(screen.getByRole("dialog", { name: "图表" })).getByRole("img").getAttribute("src")).toBe("blob:chat-image");
+  expect(read).toHaveBeenCalledTimes(2);
+  fireEvent.keyDown(screen.getByRole("button", { name: "关闭图片预览" }), { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(thumbnail);
 });
 
 it("loads a Windows image from a chat with only a workspace path", async () => {
@@ -37,9 +45,11 @@ it("loads a Windows image from a chat with only a workspace path", async () => {
   expect(read).toHaveBeenCalledWith("D:/work/图.png", "D:/work", expect.anything());
 });
 
-it("keeps external images on their original URL", () => {
-  render(<Md workspacePath="/work">{"![网页图片](https://example.com/chart.png)"}</Md>);
+it.each([false, true])("opens external thumbnails without a workspace (streaming=%s)", (streaming) => {
+  render(<Md streaming={streaming}>{"![网页图片](https://example.com/chart.png)"}</Md>);
   expect(screen.getByRole("img").getAttribute("src")).toBe("https://example.com/chart.png");
+  fireEvent.click(screen.getByRole("button", { name: "放大查看 网页图片" }));
+  expect(within(screen.getByRole("dialog", { name: "网页图片" })).getByRole("img").getAttribute("src")).toBe("https://example.com/chart.png");
   expect(read).not.toHaveBeenCalled();
 });
 
@@ -53,5 +63,7 @@ it.each([false, true])("keeps cloud images outside the local file scope (streami
   expect(screen.getByRole("img", { name: "网页图片" }).getAttribute("src")).toBe("https://example.com/chart.png");
   expect(screen.getByRole("img", { name: "本地图片" }).getAttribute("src")).toBeNull();
   expect(screen.getByRole("img", { name: "相对图片" }).getAttribute("src")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "放大查看 网页图片" }));
+  expect(within(screen.getByRole("dialog", { name: "网页图片" })).getByRole("img").getAttribute("src")).toBe("https://example.com/chart.png");
   expect(read).not.toHaveBeenCalled();
 });

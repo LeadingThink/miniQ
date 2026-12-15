@@ -25,7 +25,7 @@ export function InterimReply({ message, running, workspacePath, onOpenFile, onOp
     </button>
     {open && <div id={bodyId} className="interim-reply-body">
       <DeepThinking text={message.reasoning} />
-      <Md workspacePath={workspacePath} onOpenFile={onOpenFile} onOpenUrl={onOpenUrl}>{message.content}</Md>
+      <Md imagePreview="none" workspacePath={workspacePath} onOpenFile={onOpenFile} onOpenUrl={onOpenUrl}>{message.content}</Md>
     </div>}
   </div>;
 }

@@ -1,7 +1,8 @@
 import type { RemotePreviewSource } from "../remoteTransfer";
-import { Maximize, Scan, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize, Play, Scan, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { decodeBase64 } from "../previewBinary";
+import { Dialog } from "./ui/Dialog";
 import "./MediaPreview.css";
 import {
   usePreviewCache,
@@ -16,6 +17,7 @@ type Props = {
   mimeType: string;
   kind: "image" | "audio" | "video";
   label: string;
+  expandable?: boolean;
   onError: (message: string) => void;
 };
 
@@ -103,7 +105,7 @@ function LocalBlobPreview({ dataBase64, blob, mimeType, ...props }: Props) {
       onError={retryWithFallback}
     />
   ) : (
-    <TimeMediaInspector key={sourceUrl} url={sourceUrl} {...props} onError={retryWithFallback} />
+    <TimeMediaInspector url={sourceUrl} {...props} onError={retryWithFallback} />
   );
 }
 
@@ -233,20 +235,33 @@ function TimeMediaInspector({
   kind,
   label,
   onError,
+  expandable,
 }: {
   savedCache?: ReturnType<typeof usePreviewCache>;
   url: string;
   kind: Props["kind"];
   label: string;
   onError: Props["onError"];
+  expandable?: boolean;
 }) {
   const [metadata, setMetadata] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasExpanded = useRef(false);
+  useEffect(() => {
+    if (wasExpanded.current && !expanded) trigger.current?.focus();
+    wasExpanded.current = expanded;
+  }, [expanded]);
   const localCache = usePreviewCache();
   const viewCache = savedCache ?? localCache;
   const restoredSource = useRef("");
+  const changeExpanded = (value: boolean) => {
+    restoredSource.current = "";
+    setExpanded(value);
+  };
   const elementProps = {
     src: url,
-    controls: true,
+    controls: !expandable || expanded,
     preload: "metadata",
     "aria-label": label || (kind === "video" ? "视频预览" : "音频预览"),
     onLoadedMetadata: (event: React.SyntheticEvent<HTMLMediaElement>) => {
@@ -269,20 +284,45 @@ function TimeMediaInspector({
     },
     onError: () => onError(kind === "video" ? "视频解码失败" : "音频解码失败"),
   };
-  return (
+  const inspector = (
     <div className="media-inspector">
-      {metadata && (
+      {metadata && (!expandable || expanded) && (
         <div className="media-inspector-controls">
           <span>{metadata}</span>
         </div>
       )}
-      <div className="media-preview">
+      <div className={`media-preview${expandable && !expanded ? " media-thumbnail" : ""}`}>
         {kind === "video" ? (
           <video {...elementProps} playsInline />
         ) : (
           <audio {...elementProps} />
         )}
+        {expandable && !expanded && (
+          <button
+            ref={trigger}
+            type="button"
+            className="media-thumbnail-open"
+            aria-label={`放大查看 ${label || "视频"}`}
+            onClick={() => changeExpanded(true)}
+          >
+            <Play size={28} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   );
+  return expanded ? (
+    <Dialog open title={label || "视频预览"} className="video-lightbox" onClose={() => changeExpanded(false)}>
+      <button
+        type="button"
+        className="video-lightbox-close icon-button"
+        aria-label="关闭视频预览"
+        data-autofocus
+        onClick={() => changeExpanded(false)}
+      >
+        <X size={20} />
+      </button>
+      {inspector}
+    </Dialog>
+  ) : inspector;
 }

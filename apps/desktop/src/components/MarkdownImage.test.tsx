@@ -73,7 +73,9 @@ it("does not reread images when the Markdown outline rerenders", async () => {
     />
   );
   const view = render(element());
-  await screen.findByRole("img");
+  const image = await screen.findByRole("img");
+  expect(image.closest(".media-thumbnail-preview")).toBeNull();
+  expect(screen.queryByRole("button", { name: "放大查看 样例" })).toBeNull();
   view.rerender(element());
   expect(read).toHaveBeenCalledTimes(1);
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();

@@ -26,7 +26,7 @@ import { closedChartArtifactId, type InteractiveChartScope } from "../interactiv
 import { ChartArtifact } from "./ChartArtifact";
 import { remarkHeadingIds } from "../markdownOutline";
 import { splitMarkdownBlocks } from "../markdownBlocks";
-import { remarkQuotedFileLinks } from "../markdownFileLinks";
+import { markdownWithImagePreview, remarkQuotedFileLinks, type MarkdownImagePreview } from "../markdownFileLinks";
 import { fileReferenceAttributes, resolveMarkdownLinkTarget } from "../markdownLinkTarget";
 import { useLinkContextMenu } from "../hooks/useLinkContextMenu";
 import { useSessionFileAccess } from "../sessionFileAccess";
@@ -219,6 +219,9 @@ export function Md(props: {
   referenceBasePath?: string | null;
   headingAnchors?: boolean;
   previewAssets?: { workspacePaths: readonly string[] };
+  /** Conversation images are compact and expandable; documents opt out. */
+  imageThumbnails?: boolean;
+  imagePreview?: MarkdownImagePreview;
   /** Text is still growing at its end; parse only the open last block. */
   streaming?: boolean;
   /** Explicitly supplied by the transcript for settled assistant replies only. */
@@ -250,26 +253,30 @@ export function Md(props: {
   const hasFileHandler = Boolean(props.onOpenFile);
   const hasUrlHandler = Boolean(props.onOpenUrl);
   const roots = JSON.stringify(props.previewAssets?.workspacePaths ?? access?.workspacePaths ?? []);
+  const imageThumbnails = props.imageThumbnails ?? true;
   const ImageRenderer = useMemo(() => {
-    if (!allowLocalFiles || !workspacePath || !referenceBasePath) return null;
     const workspacePaths: string[] = JSON.parse(roots);
     return function AssetImage({
       src,
       alt,
       title,
     }: ComponentPropsWithoutRef<"img">) {
+      if (!/^https?:\/\//i.test(src ?? "") && (!allowLocalFiles || !workspacePath || !referenceBasePath)) {
+        return <img alt={alt} title={title} />;
+      }
       return (
         <MarkdownImage
+          expandable={imageThumbnails}
           src={src}
           alt={alt}
           title={title}
-          workspacePath={workspacePath!}
+          workspacePath={workspacePath ?? ""}
           workspacePaths={workspacePaths}
-          referenceBasePath={referenceBasePath!}
+          referenceBasePath={referenceBasePath ?? ""}
         />
       );
     };
-  }, [allowLocalFiles, roots, workspacePath, referenceBasePath]);
+  }, [allowLocalFiles, roots, workspacePath, referenceBasePath, imageThumbnails]);
   // Stable event bridges still dispatch to the latest session's callbacks, so
   // the renderer configuration only changes with real rendering options.
   const options = useMemo((): MarkdownOptions => ({
@@ -293,7 +300,7 @@ export function Md(props: {
       ),
       table: MarkdownTable,
       pre: MarkdownPre,
-      ...(ImageRenderer ? { img: ImageRenderer } : {}),
+      img: ImageRenderer,
     },
     remarkPlugins: props.headingAnchors ? HEADING_REMARK_PLUGINS : REMARK_PLUGINS,
     urlTransform: allowLocalFiles ? localFileUrlTransform : webMarkdownUrl,
@@ -301,13 +308,15 @@ export function Md(props: {
     workspacePath, referenceBasePath, props.headingAnchors,
     ImageRenderer, handlers, hasFileHandler, hasUrlHandler, allowLocalFiles,
   ]);
+  const content = useMemo(() => markdownWithImagePreview(props.children, props.imagePreview ?? "all"),
+    [props.children, props.imagePreview]);
   const scope = !props.streaming && allowLocalFiles ? props.interactiveChart : undefined;
   const interactive = useMemo(() => {
     if (!scope) return null;
-    const { content, sourceLines } = normalizeMathWithSourceLines(props.children);
-    return { scope, content, sourceLines, originalLines: props.children.split(/\r\n|\n|\r/) };
-  }, [scope, props.children]);
-  const source = interactive?.content ?? normalizeMathDelimiters(props.children);
+    const normalized = normalizeMathWithSourceLines(content);
+    return { scope, ...normalized, originalLines: content.split(/\r\n|\n|\r/) };
+  }, [scope, content]);
+  const source = interactive?.content ?? normalizeMathDelimiters(content);
   if (props.streaming) {
     // Streaming output grows at the end: completed blocks keep their parsed
     // subtree and only the open last block is parsed again for each frame.

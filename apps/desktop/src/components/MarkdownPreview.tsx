@@ -105,6 +105,7 @@ export function MarkdownPreview(props: {
         workspacePath={props.workspacePath}
         referenceBasePath={referenceBasePath}
         headingAnchors
+        imageThumbnails={false}
         previewAssets={{ workspacePaths: props.workspacePaths ?? [] }}
         onOpenFile={props.onOpenFile}
       >

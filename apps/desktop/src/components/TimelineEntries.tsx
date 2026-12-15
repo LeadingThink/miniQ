@@ -34,7 +34,7 @@ import type {
 import type { RpcClient } from "../rpc";
 import type { TimelineGroup } from "../timelineModel";
 import type { TimelineProps } from "./Timeline";
-import { ArtifactCard } from "./TimelineInteractions";
+import { ArtifactDelivery } from "./ArtifactDelivery";
 import { QuestionCard } from "./QuestionCard";
 import { Md } from "./Md";
 import { DeepThinking } from "./DeepThinking";
@@ -81,6 +81,8 @@ import { SentMessageContent } from "./SentMessageContent";
 import { SentMessageEditor } from "./SentMessageEditor";
 import { MarkdownLocalFilesContext } from "../markdownPolicy";
 import { interactiveChartScope } from "../interactiveChartArtifacts";
+import { markdownImages } from "../markdownFileLinks";
+import { selectTurnImagePreview, type TurnImagePreview } from "../turnImagePreview";
 import type { ComposerSlashCommand } from "../composerSlash";
 
 /** An edit or regenerate that waits for the user to confirm stopping the run. */
@@ -439,7 +441,14 @@ export function TimelineEntries(props: {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turns, processes, props.busy, props.expandGroups]);
+  const streamingHasImage = useMemo(() => markdownImages(props.streamingText).length > 0, [props.streamingText]);
   const turnContents = useMemo(() => {
+    const imagePreviews = new Map<string, TurnImagePreview>();
+    turns.forEach((turn, index) => {
+      if (index === turns.length - 1 && streamingHasImage) return;
+      const preview = selectTurnImagePreview(turn, props.workspacePath);
+      if (preview) imagePreviews.set(preview.key, preview);
+    });
     // Older replies cannot be regenerated while a turn is running.
     let latestAssistantId: string | undefined;
     for (let index = props.items.length - 1; index >= 0; index -= 1) {
@@ -470,6 +479,7 @@ export function TimelineEntries(props: {
     ) => {
       // These artifacts are runnable only through an authorized reply fence.
       if (item.kind === "artifact" && item.artifact.kind === "interactive-chart") return null;
+      const imagePreview = imagePreviews.get(timelineGroupKey(item));
       const finalReply =
         item.kind === "message" &&
         item.message.role === "assistant" &&
@@ -642,6 +652,7 @@ export function TimelineEntries(props: {
             >
               <span>工具记录</span>
               <Md
+                imagePreview="none"
                 workspacePath={props.workspacePath}
                 onOpenFile={bridge.openFile}
                 onOpenUrl={bridge.openUrl}
@@ -667,6 +678,7 @@ export function TimelineEntries(props: {
               <div className="bubble assistant">
                 <DeepThinking text={item.message.reasoning} />
                 <Md
+                  imagePreview={imagePreview?.kind === "markdown" ? "last" : "none"}
                   workspacePath={props.workspacePath}
                   onOpenFile={bridge.openFile}
                   onOpenUrl={bridge.openUrl}
@@ -682,9 +694,10 @@ export function TimelineEntries(props: {
                   props.workspacePath,
                   artifactPaths,
                 ) : []).map((artifact) => (
-                <ArtifactCard
+                <ArtifactDelivery
                   key={artifact.id}
                   artifact={artifact}
+                  imagePreview={imagePreview?.kind === "file" && imagePreview.path === artifact.path}
                   workspacePath={props.workspacePath}
                   workspacePaths={props.workspacePaths}
                   onOpenFile={bridge.openFile}
@@ -812,8 +825,9 @@ export function TimelineEntries(props: {
             key={item.artifact.id}
             data-history-anchor={`artifact:${item.artifact.id}`}
           >
-            <ArtifactCard
+            <ArtifactDelivery
               artifact={item.artifact}
+              imagePreview={imagePreview?.kind === "artifact"}
               workspacePath={props.workspacePath}
               workspacePaths={props.workspacePaths}
               onOpenFile={bridge.openFile}
@@ -1015,6 +1029,7 @@ export function TimelineEntries(props: {
   }, [
     props.items,
     props.busy,
+    streamingHasImage,
     props.workspacePath,
     props.workspacePaths,
     props.expandGroups,
@@ -1061,6 +1076,7 @@ export function TimelineEntries(props: {
           />
         <Md
           streaming
+          imagePreview="last"
           workspacePath={props.workspacePath}
           onOpenFile={props.onOpenFile}
           onOpenUrl={props.onOpenUrl}

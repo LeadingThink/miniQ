@@ -1,42 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { usePreviewVisibility } from "../hooks/usePreviewVisibility";
 import { readLocalFilePreview, resolveWorkspacePath } from "../localFiles";
 import { decodeBase64 } from "../previewBinary";
 import { useSessionFileAccess } from "../sessionFileAccess";
+import { ImageLightbox } from "./ImageLightbox";
+import "./MediaThumbnail.css";
 
 export function MarkdownImage(props: {
   src?: string;
   alt?: string;
   title?: string;
+  expandable?: boolean;
   workspacePath: string;
   workspacePaths: readonly string[];
   referenceBasePath: string;
 }) {
   const { src = "", alt = "", title, workspacePath, referenceBasePath } = props;
   const access = useSessionFileAccess();
-  const ref = useRef<HTMLSpanElement>(null);
-  const [visible, setVisible] = useState(false);
   const [source, setSource] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const remote = /^https?:\/\//i.test(src);
-  useEffect(() => {
-    if (!ref.current || remote) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "200px" },
-    );
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [remote]);
+  const { ref, visible } = usePreviewVisibility<HTMLSpanElement>(!remote);
   useEffect(() => {
     if (remote || !visible) return;
     let cancelled = false;
@@ -79,7 +64,7 @@ export function MarkdownImage(props: {
     };
   }, [src, remote, visible, referenceBasePath, workspacePath, attempt, access]);
   return (
-    <span ref={ref} className="markdown-image">
+    <span ref={ref} className={`markdown-image${props.expandable ? " media-thumbnail-preview" : ""}`}>
       {error ? (
         <span role="status">
           {alt || "图片"}：{error}{" "}
@@ -94,18 +79,56 @@ export function MarkdownImage(props: {
           </button>
         </span>
       ) : remote || source ? (
-        <img
+        <LoadedImage
+          key={remote ? src : source!}
           src={remote ? src : source!}
           alt={alt}
           title={title}
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
+          expandable={props.expandable}
           onError={() => setError("图片加载失败")}
         />
       ) : (
         <span aria-busy="true">{alt || "正在读取图片..."}</span>
       )}
     </span>
+  );
+}
+
+function LoadedImage(props: {
+  src: string;
+  alt: string;
+  title?: string;
+  expandable?: boolean;
+  onError: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const image = (
+    <img
+      src={props.src}
+      alt={props.alt}
+      title={props.title}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={props.onError}
+    />
+  );
+  if (!props.expandable) return image;
+  return (
+    <>
+      <button
+        type="button"
+        className="markdown-image-view"
+        aria-label={`放大查看 ${props.alt || "图片"}`}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(true);
+        }}
+      >
+        {image}
+      </button>
+      <ImageLightbox open={open} src={props.src} alt={props.alt || "图片"} onClose={() => setOpen(false)} />
+    </>
   );
 }
