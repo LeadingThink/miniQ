@@ -176,6 +176,7 @@ async fn tool_list_reports_toolset() {
             "transcribe_audio",
             "view_image",
             "view_pdf",
+            "view_video",
             "web_fetch",
             "web_search",
         ]
