@@ -23,6 +23,8 @@ apps/desktop/scripts/*
 !apps/desktop/scripts/desktop_download_manifest_test.py
 !apps/desktop/scripts/upload_qiniu_backgrounds.py
 !apps/desktop/scripts/upload_qiniu_backgrounds_test.py
+!apps/desktop/scripts/upload_qiniu_ffmpeg.py
+!apps/desktop/scripts/upload_qiniu_ffmpeg_test.py
 !apps/desktop/scripts/create-preview-fixtures.mjs
 !apps/desktop/scripts/ios_testflight.mjs
 !apps/desktop/scripts/ios_testflight.node-test.mjs

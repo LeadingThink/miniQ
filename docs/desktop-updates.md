@@ -26,6 +26,20 @@ version can update from the signed release feed.
 Releases use the workflow below so artifacts and metadata are generated together.
 Do not bypass it with manually uploaded installers or updater manifests.
 
+## FFmpeg mirror
+
+The daemon reuses installed FFmpeg and FFprobe binaries. For missing tools it
+tries `https://oss.zaiwen.top/releases/miniq/ffmpeg-static/b6.1.1/` first and
+the corresponding `eugeneware/ffmpeg-static` GitHub release second. Each archive
+must match the SHA-256 pinned in `media_binaries.rs`. `MINIQ_FFMPEG_BASE_URL`
+selects a single custom source; `MINIQ_DISABLE_AUTO_FFMPEG=1` disables downloads.
+
+To sync a new version, update the client URLs and archive hashes plus the version
+and notice hashes in `upload_qiniu_ffmpeg.py`. Run `gh workflow run publish-backgrounds.yml
+--ref <branch> -f asset=ffmpeg` before shipping the client. This copies the
+archives, licenses and build notes, then verifies each public URL. Add
+`-f verify_only=true` to check the public files without uploading.
+
 ## Signing secrets
 
 The private source repository must define:

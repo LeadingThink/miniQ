@@ -120,6 +120,7 @@ pub fn level(method: &str) -> Option<RemoteLevel> {
         | "daemon.shutdown"
         | "daemon.shutdownIfIdle"
         | "computer.requestPermission"
+        | "media.videoToolsStatus"
         | "settings.update"
         | "settings.providerKey"
         | "workspace.open"

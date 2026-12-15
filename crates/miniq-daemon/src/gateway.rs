@@ -259,6 +259,7 @@ async fn dispatch_from(
         "model.performance" => session_model::performance().await,
         "model.intelligence" => model_intelligence::intelligence(req.params).await,
         "media.capabilities" => crate::media_capabilities::capabilities(state, req.params),
+        "media.videoToolsStatus" => Ok(miniq_tools::video_tools_status().await),
         "media.preferences.get" => crate::media_capabilities::preferences(state),
         "media.preferences.update" => {
             crate::media_capabilities::update_preferences(state, req.params)

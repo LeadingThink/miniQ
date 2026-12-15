@@ -20,7 +20,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::router::{ToolContext, ToolError};
 
-const DEFAULT_BASE_URL: &str =
+const QINIU_BASE_URL: &str = "https://oss.zaiwen.top/releases/miniq/ffmpeg-static/b6.1.1";
+const GITHUB_BASE_URL: &str =
     "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1";
 const MAX_ARCHIVE_BYTES: usize = 100 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
@@ -135,18 +136,62 @@ fn find_on_path(program: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+fn resolve_binary(bin_dir: &Path, name: &str) -> Option<PathBuf> {
+    find_on_path(name).or_else(|| {
+        let managed = bin_dir.join(binary_filename(name));
+        managed.is_file().then_some(managed)
+    })
+}
+
 /// Resolve `ffmpeg` and `ffprobe` if already installed on PATH or in `bin_dir`.
 pub fn resolve_installed_ffmpeg(bin_dir: &Path) -> Option<FfmpegPaths> {
-    let resolve_one = |name: &str| {
-        find_on_path(name).or_else(|| {
-            let managed = bin_dir.join(binary_filename(name));
-            managed.is_file().then_some(managed)
-        })
-    };
     Some(FfmpegPaths {
-        ffmpeg: resolve_one("ffmpeg")?,
-        ffprobe: resolve_one("ffprobe")?,
+        ffmpeg: resolve_binary(bin_dir, "ffmpeg")?,
+        ffprobe: resolve_binary(bin_dir, "ffprobe")?,
     })
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+enum BinaryStatus {
+    Missing,
+    Unusable,
+    Ready { version: String },
+}
+
+// Unlike the post-install smoke test, inspection must never remove a binary.
+async fn inspect_binary(name: &str, path: Option<PathBuf>) -> BinaryStatus {
+    let Some(path) = path else {
+        return BinaryStatus::Missing;
+    };
+    let mut cmd = miniq_local::subprocess::async_command(path);
+    cmd.arg("-version").env("LC_ALL", "C").kill_on_drop(true);
+    let Ok(Ok(output)) = tokio::time::timeout(Duration::from_secs(5), cmd.output()).await else {
+        return BinaryStatus::Unusable;
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut words = stdout.lines().next().unwrap_or_default().split_whitespace();
+    match (words.next(), words.next(), words.next()) {
+        (Some(tool), Some("version"), Some(version)) if tool == name && output.status.success() => {
+            BinaryStatus::Ready {
+                version: version.into(),
+            }
+        }
+        _ => BinaryStatus::Unusable,
+    }
+}
+
+/// Read-only check using the same search order as local video processing.
+pub async fn video_tools_status() -> serde_json::Value {
+    if install_mutex().try_lock().is_err() {
+        return serde_json::json!({"installing": true});
+    }
+    let dir = miniq_local::managed_bin_dir(&miniq_local::data_dir());
+    let (ffmpeg, ffprobe) = tokio::join!(
+        inspect_binary("ffmpeg", resolve_binary(&dir, "ffmpeg")),
+        inspect_binary("ffprobe", resolve_binary(&dir, "ffprobe")),
+    );
+    serde_json::json!({"installing": false, "ffmpeg": ffmpeg, "ffprobe": ffprobe})
 }
 
 /// Ensure `ffmpeg` and `ffprobe` are ready for tool execution, downloading them
@@ -182,23 +227,34 @@ pub async fn ensure_managed_ffmpeg_in(
             std::env::consts::ARCH
         )
     })?;
-    let base_url = std::env::var("MINIQ_FFMPEG_BASE_URL")
-        .ok()
-        .map(|value| value.trim().trim_end_matches('/').to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
-    install_release(bin_dir, release, &base_url, cancellation, true).await
+    let custom = std::env::var("MINIQ_FFMPEG_BASE_URL").ok();
+    let sources = download_sources(custom.as_deref());
+    install_release(bin_dir, release, &sources, cancellation, true).await
+}
+
+fn download_sources(custom: Option<&str>) -> Vec<&str> {
+    match custom.unwrap_or_default().trim().trim_end_matches('/') {
+        "" => vec![QINIU_BASE_URL, GITHUB_BASE_URL],
+        // A private mirror may be required by network policy.
+        url => vec![url],
+    }
 }
 
 async fn install_release(
     bin_dir: &Path,
     release: PlatformRelease<'_>,
-    base_url: &str,
+    sources: &[&str],
     cancellation: &CancellationToken,
     verify_exec: bool,
 ) -> Result<FfmpegPaths, String> {
+    // The public entry point checks PATH; re-check only the managed files here.
+    let installed = || {
+        let ffmpeg = bin_dir.join(release.ffmpeg.binary_name);
+        let ffprobe = bin_dir.join(release.ffprobe.binary_name);
+        (ffmpeg.is_file() && ffprobe.is_file()).then_some(FfmpegPaths { ffmpeg, ffprobe })
+    };
     let _in_process = install_mutex().lock().await;
-    if let Some(paths) = resolve_installed_ffmpeg(bin_dir) {
+    if let Some(paths) = installed() {
         return Ok(paths);
     }
     std::fs::create_dir_all(bin_dir)
@@ -222,10 +278,12 @@ async fn install_release(
 
     // Re-check after acquiring cross-process lock in case another process finished.
     let result = async {
-        if let Some(paths) = resolve_installed_ffmpeg(bin_dir) {
+        if let Some(paths) = installed() {
             return Ok(paths);
         }
         let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(30))
             .timeout(DOWNLOAD_TIMEOUT)
             .user_agent("miniQ")
             .build()
@@ -234,7 +292,7 @@ async fn install_release(
         let ffmpeg = ensure_asset(
             &client,
             bin_dir,
-            base_url,
+            sources,
             release.ffmpeg,
             cancellation,
             verify_exec,
@@ -243,7 +301,7 @@ async fn install_release(
         let ffprobe = ensure_asset(
             &client,
             bin_dir,
-            base_url,
+            sources,
             release.ffprobe,
             cancellation,
             verify_exec,
@@ -260,7 +318,7 @@ async fn install_release(
 async fn ensure_asset(
     client: &reqwest::Client,
     bin_dir: &Path,
-    base_url: &str,
+    sources: &[&str],
     asset: AssetSpec<'_>,
     cancellation: &CancellationToken,
     verify_exec: bool,
@@ -269,28 +327,58 @@ async fn ensure_asset(
     if destination.is_file() {
         return Ok(destination);
     }
-    let url = format!("{base_url}/{}", asset.archive_name);
-    let response = tokio::select! {
-        _ = cancellation.cancelled() => return Err("FFmpeg installation cancelled".into()),
-        response = client.get(&url).send() => response.map_err(|error| format!("download {url}: {error}"))?,
-    };
-    if !response.status().is_success() {
-        return Err(format!(
-            "download {url} returned HTTP {}",
-            response.status().as_u16()
-        ));
-    }
+    let mut failures = Vec::new();
+    for &source in sources {
+        let url = format!("{source}/{}", asset.archive_name);
+        let result = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err("FFmpeg installation cancelled".into()),
+            result = download_archive(client, bin_dir, &url, asset) => result,
+        };
+        let archive_path = match result {
+            Ok(path) => path,
+            Err(error) => {
+                failures.push(format!("{url}: {error}"));
+                continue;
+            }
+        };
+        let bin_dir_owned = bin_dir.to_path_buf();
+        let dest_owned = destination.clone();
+        tokio::task::spawn_blocking(move || {
+            extract_gzip_atomic(&archive_path, &bin_dir_owned, &dest_owned)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
 
+        if verify_exec {
+            smoke_test_binary(&destination, cancellation).await?;
+        }
+        return Ok(destination);
+    }
+    Err(failures.join("; "))
+}
+
+async fn download_archive(
+    client: &reqwest::Client,
+    bin_dir: &Path,
+    url: &str,
+    asset: AssetSpec<'_>,
+) -> Result<tempfile::TempPath, String> {
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| error.without_url().to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status().as_u16()));
+    }
     let mut archive_temp = tempfile::NamedTempFile::new_in(bin_dir)
         .map_err(|error| format!("create temporary archive: {error}"))?;
     let mut hasher = Sha256::new();
     let mut total_bytes = 0usize;
     let mut stream = response.bytes_stream();
-    while let Some(chunk) = tokio::select! {
-        _ = cancellation.cancelled() => return Err("FFmpeg installation cancelled".into()),
-        chunk = stream.next() => chunk,
-    } {
-        let bytes = chunk.map_err(|error| format!("read {url}: {error}"))?;
+    while let Some(chunk) = stream.next().await {
+        let bytes = chunk.map_err(|error| error.without_url().to_string())?;
         total_bytes = total_bytes
             .checked_add(bytes.len())
             .ok_or_else(|| "FFmpeg archive size overflow".to_string())?;
@@ -317,19 +405,7 @@ async fn ensure_asset(
         ));
     }
 
-    let archive_path = archive_temp.into_temp_path();
-    let bin_dir_owned = bin_dir.to_path_buf();
-    let dest_owned = destination.clone();
-    tokio::task::spawn_blocking(move || {
-        extract_gzip_atomic(&archive_path, &bin_dir_owned, &dest_owned)
-    })
-    .await
-    .map_err(|error| error.to_string())??;
-
-    if verify_exec {
-        smoke_test_binary(&destination, cancellation).await?;
-    }
-    Ok(destination)
+    Ok(archive_temp.into_temp_path())
 }
 
 fn extract_gzip_atomic(
@@ -376,120 +452,5 @@ async fn smoke_test_binary(binary: &Path, cancellation: &CancellationToken) -> R
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{routing::get, Router};
-    use flate2::{write::GzEncoder, Compression};
-
-    fn gzip_with_sha256(payload: &[u8]) -> (Vec<u8>, String) {
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-        encoder.write_all(payload).unwrap();
-        let gz = encoder.finish().unwrap();
-        let digest = format!("{:x}", Sha256::digest(&gz));
-        (gz, digest)
-    }
-
-    #[test]
-    fn resolves_all_supported_desktop_platforms() {
-        for (os, arch) in [
-            ("windows", "x86_64"),
-            ("macos", "aarch64"),
-            ("macos", "x86_64"),
-            ("linux", "x86_64"),
-            ("linux", "aarch64"),
-        ] {
-            let release = platform_release(os, arch).expect("supported platform");
-            assert_eq!(release.ffmpeg.sha256.len(), 64);
-            assert_eq!(release.ffprobe.sha256.len(), 64);
-            assert!(release.ffmpeg.archive_name.ends_with(".gz"));
-            assert!(release.ffprobe.archive_name.ends_with(".gz"));
-        }
-        assert!(platform_release("freebsd", "x86_64").is_none());
-    }
-
-    #[tokio::test]
-    async fn downloads_verifies_and_extracts_managed_binaries() {
-        let (ffmpeg_gz, ffmpeg_sha) = gzip_with_sha256(b"fake-ffmpeg-binary");
-        let (ffprobe_gz, ffprobe_sha) = gzip_with_sha256(b"fake-ffprobe-binary");
-        let ffmpeg_body = ffmpeg_gz.clone();
-        let ffprobe_body = ffprobe_gz.clone();
-        let app = Router::new()
-            .route(
-                "/ffmpeg.gz",
-                get(move || {
-                    let body = ffmpeg_body.clone();
-                    async move { body }
-                }),
-            )
-            .route(
-                "/ffprobe.gz",
-                get(move || {
-                    let body = ffprobe_body.clone();
-                    async move { body }
-                }),
-            );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let base_url = format!("http://{}", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-
-        let dir = tempfile::tempdir().unwrap();
-        let bin_dir = dir.path().join("bin");
-        let release = PlatformRelease {
-            ffmpeg: AssetSpec {
-                archive_name: "ffmpeg.gz",
-                sha256: &ffmpeg_sha,
-                binary_name: if cfg!(windows) {
-                    "ffmpeg.exe"
-                } else {
-                    "ffmpeg"
-                },
-            },
-            ffprobe: AssetSpec {
-                archive_name: "ffprobe.gz",
-                sha256: &ffprobe_sha,
-                binary_name: if cfg!(windows) {
-                    "ffprobe.exe"
-                } else {
-                    "ffprobe"
-                },
-            },
-        };
-        let paths = install_release(
-            &bin_dir,
-            release,
-            &base_url,
-            &CancellationToken::new(),
-            false,
-        )
-        .await
-        .unwrap();
-        assert_eq!(std::fs::read(&paths.ffmpeg).unwrap(), b"fake-ffmpeg-binary");
-        assert_eq!(
-            std::fs::read(&paths.ffprobe).unwrap(),
-            b"fake-ffprobe-binary"
-        );
-
-        // Tampered digest must be rejected without writing destination.
-        let bad_dir = dir.path().join("bad-bin");
-        let bad_release = PlatformRelease {
-            ffmpeg: AssetSpec {
-                sha256: "0000000000000000000000000000000000000000000000000000000000000000",
-                ..release.ffmpeg
-            },
-            ..release
-        };
-        let err = install_release(
-            &bad_dir,
-            bad_release,
-            &base_url,
-            &CancellationToken::new(),
-            false,
-        )
-        .await
-        .unwrap_err();
-        assert!(err.contains("SHA-256 mismatch"), "{err}");
-        assert!(!bad_dir.join(release.ffmpeg.binary_name).exists());
-
-        server.abort();
-    }
-}
+#[path = "media_binaries_tests.rs"]
+mod tests;

@@ -24,7 +24,7 @@ export interface SettingsGroup {
 }
 
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  { id: "general", label: "通用", icon: SlidersHorizontal, description: "任务完成提醒与通知方式。" },
+  { id: "general", label: "通用", icon: SlidersHorizontal, description: "任务通知与本机偏好设置。" },
   { id: "appearance", label: "外观", icon: Palette, description: "主题与配色。" },
   { id: "services", label: "服务与远程", icon: Server, description: "模型服务、API Key、远程访问与 SSH 主机。" },
   { id: "computer", label: "电脑控制", icon: Monitor, description: "屏幕录制与辅助功能授权。" },

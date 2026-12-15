@@ -30,6 +30,7 @@ import { TerminalSettings } from "./TerminalSettings";
 import { ProviderKeyField } from "./ProviderKeyField";
 import { DesktopAccountLogin } from "./DesktopAccountLogin";
 import { DataDirectorySettings } from "./DataDirectorySettings";
+import { VideoToolsSettings } from "./VideoToolsSettings";
 import { AdvancedSettings } from "./AdvancedSettings";
 import { SettingsToggle } from "./SettingsToggle";
 
@@ -328,6 +329,9 @@ export function SettingsPanel(props: SettingsPanelProps) {
         <div id="settings-general" role="tabpanel" aria-labelledby="settings-tab-general" hidden={tab !== "general"}>
           {tab === "general" && <TaskNotificationSettings />}
           {tab === "general" && <CompanionSettings />}
+          {tab === "general" && props.client.mode === "local" && !props.client.sshHost && !isNativeMobileApp() && (
+            <VideoToolsSettings client={props.client} />
+          )}
           {tab === "general" && typeof window !== "undefined" && isTauriRuntime() && props.client.mode === "local" && (
             <DataDirectorySettings />
           )}
