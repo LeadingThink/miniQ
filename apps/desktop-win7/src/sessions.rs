@@ -3,6 +3,24 @@ use crate::{interaction::SessionInteraction, rpc::SessionSummary};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Attention {
+    Waiting,
+    Approval,
+    Question,
+    Clear,
+}
+
+impl Attention {
+    fn snapshot(status: Option<&str>) -> Self {
+        if status == Some("waiting_approval") {
+            Self::Waiting
+        } else {
+            Self::Clear
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     Rename(String),
@@ -21,6 +39,9 @@ pub struct Sessions {
     next_attempt: u64,
     deleted: HashSet<String>,
     titles: HashMap<String, String>,
+    attention: HashMap<String, Attention>,
+    attention_since_refresh: HashSet<String>,
+    approval_notices: HashSet<String>,
     observed: HashSet<u64>,
     pub drafts: HashMap<String, String>,
     pub errors: HashMap<String, String>,
@@ -41,7 +62,71 @@ impl Sessions {
     }
     pub fn refresh(&mut self) -> u64 {
         self.list_generation += 1;
+        self.attention_since_refresh.clear();
         self.list_generation
+    }
+
+    /// Track lifecycle state before the UI filters events by the open session.
+    pub fn attention_event(&mut self, event: &Value) -> bool {
+        let Some(id) = event["sessionId"].as_str().filter(|id| self.alive(id)) else {
+            return false;
+        };
+        let old = self.attention.get(id).copied().unwrap_or(Attention::Clear);
+        let next = match event["type"].as_str() {
+            Some("session_status_changed") if event["status"] == "waiting_approval" => {
+                if old == Attention::Clear {
+                    Attention::Waiting
+                } else {
+                    old
+                }
+            }
+            Some("session_status_changed") if event["status"].is_string() => Attention::Clear,
+            Some("approval_requested") if event["approval"]["id"].is_string() => {
+                Attention::Approval
+            }
+            Some("question_requested") if event["question"]["id"].is_string() => {
+                Attention::Question
+            }
+            Some("approval_resolved")
+                if matches!(old, Attention::Approval | Attention::Waiting) =>
+            {
+                Attention::Clear
+            }
+            Some("question_resolved")
+                if matches!(old, Attention::Question | Attention::Waiting) =>
+            {
+                Attention::Clear
+            }
+            Some("turn_completed" | "turn_failed") => Attention::Clear,
+            _ => return false,
+        };
+        self.attention_since_refresh.insert(id.into());
+        if next == Attention::Clear {
+            self.attention.remove(id);
+        } else {
+            self.attention.insert(id.into(), next);
+        }
+        if next != Attention::Approval {
+            self.approval_notices.remove(id);
+        } else if next != old {
+            self.approval_notices.insert(id.into());
+        }
+        next != old
+    }
+
+    pub fn attention_label(&self, id: &str) -> Option<&'static str> {
+        match self.attention.get(id)? {
+            Attention::Waiting => Some("待处理"),
+            Attention::Approval => Some("待审批"),
+            Attention::Question => Some("待回答"),
+            Attention::Clear => None,
+        }
+    }
+
+    pub fn background_approval_notice(&mut self, active: Option<&str>) -> bool {
+        std::mem::take(&mut self.approval_notices)
+            .iter()
+            .any(|id| Some(id.as_str()) != active)
     }
     pub fn begin(&mut self, session_id: String, change: Change) -> Result<Operation, String> {
         if self.pending.is_some() || !self.alive(&session_id) {
@@ -90,16 +175,19 @@ impl Sessions {
         self.titles.remove(id);
         self.drafts.remove(id);
         self.errors.remove(id);
+        self.approval_notices.remove(id);
         list.retain(|s| s.id != id);
         if self.pending.as_ref().is_some_and(|p| p.session_id == id) {
             if let Some(operation) = self.pending.take() {
                 self.observed.remove(&operation.attempt);
             }
         }
-        self.refresh(); // Every outstanding list predates this deletion.
+        self.attention.remove(id);
+        self.attention_since_refresh.remove(id);
+        self.list_generation += 1; // Every outstanding list predates this deletion.
     }
     pub fn list(
-        &self,
+        &mut self,
         generation: u64,
         mut list: Vec<SessionSummary>,
     ) -> Option<Vec<SessionSummary>> {
@@ -110,6 +198,16 @@ impl Sessions {
         for session in &mut list {
             if let Some(title) = self.titles.get(&session.id) {
                 session.title = Some(title.clone());
+            }
+            if !self.attention_since_refresh.contains(&session.id) {
+                if Attention::snapshot(session.status.as_deref()) == Attention::Clear {
+                    self.attention.remove(&session.id);
+                    self.approval_notices.remove(&session.id);
+                } else {
+                    self.attention
+                        .entry(session.id.clone())
+                        .or_insert(Attention::Waiting);
+                }
             }
         }
         Some(list)

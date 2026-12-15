@@ -138,16 +138,10 @@ impl Window {
                 1
             }
             ODT_LISTBOX if dis.CtlID as usize == SESSIONS => {
-                let index = dis.itemID as usize;
-                let title = self
-                    .model
-                    .sessions
-                    .get(index)
-                    .and_then(|s| s.title.as_deref())
-                    .unwrap_or("未命名会话");
+                let title = self.session_display_title(dis.itemID as usize);
                 draw_session_item(
                     dis,
-                    title,
+                    &title,
                     &self.appearance.palette,
                     &self.appearance.fonts,
                     self.appearance.dpi,

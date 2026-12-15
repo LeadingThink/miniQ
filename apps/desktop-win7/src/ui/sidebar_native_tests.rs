@@ -6,6 +6,31 @@ use windows_sys::Win32::{
 };
 
 #[test]
+fn sidebar_native_background_approval_marks_only_the_owner_without_navigation() {
+    let mut f = fixture();
+    let generation = f.state.sessions.refresh();
+    let rows = f.state.model.sessions.clone();
+    f.state.receive_sessions(generation, rows);
+    let list = f.state.control(SESSIONS);
+    let editor = f.state.control(EDITOR);
+    unsafe { SetWindowTextW(editor, wide("当前草稿").as_ptr()) };
+    f.state.event(json!({
+        "type":"approval_requested", "sessionId":"b", "approval":{"id":"p"},
+    }));
+    assert_eq!(f.state.session_display_title(0), "A");
+    assert_eq!(f.state.session_display_title(1), "[待审批] B");
+    assert_eq!(unsafe { SendMessageW(list, LB_GETCURSEL, 0, 0) }, 0);
+    assert_eq!(read_control(editor), "当前草稿");
+    assert_eq!(f.state.model.active_session.as_deref(), Some("a"));
+    assert!(f.state.interactions.pending.is_empty());
+    assert!(f.state.sessions.background_approval_notice(Some("a")));
+    f.state.event(json!({
+        "type":"approval_resolved", "sessionId":"b", "approval":{"id":"p"},
+    }));
+    assert_eq!(f.state.session_display_title(1), "B");
+}
+
+#[test]
 fn sidebar_native_rows_keep_spacing_after_guarded_creation_refresh_and_theme_toggle() {
     let mut f = fixture();
     let list = f.state.control(SESSIONS);

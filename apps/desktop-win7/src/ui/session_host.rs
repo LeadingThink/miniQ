@@ -9,6 +9,18 @@ use serde_json::Value;
 use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
 impl Window {
+    pub(super) fn session_display_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
+        let row = self.model.sessions.get(index);
+        let title = row
+            .and_then(|row| row.title.as_deref())
+            .unwrap_or("未命名会话");
+        if let Some(label) = row.and_then(|row| self.sessions.attention_label(&row.id)) {
+            format!("[{label}] {title}").into()
+        } else {
+            title.into()
+        }
+    }
+
     pub(super) fn save_draft(&mut self) {
         if let Some(id) = &self.model.active_session {
             if self.sessions.alive(id) {

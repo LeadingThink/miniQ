@@ -8,7 +8,9 @@ use crate::{
 use serde_json::Value;
 use std::sync::mpsc::TryRecvError;
 use tokio::runtime::Handle;
-use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+use windows_sys::Win32::{
+    Foundation::HWND, Graphics::Gdi::InvalidateRect, UI::WindowsAndMessaging::*,
+};
 
 #[path = "appearance.rs"]
 mod appearance;
@@ -90,6 +92,12 @@ impl Window {
     }
     fn poll(&mut self, hwnd: HWND) {
         self.drain();
+        if self
+            .sessions
+            .background_approval_notice(self.model.active_session.as_deref())
+        {
+            tray::notify_approval(hwnd);
+        }
         self.poll_interactions(hwnd);
         self.poll_attachments(hwnd);
         self.poll_skills();
@@ -191,6 +199,9 @@ impl Window {
             self.refresh_sessions();
             return;
         }
+        if self.sessions.attention_event(&event) {
+            unsafe { InvalidateRect(self.control(SESSIONS), std::ptr::null(), 0) };
+        }
         if event["sessionId"].as_str() != self.model.active_session.as_deref() {
             return;
         }
@@ -198,6 +209,10 @@ impl Window {
             self.pending_events.push(event);
             return;
         }
+        self.active_event(event);
+    }
+
+    fn active_event(&mut self, event: Value) {
         let sequence = event["eventCursor"]["sequence"].as_u64().unwrap_or(0);
         if sequence != 0 && sequence <= self.last_sequence {
             return;
@@ -416,7 +431,9 @@ impl Window {
             self.loading = false;
             self.status(&self.interactions.summary());
             for event in std::mem::take(&mut self.pending_events) {
-                self.event(event);
+                if event["sessionId"].as_str() == self.model.active_session.as_deref() {
+                    self.active_event(event);
+                }
             }
         }
         self.render_with_scroll(!older);

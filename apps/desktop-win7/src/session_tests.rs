@@ -8,6 +8,38 @@ use serde_json::json;
 fn row(id: &str) -> SessionSummary {
     serde_json::from_value(json!({"id":id,"title":id})).unwrap()
 }
+
+#[test]
+fn session_attention_preserves_live_events_over_a_list_in_flight() {
+    let mut state = Sessions::default();
+    let generation = state.refresh();
+    let approval = json!({"type":"approval_requested","sessionId":"b","approval":{"id":"p"}});
+    assert!(state.attention_event(&approval));
+    assert!(!state.attention_event(&approval));
+    let mut startup = row("a");
+    startup.status = Some("waiting_approval".into());
+    state.list(generation, vec![startup, row("b")]).unwrap();
+    assert_eq!(state.attention_label("a"), Some("待处理"));
+    assert_eq!(state.attention_label("b"), Some("待审批"));
+    assert!(state.background_approval_notice(Some("a")));
+    assert!(!state.background_approval_notice(Some("a")));
+
+    let generation = state.refresh();
+    let mut stale = row("b");
+    stale.status = Some("waiting_approval".into());
+    assert!(state.attention_event(&json!({"type":"turn_failed","sessionId":"b"})));
+    state.list(generation, vec![stale]).unwrap();
+    assert_eq!(state.attention_label("b"), None);
+    assert!(state.attention_event(
+        &json!({"type":"question_requested","sessionId":"b","question":{"id":"q"}})
+    ));
+    assert_eq!(state.attention_label("b"), Some("待回答"));
+    assert!(!state.background_approval_notice(Some("a")));
+    state.delete("b", &mut vec![row("b")]);
+    assert!(!state.attention_event(&approval));
+    assert_eq!(state.attention_label("b"), None);
+}
+
 #[test]
 fn session_title_full_unicode_blank_and_exact_confirmation() {
     for blank in ["", " \r\n\t", "\u{3000}", "a\0b"] {
