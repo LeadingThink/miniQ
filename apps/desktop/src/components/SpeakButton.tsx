@@ -1,6 +1,7 @@
 import { LoaderCircle, RotateCcw, Square, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { RpcClient } from "../rpc";
+import { TooltipButton } from "./ui/TooltipButton";
 
 /** Keep each request below the daemon/provider speech input limit. */
 export const MAX_SPEECH_CHARS = 1500;
@@ -222,7 +223,7 @@ export function SpeakButton(props: {
         ? `重试朗读${progressLabel}`
         : "朗读消息";
   return (
-    <button
+    <TooltipButton
       type="button"
       className="msg-action"
       style={progressLabel ? { width: "auto", gap: 4, padding: "0 4px" } : undefined}
@@ -246,7 +247,7 @@ export function SpeakButton(props: {
         <Volume2 size={15} />
       )}
       {progressLabel && <span aria-hidden="true">{progressLabel}</span>}
-    </button>
+    </TooltipButton>
   );
 }
 

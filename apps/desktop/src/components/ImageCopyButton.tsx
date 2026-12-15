@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { decodeBase64 } from "../previewBinary";
 import { readImagePreview } from "../localFiles";
 import { useSessionFileAccess } from "../sessionFileAccess";
+import { TooltipButton } from "./ui/TooltipButton";
 
 async function canvasPng(blob: Blob): Promise<Blob> {
   if (blob.type === "image/png") return blob;
@@ -66,7 +67,7 @@ export function ImageCopyButton({
   };
   return (
     <span className="copy-control">
-      <button
+      <TooltipButton
         type="button"
         className={`${className} ${state}`}
         title={status}
@@ -76,7 +77,7 @@ export function ImageCopyButton({
       >
         {state === "copying" ? <LoaderCircle className="spin" size={14} />
           : state === "copied" ? <Check size={14} /> : <Copy size={14} />}
-      </button>
+      </TooltipButton>
       {state === "error" && <small role="alert">复制失败</small>}
     </span>
   );

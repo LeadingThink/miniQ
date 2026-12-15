@@ -43,6 +43,7 @@ import { TurnActivityTail } from "./TurnActivityTail";
 import { CompletedProcess } from "./CompletedProcess";
 import { ToolSegment } from "./ToolSegment";
 import { CopyButton } from "./CopyButton";
+import { TooltipButton } from "./ui/TooltipButton";
 import { ImageCopyButton } from "./ImageCopyButton";
 import { SpeakButton } from "./SpeakButton";
 import { useVoiceCapabilities } from "../voiceCapabilities";
@@ -581,7 +582,7 @@ export function TimelineEntries(props: {
                   )}
                   {!props.compact && editingMessageId === item.message.id ? (
                     <>
-                      <button
+                      <TooltipButton
                         type="button"
                         className="msg-action"
                         title="发送修改"
@@ -599,8 +600,8 @@ export function TimelineEntries(props: {
                         ) : (
                           <Check size={15} />
                         )}
-                      </button>
-                      <button
+                      </TooltipButton>
+                      <TooltipButton
                         type="button"
                         className="msg-action"
                         title="取消修改"
@@ -608,7 +609,7 @@ export function TimelineEntries(props: {
                         onClick={bridge.cancelEditing}
                       >
                         <X size={15} />
-                      </button>
+                      </TooltipButton>
                     </>
                   ) : (
                     <>
@@ -618,7 +619,7 @@ export function TimelineEntries(props: {
                         content={item.message.content}
                         onError={bridge.reportError}
                       />
-                      {!props.compact && hasRewrite && <button
+                      {!props.compact && hasRewrite && <TooltipButton
                         type="button"
                         className="msg-action"
                         title="修改消息"
@@ -626,7 +627,7 @@ export function TimelineEntries(props: {
                         onClick={() => bridge.startEditing(item.message)}
                       >
                         <Pencil size={15} />
-                      </button>}
+                      </TooltipButton>}
                     </>
                   )}
                 </div>
@@ -711,7 +712,7 @@ export function TimelineEntries(props: {
                         props.client &&
                         item.message.sessionId &&
                         !runningTurnMessageIds?.has(item.message.id) && (
-                    <button
+                    <TooltipButton
                       type="button"
                       className="msg-action session-review-trigger"
                       aria-label="第二意见：让另一模型检查"
@@ -731,7 +732,7 @@ export function TimelineEntries(props: {
                             }
                     >
                       <ScanSearch size={15} />
-                    </button>
+                    </TooltipButton>
                   )}
                   {!props.compact && props.client && canSpeak && (
                     <SpeakButton
@@ -741,7 +742,7 @@ export function TimelineEntries(props: {
                       onError={bridge.reportError}
                     />
                   )}
-                  {!props.compact && hasRewrite && <button
+                  {!props.compact && hasRewrite && <TooltipButton
                     type="button"
                     className="msg-action"
                     title="重新生成"
@@ -755,9 +756,9 @@ export function TimelineEntries(props: {
                         }
                   >
                     <RefreshCw size={15} />
-                  </button>}
+                  </TooltipButton>}
                   {!props.compact && hasFork && (
-                    <button
+                    <TooltipButton
                       type="button"
                       className="msg-action"
                           title={
@@ -782,7 +783,7 @@ export function TimelineEntries(props: {
                           ) : (
                             <GitBranch size={15} />
                           )}
-                    </button>
+                    </TooltipButton>
                   )}
                 </div>
                 {usageControl}
@@ -829,7 +830,7 @@ export function TimelineEntries(props: {
                     />
                   )}
                   {!props.compact && hasRewrite && (
-                    <button
+                    <TooltipButton
                       type="button"
                       className="msg-action"
                       title="重新生成"
@@ -842,7 +843,7 @@ export function TimelineEntries(props: {
                       }
                     >
                       <RefreshCw size={15} />
-                    </button>
+                    </TooltipButton>
                   )}
                 </div>
               </div>

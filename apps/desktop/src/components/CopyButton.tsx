@@ -1,5 +1,6 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { TooltipButton } from "./ui/TooltipButton";
 
 export function CopyButton({
   content,
@@ -31,7 +32,7 @@ export function CopyButton({
     state === "copied" ? "已复制" : state === "error" ? "复制失败" : label;
   return (
     <span className="copy-control">
-      <button
+      <TooltipButton
         type="button"
         className={`${className} ${state}`}
         title={copyDisabled ? "没有可复制的文字" : status}
@@ -55,7 +56,7 @@ export function CopyButton({
       >
         {state === "copied" ? <Check size={14} /> : <Copy size={14} />}
         {showLabel && <span>{status}</span>}
-      </button>
+      </TooltipButton>
       {state === "error" && <small role="alert">复制失败</small>}
     </span>
   );

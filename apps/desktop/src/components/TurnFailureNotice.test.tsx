@@ -13,10 +13,14 @@ it("retains the complete provider failure and copies its diagnostic details", as
   expect(screen.getByRole("alert").textContent).toContain(reason);
   const copy = screen.getByRole("button", { name: "复制失败详情" });
   expect(copy.textContent).toBe("");
-  expect(copy.title).toBe("复制失败详情");
+  fireEvent.pointerEnter(copy.parentElement!);
+  expect(screen.getByRole("tooltip").textContent).toBe("复制失败详情");
+  fireEvent.pointerLeave(copy.parentElement!);
   fireEvent.click(copy);
   await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(reason));
   expect(screen.getByRole("button", { name: "已复制" }).textContent).toBe("");
+  fireEvent.pointerEnter(copy.parentElement!);
+  expect(screen.getByRole("tooltip").textContent).toBe("已复制");
 });
 
 it("shows actionable wording while keeping the original error available", () => {

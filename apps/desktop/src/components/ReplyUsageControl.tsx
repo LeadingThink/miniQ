@@ -2,6 +2,7 @@ import { Database } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import type { ReplyUsageResult } from "../hooks/useReplyUsage";
 import { Popover } from "./ui/Popover";
+import { TooltipButton } from "./ui/TooltipButton";
 import "./ReplyUsageControl.css";
 
 const exact = new Intl.NumberFormat("zh-CN");
@@ -16,11 +17,11 @@ export function ReplyUsageControl({ usage }: { usage: ReplyUsageResult | undefin
   const total = details?.totalTokens ?? null;
 
   return <>
-    <button className="reply-usage-trigger" type="button" ref={trigger} aria-haspopup="dialog"
+    <TooltipButton title="查看本轮用量" className="reply-usage-trigger" type="button" ref={trigger} aria-haspopup="dialog"
       aria-expanded={open} onClick={() => setOpen((value) => !value)}>
       <Database aria-hidden="true" size={14} />
       <span>用量 {total === null ? usage === undefined ? "…" : "—" : `${compact.format(total)} tok`}</span>
-    </button>
+    </TooltipButton>
     <Popover anchorRef={trigger} open={open} onClose={close} label="本轮用量" className="reply-usage-popover" layer="non-modal">
       <div className="reply-usage-heading">
         <Database aria-hidden="true" size={16} />
