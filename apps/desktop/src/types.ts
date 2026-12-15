@@ -427,7 +427,7 @@ export interface PluginListResult {
 }
 
 /** How risky tool calls are gated (mirrors daemon ApprovalMode). */
-export type ApprovalMode = "alwaysAsk" | "auto" | "fullAccess";
+export type ApprovalMode = "alwaysAsk" | "restrictedAuto" | "auto" | "fullAccess";
 
 /** Schedule spec for a recurring task. */
 export type ScheduleSpec =

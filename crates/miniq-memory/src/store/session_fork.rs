@@ -213,7 +213,8 @@ impl Store {
         )?;
         transaction.execute(
             "INSERT INTO session_approval_settings (session_id, mode)
-             SELECT ?1, mode FROM session_approval_settings WHERE session_id = ?2",
+             SELECT ?1, CASE WHEN mode = 'restrictedAuto' THEN 'alwaysAsk' ELSE mode END
+             FROM session_approval_settings WHERE session_id = ?2",
             params![target_id, source_session_id],
         )?;
         if !side {
@@ -503,6 +504,32 @@ mod tests {
         SessionModelSettings, ToolCallStatus,
     };
     use serde_json::json;
+
+    #[test]
+    fn restricted_auto_fork_starts_in_manual_mode() {
+        use miniq_protocol::ApprovalMode;
+
+        let store = Store::open_in_memory().unwrap();
+        let workspace = store.create_workspace("/work", "project").unwrap();
+        let source = store.create_session(&workspace.id, "Original").unwrap();
+        store
+            .append_message(&source.id, Role::Assistant, "done")
+            .unwrap();
+        store
+            .set_session_approval_mode(&source.id, Some(ApprovalMode::RestrictedAuto))
+            .unwrap();
+        let fork = store
+            .fork_session(&source.id, None, None, SessionForkMode::Branch, None)
+            .unwrap();
+        assert_eq!(
+            store.session_approval_mode(&source.id).unwrap(),
+            Some(ApprovalMode::RestrictedAuto)
+        );
+        assert_eq!(
+            store.session_approval_mode(&fork.id).unwrap(),
+            Some(ApprovalMode::AlwaysAsk)
+        );
+    }
 
     #[test]
     fn forks_only_to_assistant_anchor_and_preserves_durable_context() {

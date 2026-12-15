@@ -7,7 +7,7 @@ import { ApprovalModeSelect } from "./ApprovalModeSelect";
 import { APPROVAL_MODE_NAMES } from "./RemotePermissionNotice";
 import { ConfirmDialog } from "./ui/Dialog";
 
-const RANK: Record<ApprovalMode, number> = { alwaysAsk: 0, auto: 1, fullAccess: 2 };
+const RANK: Record<ApprovalMode, number> = { alwaysAsk: 0, restrictedAuto: 1, auto: 2, fullAccess: 3 };
 
 type Settings = { mode: ApprovalMode | null; effective: ApprovalMode };
 type Props = { client: RpcClient; sessionId: string };

@@ -136,6 +136,12 @@ pub(super) fn update(state: &AppState, raw: Option<Value>) -> Result<Value, RpcE
         });
     }
     if let Some(mode) = input.approval_mode {
+        if mode == ApprovalMode::RestrictedAuto {
+            return Err(RpcError::new(
+                ErrorCode::InvalidParams,
+                "restrictedAuto is a session-only approval mode",
+            ));
+        }
         settings.approval_mode = mode;
     }
     if let Some(remote) = input.remote_access {

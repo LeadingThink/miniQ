@@ -1,5 +1,5 @@
 use miniq_protocol::{
-    ApprovalMode, Event, RpcError, SessionApprovalSettings, SessionApprovalUpdate,
+    ApprovalMode, ErrorCode, Event, RpcError, SessionApprovalSettings, SessionApprovalUpdate,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -28,8 +28,9 @@ pub(super) fn get(state: &AppState, raw: Option<Value>) -> Result<Value, RpcErro
 fn rank(mode: ApprovalMode) -> u8 {
     match mode {
         ApprovalMode::AlwaysAsk => 0,
-        ApprovalMode::Auto => 1,
-        ApprovalMode::FullAccess => 2,
+        ApprovalMode::RestrictedAuto => 1,
+        ApprovalMode::Auto => 2,
+        ApprovalMode::FullAccess => 3,
     }
 }
 
@@ -46,6 +47,12 @@ pub(super) fn update(
     actor: Option<&str>,
 ) -> Result<Value, RpcError> {
     let input: SessionApprovalUpdate = params(raw)?;
+    if input.mode == Some(ApprovalMode::RestrictedAuto) && actor.is_some() {
+        return Err(RpcError::new(
+            ErrorCode::InvalidParams,
+            "restrictedAuto can only be enabled by the local client",
+        ));
+    }
     let before = state
         .store
         .session_approval_mode(&input.session_id)
@@ -87,6 +94,48 @@ pub(super) fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restricted_auto_is_local_and_session_scoped() {
+        let store = miniq_memory::Store::open_in_memory().unwrap();
+        let workspace = store
+            .create_workspace("/tmp/approval-restricted", "test")
+            .unwrap();
+        let a = store.create_session(&workspace.id, "a").unwrap();
+        let b = store.create_session(&workspace.id, "b").unwrap();
+        let state = AppState::new(
+            store,
+            "test".into(),
+            std::sync::Arc::new(miniq_models::mock::MockProvider::text("unused")),
+        );
+        state.settings.lock().unwrap().approval_mode = ApprovalMode::FullAccess;
+        let enable = json!({"sessionId":a.id,"mode":"restrictedAuto"});
+        assert!(update(&state, Some(enable.clone()), Some("remote:phone")).is_err());
+        assert!(super::super::settings::update(
+            &state,
+            Some(json!({"approvalMode":"restrictedAuto"}))
+        )
+        .is_err());
+        let reply = update(&state, Some(enable), None).unwrap();
+        assert_eq!(
+            reply,
+            json!({"mode":"restrictedAuto","effective":"restrictedAuto"})
+        );
+        assert_eq!(
+            state.approval_mode_for_session(&b.id).unwrap(),
+            ApprovalMode::FullAccess
+        );
+        update(
+            &state,
+            Some(json!({"sessionId":a.id,"mode":"alwaysAsk"})),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            state.approval_mode_for_session(&a.id).unwrap(),
+            ApprovalMode::AlwaysAsk
+        );
+    }
 
     #[test]
     fn permission_changes_are_scoped_and_old_grants_do_not_reappear() {

@@ -156,6 +156,7 @@ impl Window {
         self.interactions.reset(self.requests.generation);
         self.requests.older = None;
         self.model.active_session = Some(id.clone());
+        self.refresh_approval_mode();
         self.model.working_directory = None;
         unsafe {
             let draft = self.sessions.drafts.get(&id).cloned().unwrap_or_default();
@@ -189,6 +190,15 @@ impl Window {
             return;
         }
         if self.metadata_event(&event) {
+            return;
+        }
+        if event["type"] == "session_approval_changed" {
+            if event["sessionId"]
+                .as_str()
+                .is_some_and(|id| self.model.active_session.as_deref() == Some(id))
+            {
+                self.refresh_approval_mode();
+            }
             return;
         }
         if event["type"] == "remote_resync" {
@@ -303,6 +313,26 @@ impl Window {
                     self.receive_sessions(generation, sessions)
                 }
                 Notice::Managed { operation, result } => self.managed(operation, result),
+                Notice::ApprovalMode(generation, mode) => {
+                    if generation == self.requests.approval_generation {
+                        self.requests.approval_mode = mode;
+                    }
+                }
+                Notice::RestrictedApprovalSaved {
+                    session_id,
+                    enabled,
+                    result,
+                } => {
+                    self.requests.approval_update = false;
+                    if self.model.active_session.as_deref() == Some(&session_id) {
+                        self.refresh_approval_mode();
+                        match result {
+                            Ok(()) if enabled => self.status("本会话已启用完全授权（受限）"),
+                            Ok(()) => self.status("本会话已切换为手动审批"),
+                            Err(error) => self.status(&format!("未能确认审批模式：{error}")),
+                        }
+                    }
+                }
                 Notice::History {
                     request,
                     session_id,

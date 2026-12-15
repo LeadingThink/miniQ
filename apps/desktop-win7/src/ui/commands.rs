@@ -30,8 +30,12 @@ pub(super) fn command(hwnd: HWND, state: &mut Window, wparam: usize) {
         SKILLS => state.show_skills(hwnd),
         SEARCH => state.show_search(hwnd),
         INTERACTIONS => state.show_interactions(hwnd),
+        APPROVAL_MODE if code == BN_CLICKED as u32 && state.can_change_approval() => {
+            state.choose_approval_mode(hwnd);
+        }
         RENAME | DELETE => state.manage_dialog(hwnd, id == DELETE),
         SEND if state.sessions.pending.is_none()
+            && !state.requests.approval_update
             && !state.sending
             && !state.loading
             && !state.requests.disconnected =>

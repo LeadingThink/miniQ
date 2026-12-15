@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-mod links;
+pub(crate) mod links;
 mod protected;
 
 const CONFIRMATION_TTL: Duration = Duration::from_secs(300);

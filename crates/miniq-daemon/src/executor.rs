@@ -732,7 +732,8 @@ impl ToolExecutor for SessionToolExecutor {
                         ))
                     })?;
                 let binding = self.approval_binding(call, &approval_pattern);
-                let class = match self.router.origin(&call.name) {
+                let origin = self.router.origin(&call.name);
+                let class = match &origin {
                     Some(miniq_tools::ToolOrigin::Plugin { .. }) => approval::ToolClass::Extension,
                     _ => approval::ToolClass::Builtin,
                 };
@@ -747,6 +748,9 @@ impl ToolExecutor for SessionToolExecutor {
                         .is_allowed_for_session(&self.session_id, &approval_pattern),
                     rule,
                     non_preapprovable: false,
+                    restricted_tool: mode == miniq_protocol::ApprovalMode::RestrictedAuto
+                        && origin == Some(miniq_tools::ToolOrigin::Builtin)
+                        && approval::restricted_process_operation(&call.name, &call.arguments),
                 });
                 match verdict {
                     approval::Verdict::Allow => {}

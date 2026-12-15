@@ -116,7 +116,7 @@ impl Store {
                 "memory job lease or consent changed".into(),
             ));
         }
-        if tx.query_row("SELECT EXISTS(SELECT 1 FROM session_approval_settings WHERE session_id=?1 AND mode='alwaysAsk')", [&job.session_id], |r|r.get::<_,bool>(0))? {
+        if tx.query_row("SELECT EXISTS(SELECT 1 FROM session_approval_settings WHERE session_id=?1 AND mode IN ('alwaysAsk', 'restrictedAuto'))", [&job.session_id], |r|r.get::<_,bool>(0))? {
             return Err(MemoryError::InvalidData("session requires approval for memory writes".into()));
         }
         let mut evidence = MemoryEvidence {

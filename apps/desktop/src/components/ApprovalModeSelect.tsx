@@ -29,6 +29,16 @@ export function ApprovalModeSelect(props: {
   disabled?: boolean;
 }) {
   const known = MODE_OPTIONS.some((option) => option.value === props.mode);
+  if (props.mode === "restrictedAuto") {
+    return (
+      <span>
+        完全授权（受限）{" "}
+        <button type="button" disabled={props.disabled} onClick={() => props.onChange("alwaysAsk")}>
+          切换为手动审批
+        </button>
+      </span>
+    );
+  }
   return (
     <MenuSelect
       value={known ? props.mode : "auto"}

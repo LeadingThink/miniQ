@@ -1,6 +1,6 @@
 use std::{fs::File, io};
 
-pub(super) fn ensure_single_link(file: &File) -> io::Result<()> {
+pub(crate) fn ensure_single_link(file: &File) -> io::Result<()> {
     if count(file)? == 1 {
         Ok(())
     } else {

@@ -57,6 +57,13 @@ fn fixture() -> Fixture {
                         }
                     }}),
                     "settings.get" | "session.modelGet" => json!({}),
+                    "session.approval.get" => {
+                        if request["params"]["sessionId"] == "a" {
+                            json!({"mode":"restrictedAuto","effective":"restrictedAuto"})
+                        } else {
+                            json!({"mode":null,"effective":"auto"})
+                        }
+                    }
                     "workspace.open" => json!({"id":"workspace-new"}),
                     "session.create" => {
                         assert_eq!(request["params"], json!({"workspaceId":"workspace-new"}));
@@ -166,6 +173,28 @@ fn wait_open(state: &mut Window) {
         assert!(Instant::now() < deadline);
         state.drain();
         std::thread::yield_now();
+    }
+}
+
+#[test]
+fn session_native_approval_label_follows_rpc_and_navigation() {
+    let mut f = fixture();
+    for (id, mode, label) in [
+        ("a", "restrictedAuto", "完全授权（受限）"),
+        ("b", "auto", "审批模式"),
+    ] {
+        f.state.open(id.into());
+        assert!(f.state.requests.approval_mode.is_none());
+        wait_open(&mut f.state);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while f.state.requests.approval_mode.as_deref() != Some(mode) {
+            assert!(Instant::now() < deadline);
+            f.state.drain();
+            std::thread::yield_now();
+        }
+        f.state.sync_controls();
+        assert_eq!(read_control(f.state.control(APPROVAL_MODE)), label);
+        assert!(f.state.can_change_approval());
     }
 }
 #[test]

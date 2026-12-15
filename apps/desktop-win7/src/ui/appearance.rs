@@ -113,6 +113,7 @@ impl Window {
                 self.control(SEND),
                 layout::can_send(
                     self.sending
+                        || self.requests.approval_update
                         || self.sessions.pending.is_some()
                         || self
                             .model
@@ -146,6 +147,15 @@ impl Window {
                 enable_if_changed(self.control(id), self.requests.can_navigate());
             }
             enable_if_changed(self.control(REFRESH), connected);
+            enable_if_changed(self.control(APPROVAL_MODE), self.can_change_approval());
+            let approval = if self.requests.approval_mode.as_deref() == Some("restrictedAuto") {
+                "完全授权（受限）"
+            } else {
+                "审批模式"
+            };
+            if read_control(self.control(APPROVAL_MODE)) != approval {
+                SetWindowTextW(self.control(APPROVAL_MODE), wide(approval).as_ptr());
+            }
             enable_if_changed(self.control(RENAME), self.can_manage(false));
             enable_if_changed(self.control(DELETE), self.can_manage(true));
 
@@ -350,6 +360,7 @@ pub(super) unsafe fn create_controls(hwnd: HWND, state: &mut Window) -> bool {
         (SETTINGS, "BUTTON", "模型设置", owner_btn),
         (DIRECTORY_LABEL, "STATIC", "工作目录", static_label),
         (DIRECTORY, "EDIT", "", directory_style),
+        (APPROVAL_MODE, "BUTTON", "审批模式", owner_btn),
         (EDITOR, "EDIT", "", multiline | ES_WANTRETURN as u32),
         (
             INPUT_HINT,

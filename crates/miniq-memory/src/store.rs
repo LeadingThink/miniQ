@@ -209,6 +209,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0036_pasted_text",
         include_str!("../../../migrations/0036_pasted_text.sql"),
     ),
+    (
+        "0037_restricted_session_approval",
+        include_str!("../../../migrations/0037_restricted_session_approval.sql"),
+    ),
 ];
 
 #[cfg(test)]

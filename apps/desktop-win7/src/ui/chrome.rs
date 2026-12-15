@@ -96,6 +96,7 @@ impl Window {
                         true,
                         p.header,
                     ),
+                    APPROVAL_MODE => (ButtonVariant::Pill, None, None, false, p.header),
                     SETTINGS => (
                         ButtonVariant::Secondary,
                         Some(Icon::Settings),

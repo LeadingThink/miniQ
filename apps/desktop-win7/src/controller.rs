@@ -23,6 +23,14 @@ pub struct Request {
 pub enum Command {
     Refresh(u64),
     Manage(crate::sessions::Operation),
+    ReadApproval {
+        generation: u64,
+        session_id: String,
+    },
+    SetRestrictedApproval {
+        session_id: String,
+        enabled: bool,
+    },
     Open {
         request: Request,
         session_id: String,
@@ -65,6 +73,12 @@ impl Command {
 
 pub enum Notice {
     Sessions(u64, Vec<SessionSummary>),
+    ApprovalMode(u64, Option<String>),
+    RestrictedApprovalSaved {
+        session_id: String,
+        enabled: bool,
+        result: Result<(), String>,
+    },
     Managed {
         operation: crate::sessions::Operation,
         result: Result<(), String>,
@@ -162,6 +176,46 @@ async fn execute(
         Command::Refresh(generation) => {
             let list = client.list_sessions().await?;
             let _ = notify.send(Notice::Sessions(generation, list.sessions));
+        }
+        Command::ReadApproval {
+            generation,
+            session_id,
+        } => {
+            let reply = client
+                .call::<Value>("session.approval.get", json!({"sessionId": session_id}))
+                .await;
+            let mode = reply
+                .ok()
+                .and_then(|value| value["effective"].as_str().map(str::to_owned));
+            let _ = notify.send(Notice::ApprovalMode(generation, mode));
+        }
+        Command::SetRestrictedApproval {
+            session_id,
+            enabled,
+        } => {
+            let mode = if enabled {
+                "restrictedAuto"
+            } else {
+                "alwaysAsk"
+            };
+            let result = client
+                .call::<Value>(
+                    "session.approval.update",
+                    json!({"sessionId": session_id, "mode": mode}),
+                )
+                .await
+                .and_then(|reply| {
+                    if reply["mode"] == mode && reply["effective"] == mode {
+                        Ok(())
+                    } else {
+                        Err("后台未确认审批模式".into())
+                    }
+                });
+            let _ = notify.send(Notice::RestrictedApprovalSaved {
+                session_id,
+                enabled,
+                result,
+            });
         }
         Command::Manage(operation) => {
             use crate::sessions::{validate, Change};

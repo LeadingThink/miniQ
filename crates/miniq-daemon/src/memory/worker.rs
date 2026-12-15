@@ -48,12 +48,11 @@ pub fn spawn(state: AppState) -> tokio::task::JoinHandle<()> {
     })
 }
 pub(super) async fn process(state: &AppState, job: &MemoryJob) -> Result<(), String> {
-    if state
+    let mode = state
         .approval_mode_for_session(&job.session_id)
-        .map_err(|e| e.to_string())?
-        == ApprovalMode::AlwaysAsk
-    {
-        return Err("background writes wait while AlwaysAsk is active".into());
+        .map_err(|e| e.to_string())?;
+    if matches!(mode, ApprovalMode::AlwaysAsk | ApprovalMode::RestrictedAuto) {
+        return Err("background writes wait while the session requires approval".into());
     }
     let config = state
         .provider_config_for_session(&job.session_id, None)
@@ -73,7 +72,7 @@ pub(super) async fn process(state: &AppState, job: &MemoryJob) -> Result<(), Str
         .session_approval_mode(&job.session_id)
         .map_err(|e| e.to_string())?
         .unwrap_or(settings.approval_mode);
-    if mode == ApprovalMode::AlwaysAsk {
+    if matches!(mode, ApprovalMode::AlwaysAsk | ApprovalMode::RestrictedAuto) {
         return Err("approval mode changed during extraction".into());
     }
     state

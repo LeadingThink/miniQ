@@ -7,6 +7,7 @@ pub enum ApprovalMode {
     AlwaysAsk,
     #[default]
     Auto,
+    RestrictedAuto,
     FullAccess,
 }
 

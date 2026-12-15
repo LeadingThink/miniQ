@@ -121,7 +121,12 @@ impl DaemonSettings {
             .map_err(|error| error.to_string())
             .and_then(|text| serde_json::from_str::<Self>(text).map_err(|e| e.to_string()));
         match parsed {
-            Ok(settings) => (settings, None),
+            Ok(mut settings) => {
+                if settings.approval_mode == ApprovalMode::RestrictedAuto {
+                    settings.approval_mode = ApprovalMode::AlwaysAsk;
+                }
+                (settings, None)
+            }
             Err(error) => {
                 let backup_path = backup_corrupt(path, &raw);
                 let failure = SettingsLoadError {

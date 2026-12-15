@@ -25,6 +25,7 @@ pub const SKILLS: usize = 1022;
 pub const SEARCH: usize = 1023;
 pub const THEME_TOGGLE: usize = 1024;
 pub const STOP: usize = 1025;
+pub const APPROVAL_MODE: usize = 1026;
 
 pub const SIDEBAR_WIDTH: i32 = 320;
 pub const SESSION_ROW_HEIGHT: i32 = 44;
@@ -167,7 +168,8 @@ pub fn bounds(width: i32, height: i32, dpi: i32) -> Vec<Bounds> {
         (SETTINGS, settings_x, 13, settings_w, 30),
         // Working directory pill row
         (DIRECTORY_LABEL, stage_left + 12, 68, 60, 22),
-        (DIRECTORY, stage_left + 74, 68, stage_w - 86, 22),
+        (DIRECTORY, stage_left + 74, 68, stage_w - 222, 22),
+        (APPROVAL_MODE, stage_right - 132, 64, 120, 30),
         // Rich custom-drawn chat canvas
         (
             MESSAGES,
@@ -245,6 +247,8 @@ mod tests {
                 assert!(get(PREVIEW).x + get(PREVIEW).width < get(INTERACTIONS).x);
                 assert!(get(INTERACTIONS).x + get(INTERACTIONS).width < get(SETTINGS).x);
                 assert!(get(DIRECTORY_LABEL).x + get(DIRECTORY_LABEL).width < get(DIRECTORY).x);
+                assert!(get(DIRECTORY).x + get(DIRECTORY).width < get(APPROVAL_MODE).x);
+                assert!(get(APPROVAL_MODE).y + get(APPROVAL_MODE).height < get(MESSAGES).y);
                 assert!(get(DIRECTORY).y + get(DIRECTORY).height < get(MESSAGES).y);
                 assert!(get(MESSAGES).y + get(MESSAGES).height < get(EDITOR).y);
                 assert!(get(EDITOR).y + get(EDITOR).height < get(SEND).y);

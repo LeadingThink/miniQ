@@ -11,6 +11,9 @@ pub(super) struct Requests {
     pub(super) deferred_open: Option<String>,
     pub stream_id: Option<String>,
     pub disconnected: bool,
+    pub approval_update: bool,
+    pub approval_generation: u64,
+    pub approval_mode: Option<String>,
 }
 impl Requests {
     pub fn can_navigate(&self) -> bool {

@@ -5,6 +5,7 @@
 //! executor builds an [`ApprovalCtx`] and acts on the returned [`Verdict`].
 
 use miniq_protocol::RiskLevel;
+use serde_json::Value;
 
 use super::PermissionPolicy;
 use crate::approval_rules::RuleMatch;
@@ -27,6 +28,7 @@ pub(crate) struct ApprovalCtx {
     pub rule: RuleMatch,
     /// Calls that no mode or remembered approval may skip (§4.3 item 7).
     pub non_preapprovable: bool,
+    pub restricted_tool: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -48,6 +50,26 @@ pub(crate) fn external_paths_allowed(mode: ApprovalMode) -> bool {
     mode == ApprovalMode::FullAccess
 }
 
+pub(super) fn restricted_process_operation(name: &str, input: &Value) -> bool {
+    if name != "process_resize" {
+        return false;
+    }
+    let Some(args) = input.as_object() else {
+        return false;
+    };
+    args.len() == 3
+        && args
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(|id| id.strip_prefix("shell_"))
+            .is_some_and(|suffix| !suffix.is_empty())
+        && ["rows", "cols"].into_iter().all(|key| {
+            args.get(key)
+                .and_then(Value::as_u64)
+                .is_some_and(|n| (1..=1000).contains(&n))
+        })
+}
+
 pub(crate) fn decide_approval(ctx: &ApprovalCtx) -> Verdict {
     match ctx.risk {
         RiskLevel::Blocked => return Verdict::Deny("blocked"),
@@ -63,6 +85,17 @@ pub(crate) fn decide_approval(ctx: &ApprovalCtx) -> Verdict {
     };
     if ctx.non_preapprovable {
         return ask();
+    }
+    if ctx.mode == ApprovalMode::RestrictedAuto {
+        return if ctx.policy == PermissionPolicy::Inherit
+            && ctx.risk == RiskLevel::Medium
+            && ctx.class == ToolClass::Builtin
+            && ctx.restricted_tool
+        {
+            Verdict::Allow
+        } else {
+            ask()
+        };
     }
     if ctx.rule == RuleMatch::Allowed {
         return Verdict::Allow;
@@ -81,7 +114,7 @@ pub(crate) fn decide_approval(ctx: &ApprovalCtx) -> Verdict {
                 // without asking; high risk and extension tools need the user
                 // once per pattern.
                 ApprovalMode::Auto => builtin_medium || session,
-                ApprovalMode::AlwaysAsk => false,
+                ApprovalMode::AlwaysAsk | ApprovalMode::RestrictedAuto => false,
             },
         };
     if pre_approved {
@@ -104,14 +137,63 @@ mod tests {
             allowed_for_session: false,
             rule: RuleMatch::None,
             non_preapprovable: false,
+            restricted_tool: false,
         }
     }
 
-    const MODES: [ApprovalMode; 3] = [
+    const MODES: [ApprovalMode; 4] = [
         ApprovalMode::AlwaysAsk,
+        ApprovalMode::RestrictedAuto,
         ApprovalMode::Auto,
         ApprovalMode::FullAccess,
     ];
+
+    #[test]
+    fn restricted_auto_approves_only_allowlisted_builtin_medium_calls() {
+        use serde_json::json;
+
+        let valid = json!({"id":"shell_example","rows":24,"cols":80});
+        assert!(restricted_process_operation("process_resize", &valid));
+        for name in [
+            "shell_run",
+            "process_input",
+            "process_kill",
+            "mcp_call",
+            "file_write",
+        ] {
+            assert!(!restricted_process_operation(name, &valid));
+        }
+        for invalid in [
+            json!({"id":"agent_example","rows":24,"cols":80}),
+            json!({"id":"shell_example","rows":0,"cols":80}),
+            json!({"id":"shell_example","rows":24,"cols":1001}),
+            json!({"id":"shell_example","rows":24,"cols":80,"extra":true}),
+        ] {
+            assert!(!restricted_process_operation("process_resize", &invalid));
+        }
+
+        let mut c = ctx(
+            ApprovalMode::RestrictedAuto,
+            RiskLevel::Medium,
+            ToolClass::Builtin,
+        );
+        c.rule = RuleMatch::Allowed;
+        c.allowed_for_session = true;
+        assert_eq!(decide_approval(&c), Verdict::Ask);
+        c.restricted_tool = true;
+        assert_eq!(decide_approval(&c), Verdict::Allow);
+        c.class = ToolClass::Extension;
+        assert_eq!(decide_approval(&c), Verdict::Ask);
+        c.class = ToolClass::Builtin;
+        c.risk = RiskLevel::High;
+        assert_eq!(decide_approval(&c), Verdict::Ask);
+        c.risk = RiskLevel::Blocked;
+        assert_eq!(decide_approval(&c), Verdict::Deny("blocked"));
+        c.risk = RiskLevel::Medium;
+        c.policy = PermissionPolicy::DontAsk;
+        assert_eq!(decide_approval(&c), Verdict::Deny(DONT_ASK_DENIED));
+        assert!(!external_paths_allowed(ApprovalMode::RestrictedAuto));
+    }
 
     #[test]
     fn matrix_matches_plan() {
@@ -155,7 +237,12 @@ mod tests {
         for mode in MODES {
             let mut c = ctx(mode, RiskLevel::High, ToolClass::Extension);
             c.rule = RuleMatch::Allowed;
-            assert_eq!(decide_approval(&c), Verdict::Allow, "{mode:?}");
+            let expected = if mode == ApprovalMode::RestrictedAuto {
+                Verdict::Ask
+            } else {
+                Verdict::Allow
+            };
+            assert_eq!(decide_approval(&c), expected, "{mode:?}");
         }
         let mut c = ctx(ApprovalMode::Auto, RiskLevel::High, ToolClass::Extension);
         c.rule = RuleMatch::Stale("descHash");
@@ -221,6 +308,7 @@ mod tests {
                                         allowed_for_session,
                                         rule: rule.clone(),
                                         non_preapprovable: true,
+                                        restricted_tool: false,
                                     };
                                     let expected = if interactive {
                                         Verdict::Ask
@@ -241,7 +329,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(checked, 128 * 3 * 3 * 3 * 2 * 3 * 2);
+        assert_eq!(checked, 128 * MODES.len() * 3 * 3 * 2 * 3 * 2);
     }
 }
 
