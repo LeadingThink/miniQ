@@ -20,7 +20,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::router::{ToolContext, ToolError};
 
-const DEFAULT_BASE_URL: &str =
+const QINIU_BASE_URL: &str = "https://oss.zaiwen.top/releases/miniq/ffmpeg-static/b6.1.1";
+const GITHUB_BASE_URL: &str =
     "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1";
 const MAX_ARCHIVE_BYTES: usize = 100 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
@@ -182,18 +183,23 @@ pub async fn ensure_managed_ffmpeg_in(
             std::env::consts::ARCH
         )
     })?;
-    let base_url = std::env::var("MINIQ_FFMPEG_BASE_URL")
-        .ok()
-        .map(|value| value.trim().trim_end_matches('/').to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
-    install_release(bin_dir, release, &base_url, cancellation, true).await
+    let custom = std::env::var("MINIQ_FFMPEG_BASE_URL").ok();
+    let sources = download_sources(custom.as_deref());
+    install_release(bin_dir, release, &sources, cancellation, true).await
+}
+
+fn download_sources(custom: Option<&str>) -> Vec<&str> {
+    match custom.unwrap_or_default().trim().trim_end_matches('/') {
+        "" => vec![QINIU_BASE_URL, GITHUB_BASE_URL],
+        // A private mirror may be required by network policy.
+        url => vec![url],
+    }
 }
 
 async fn install_release(
     bin_dir: &Path,
     release: PlatformRelease<'_>,
-    base_url: &str,
+    sources: &[&str],
     cancellation: &CancellationToken,
     verify_exec: bool,
 ) -> Result<FfmpegPaths, String> {
@@ -226,6 +232,8 @@ async fn install_release(
             return Ok(paths);
         }
         let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(30))
             .timeout(DOWNLOAD_TIMEOUT)
             .user_agent("miniQ")
             .build()
@@ -234,7 +242,7 @@ async fn install_release(
         let ffmpeg = ensure_asset(
             &client,
             bin_dir,
-            base_url,
+            sources,
             release.ffmpeg,
             cancellation,
             verify_exec,
@@ -243,7 +251,7 @@ async fn install_release(
         let ffprobe = ensure_asset(
             &client,
             bin_dir,
-            base_url,
+            sources,
             release.ffprobe,
             cancellation,
             verify_exec,
@@ -260,7 +268,7 @@ async fn install_release(
 async fn ensure_asset(
     client: &reqwest::Client,
     bin_dir: &Path,
-    base_url: &str,
+    sources: &[&str],
     asset: AssetSpec<'_>,
     cancellation: &CancellationToken,
     verify_exec: bool,
@@ -269,28 +277,58 @@ async fn ensure_asset(
     if destination.is_file() {
         return Ok(destination);
     }
-    let url = format!("{base_url}/{}", asset.archive_name);
-    let response = tokio::select! {
-        _ = cancellation.cancelled() => return Err("FFmpeg installation cancelled".into()),
-        response = client.get(&url).send() => response.map_err(|error| format!("download {url}: {error}"))?,
-    };
-    if !response.status().is_success() {
-        return Err(format!(
-            "download {url} returned HTTP {}",
-            response.status().as_u16()
-        ));
-    }
+    let mut failures = Vec::new();
+    for &source in sources {
+        let url = format!("{source}/{}", asset.archive_name);
+        let result = tokio::select! {
+            biased;
+            _ = cancellation.cancelled() => return Err("FFmpeg installation cancelled".into()),
+            result = download_archive(client, bin_dir, &url, asset) => result,
+        };
+        let archive_path = match result {
+            Ok(path) => path,
+            Err(error) => {
+                failures.push(format!("{url}: {error}"));
+                continue;
+            }
+        };
+        let bin_dir_owned = bin_dir.to_path_buf();
+        let dest_owned = destination.clone();
+        tokio::task::spawn_blocking(move || {
+            extract_gzip_atomic(&archive_path, &bin_dir_owned, &dest_owned)
+        })
+        .await
+        .map_err(|error| error.to_string())??;
 
+        if verify_exec {
+            smoke_test_binary(&destination, cancellation).await?;
+        }
+        return Ok(destination);
+    }
+    Err(failures.join("; "))
+}
+
+async fn download_archive(
+    client: &reqwest::Client,
+    bin_dir: &Path,
+    url: &str,
+    asset: AssetSpec<'_>,
+) -> Result<tempfile::TempPath, String> {
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| error.without_url().to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status().as_u16()));
+    }
     let mut archive_temp = tempfile::NamedTempFile::new_in(bin_dir)
         .map_err(|error| format!("create temporary archive: {error}"))?;
     let mut hasher = Sha256::new();
     let mut total_bytes = 0usize;
     let mut stream = response.bytes_stream();
-    while let Some(chunk) = tokio::select! {
-        _ = cancellation.cancelled() => return Err("FFmpeg installation cancelled".into()),
-        chunk = stream.next() => chunk,
-    } {
-        let bytes = chunk.map_err(|error| format!("read {url}: {error}"))?;
+    while let Some(chunk) = stream.next().await {
+        let bytes = chunk.map_err(|error| error.without_url().to_string())?;
         total_bytes = total_bytes
             .checked_add(bytes.len())
             .ok_or_else(|| "FFmpeg archive size overflow".to_string())?;
@@ -317,19 +355,7 @@ async fn ensure_asset(
         ));
     }
 
-    let archive_path = archive_temp.into_temp_path();
-    let bin_dir_owned = bin_dir.to_path_buf();
-    let dest_owned = destination.clone();
-    tokio::task::spawn_blocking(move || {
-        extract_gzip_atomic(&archive_path, &bin_dir_owned, &dest_owned)
-    })
-    .await
-    .map_err(|error| error.to_string())??;
-
-    if verify_exec {
-        smoke_test_binary(&destination, cancellation).await?;
-    }
-    Ok(destination)
+    Ok(archive_temp.into_temp_path())
 }
 
 fn extract_gzip_atomic(
@@ -457,7 +483,7 @@ mod tests {
         let paths = install_release(
             &bin_dir,
             release,
-            &base_url,
+            &[&base_url],
             &CancellationToken::new(),
             false,
         )
@@ -481,7 +507,7 @@ mod tests {
         let err = install_release(
             &bad_dir,
             bad_release,
-            &base_url,
+            &[&base_url],
             &CancellationToken::new(),
             false,
         )
