@@ -203,8 +203,14 @@ async fn install_release(
     cancellation: &CancellationToken,
     verify_exec: bool,
 ) -> Result<FfmpegPaths, String> {
+    // The public entry point checks PATH; re-check only the managed files here.
+    let installed = || {
+        let ffmpeg = bin_dir.join(release.ffmpeg.binary_name);
+        let ffprobe = bin_dir.join(release.ffprobe.binary_name);
+        (ffmpeg.is_file() && ffprobe.is_file()).then_some(FfmpegPaths { ffmpeg, ffprobe })
+    };
     let _in_process = install_mutex().lock().await;
-    if let Some(paths) = resolve_installed_ffmpeg(bin_dir) {
+    if let Some(paths) = installed() {
         return Ok(paths);
     }
     std::fs::create_dir_all(bin_dir)
@@ -228,7 +234,7 @@ async fn install_release(
 
     // Re-check after acquiring cross-process lock in case another process finished.
     let result = async {
-        if let Some(paths) = resolve_installed_ffmpeg(bin_dir) {
+        if let Some(paths) = installed() {
             return Ok(paths);
         }
         let client = reqwest::Client::builder()
@@ -402,120 +408,5 @@ async fn smoke_test_binary(binary: &Path, cancellation: &CancellationToken) -> R
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{routing::get, Router};
-    use flate2::{write::GzEncoder, Compression};
-
-    fn gzip_with_sha256(payload: &[u8]) -> (Vec<u8>, String) {
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-        encoder.write_all(payload).unwrap();
-        let gz = encoder.finish().unwrap();
-        let digest = format!("{:x}", Sha256::digest(&gz));
-        (gz, digest)
-    }
-
-    #[test]
-    fn resolves_all_supported_desktop_platforms() {
-        for (os, arch) in [
-            ("windows", "x86_64"),
-            ("macos", "aarch64"),
-            ("macos", "x86_64"),
-            ("linux", "x86_64"),
-            ("linux", "aarch64"),
-        ] {
-            let release = platform_release(os, arch).expect("supported platform");
-            assert_eq!(release.ffmpeg.sha256.len(), 64);
-            assert_eq!(release.ffprobe.sha256.len(), 64);
-            assert!(release.ffmpeg.archive_name.ends_with(".gz"));
-            assert!(release.ffprobe.archive_name.ends_with(".gz"));
-        }
-        assert!(platform_release("freebsd", "x86_64").is_none());
-    }
-
-    #[tokio::test]
-    async fn downloads_verifies_and_extracts_managed_binaries() {
-        let (ffmpeg_gz, ffmpeg_sha) = gzip_with_sha256(b"fake-ffmpeg-binary");
-        let (ffprobe_gz, ffprobe_sha) = gzip_with_sha256(b"fake-ffprobe-binary");
-        let ffmpeg_body = ffmpeg_gz.clone();
-        let ffprobe_body = ffprobe_gz.clone();
-        let app = Router::new()
-            .route(
-                "/ffmpeg.gz",
-                get(move || {
-                    let body = ffmpeg_body.clone();
-                    async move { body }
-                }),
-            )
-            .route(
-                "/ffprobe.gz",
-                get(move || {
-                    let body = ffprobe_body.clone();
-                    async move { body }
-                }),
-            );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let base_url = format!("http://{}", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-
-        let dir = tempfile::tempdir().unwrap();
-        let bin_dir = dir.path().join("bin");
-        let release = PlatformRelease {
-            ffmpeg: AssetSpec {
-                archive_name: "ffmpeg.gz",
-                sha256: &ffmpeg_sha,
-                binary_name: if cfg!(windows) {
-                    "ffmpeg.exe"
-                } else {
-                    "ffmpeg"
-                },
-            },
-            ffprobe: AssetSpec {
-                archive_name: "ffprobe.gz",
-                sha256: &ffprobe_sha,
-                binary_name: if cfg!(windows) {
-                    "ffprobe.exe"
-                } else {
-                    "ffprobe"
-                },
-            },
-        };
-        let paths = install_release(
-            &bin_dir,
-            release,
-            &[&base_url],
-            &CancellationToken::new(),
-            false,
-        )
-        .await
-        .unwrap();
-        assert_eq!(std::fs::read(&paths.ffmpeg).unwrap(), b"fake-ffmpeg-binary");
-        assert_eq!(
-            std::fs::read(&paths.ffprobe).unwrap(),
-            b"fake-ffprobe-binary"
-        );
-
-        // Tampered digest must be rejected without writing destination.
-        let bad_dir = dir.path().join("bad-bin");
-        let bad_release = PlatformRelease {
-            ffmpeg: AssetSpec {
-                sha256: "0000000000000000000000000000000000000000000000000000000000000000",
-                ..release.ffmpeg
-            },
-            ..release
-        };
-        let err = install_release(
-            &bad_dir,
-            bad_release,
-            &[&base_url],
-            &CancellationToken::new(),
-            false,
-        )
-        .await
-        .unwrap_err();
-        assert!(err.contains("SHA-256 mismatch"), "{err}");
-        assert!(!bad_dir.join(release.ffmpeg.binary_name).exists());
-
-        server.abort();
-    }
-}
+#[path = "media_binaries_tests.rs"]
+mod tests;
