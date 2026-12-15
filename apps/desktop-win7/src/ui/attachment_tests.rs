@@ -33,6 +33,9 @@ fn injected(_: HWND) -> Result<Option<Snapshot>, String> {
 fn text_only(_: HWND) -> Result<Option<Snapshot>, String> {
     Ok(None)
 }
+fn injected_image(_: HWND) -> Result<Option<Snapshot>, String> {
+    Ok(Some(Snapshot::Images(vec![(vec![1, 2, 3], false)])))
+}
 fn invalid(_: HWND) -> Result<Option<Snapshot>, String> {
     Err("invalid clipboard".into())
 }
@@ -51,6 +54,7 @@ fn attachment_picker_is_owned_modal_and_rejects_ownerless_invocation() {
 
 #[test]
 fn attachment_native_edit_paste_message_and_shortcut_injection_is_session_scoped() {
+    const MENU_PASTE: usize = EDIT_MENU_FIRST + 3;
     unsafe {
         let host = Host::default();
         *host.session.lock().unwrap() = Some("original".into());
@@ -85,6 +89,7 @@ fn attachment_native_edit_paste_message_and_shortcut_injection_is_session_scoped
             (WM_PASTE, 0),
             (WM_CHAR, 22),
             (WM_KEYDOWN, VK_INSERT as usize),
+            (WM_COMMAND, MENU_PASTE),
         ] {
             SendMessageW(editor, message, key, 0);
             *host.session.lock().unwrap() = Some("other".into());
@@ -108,6 +113,20 @@ fn attachment_native_edit_paste_message_and_shortcut_injection_is_session_scoped
             }
             *host.session.lock().unwrap() = Some("original".into());
         }
+        (*target).capture = injected_image;
+        SendMessageW(editor, WM_COMMAND, MENU_PASTE, 0);
+        let (session, result, ticket) = host.paste_receive.try_recv().unwrap();
+        assert_eq!(session.as_deref(), Some("original"));
+        assert!(matches!(result.unwrap(), Snapshot::Images(items) if items.len() == 1));
+        drop(ticket);
+        assert!(host.paste_receive.try_recv().is_err());
+
+        use windows_sys::Win32::UI::Controls::EM_SETREADONLY;
+        assert_ne!(SendMessageW(editor, EM_SETREADONLY, 1, 0), 0);
+        SendMessageW(editor, WM_COMMAND, MENU_PASTE, 0);
+        assert!(host.paste_receive.try_recv().is_err());
+        assert_ne!(SendMessageW(editor, EM_SETREADONLY, 0, 0), 0);
+
         (*target).capture = invalid;
         SendMessageW(editor, WM_PASTE, 0, 0);
         assert!(host.paste_receive.try_recv().unwrap().1.is_err());
@@ -139,11 +158,14 @@ fn attachment_history_queue_rows_and_copy_preview_actions() {
                 draft: None,
             }],
         );
-        // Exercise real button dispatch through the owned native window.
-        window.test_select_and_command(4);
+        window.test_click(4);
         assert!(
             matches!(receiver.try_recv().unwrap(), Action::Preview(s, a) if s == "a" && a == attachment)
         );
+        for id in [3, 5, 6] {
+            window.test_click(id);
+            assert!(receiver.try_recv().is_err());
+        }
         window.test_select_and_command(5);
         assert!(
             matches!(receiver.try_recv().unwrap(), Action::Copy(s, a, false, _) if s == "a" && a == attachment)
@@ -153,6 +175,35 @@ fn attachment_history_queue_rows_and_copy_preview_actions() {
             matches!(receiver.try_recv().unwrap(), Action::Copy(s, a, true, _) if s == "a" && a == attachment)
         );
     }
+}
+
+#[test]
+fn attachment_native_preview_requires_selection_for_multiple_rows() {
+    use super::super::attachments::*;
+
+    let (sender, receiver) = mpsc::channel();
+    let mut window = AttachmentWindow::show(null_mut(), sender).unwrap();
+    window.update(Some("a".into()), vec![]);
+    window.test_click(4);
+    assert!(receiver.try_recv().is_err());
+
+    let rows = ["first.png", "second.png"].map(|name| Row {
+        label: name.into(),
+        attachment: Attachment {
+            path: format!("C:/{name}"),
+            name: name.into(),
+            mime_type: Some("image/png".into()),
+        },
+        draft: None,
+    });
+    window.update(Some("a".into()), rows.to_vec());
+    window.test_click(4);
+    assert!(receiver.try_recv().is_err());
+
+    window.test_select(1);
+    window.test_click(4);
+    assert!(matches!(receiver.try_recv().unwrap(), Action::Preview(s, a)
+        if s == "a" && a == rows[1].attachment));
 }
 
 #[test]

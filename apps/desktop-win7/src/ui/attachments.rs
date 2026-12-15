@@ -37,6 +37,13 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
 }
 
+fn action_row(index: LRESULT, count: usize, preview: bool) -> Option<usize> {
+    if index == LB_ERR as LRESULT && preview && count == 1 {
+        return Some(0);
+    }
+    usize::try_from(index).ok().filter(|index| *index < count)
+}
+
 impl AttachmentWindow {
     pub fn show(owner: HWND, actions: mpsc::Sender<Action>) -> Result<Self, String> {
         unsafe {
@@ -186,10 +193,25 @@ impl AttachmentWindow {
         unsafe { IsDialogMessageW(self.hwnd, message) != 0 }
     }
     #[cfg(test)]
-    pub fn test_select_and_command(&self, id: usize) {
+    pub fn test_select_and_command(&self, id: i32) {
+        self.test_select(0);
+        self.test_click(id);
+    }
+    #[cfg(test)]
+    pub fn test_select(&self, index: usize) {
         unsafe {
-            SendMessageW(self.state.list, LB_SETCURSEL, 0, 0);
-            SendMessageW(self.hwnd, WM_COMMAND, id, 0);
+            assert_eq!(
+                SendMessageW(self.state.list, LB_SETCURSEL, index, 0),
+                index as isize
+            );
+        }
+    }
+    #[cfg(test)]
+    pub fn test_click(&self, id: i32) {
+        unsafe {
+            let button = GetDlgItem(self.hwnd, id);
+            assert!(!button.is_null());
+            SendMessageW(button, BM_CLICK, 0, 0);
         }
     }
 }
@@ -199,6 +221,18 @@ impl Drop for AttachmentWindow {
             DestroyWindow(self.hwnd);
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn attachment_action_row_defaults_only_for_a_single_preview() {
+    let unselected = LB_ERR as LRESULT;
+    assert_eq!(action_row(unselected, 0, true), None);
+    assert_eq!(action_row(unselected, 1, true), Some(0));
+    assert_eq!(action_row(unselected, 1, false), None);
+    assert_eq!(action_row(unselected, 2, true), None);
+    assert_eq!(action_row(1, 2, true), Some(1));
+    assert_eq!(action_row(2, 2, true), None);
 }
 
 unsafe extern "system" fn procedure(
@@ -237,11 +271,8 @@ unsafe extern "system" fn procedure(
             } else {
                 let list = (*pointer).list;
                 let index = SendMessageW(list, LB_GETCURSEL, 0, 0);
-                let row = if index >= 0 {
-                    (&(*pointer).rows).get(index as usize).cloned()
-                } else {
-                    None
-                };
+                let rows = &(*pointer).rows;
+                let row = action_row(index, rows.len(), id == 4).map(|index| rows[index].clone());
                 row.and_then(|row| match id {
                     3 => row
                         .draft

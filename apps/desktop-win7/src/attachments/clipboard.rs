@@ -15,6 +15,22 @@ const CF_BITMAP: u32 = 2;
 const CF_HDROP: u32 = 15;
 const CF_DIB: u32 = 8;
 const CF_DIBV5: u32 = 17;
+const CF_TEXT: u32 = 1;
+const CF_UNICODETEXT: u32 = 13;
+
+pub fn can_paste() -> bool {
+    [
+        CF_TEXT,
+        CF_UNICODETEXT,
+        CF_HDROP,
+        CF_BITMAP,
+        CF_DIB,
+        CF_DIBV5,
+    ]
+    .into_iter()
+    .chain(png_format().ok())
+    .any(|format| unsafe { IsClipboardFormatAvailable(format) != 0 })
+}
 
 pub enum Snapshot {
     Files(Vec<u8>),

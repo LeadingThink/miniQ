@@ -12,10 +12,12 @@ use std::{
     sync::{mpsc, Arc, Mutex},
 };
 use windows_sys::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+    Graphics::Gdi::ClientToScreen,
     UI::{
+        Controls::{EM_CANUNDO, EM_GETSEL, EM_SETSEL},
         Input::KeyboardAndMouse::{
-            GetKeyState, VK_CONTROL, VK_INSERT, VK_MENU, VK_RETURN, VK_SHIFT,
+            GetFocus, GetKeyState, VK_CONTROL, VK_INSERT, VK_MENU, VK_RETURN, VK_SHIFT,
         },
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::*,
@@ -23,6 +25,79 @@ use windows_sys::Win32::{
 };
 
 const PASTE_STATUS: &str = "正在准备粘贴附件（不会自动发送）…";
+
+const EDIT_MENU_FIRST: usize = 0x7100;
+const EDIT_MENU_LAST: usize = EDIT_MENU_FIRST + 5;
+
+fn edit_menu_message(command: usize) -> Option<(u32, WPARAM, LPARAM)> {
+    Some(match command.checked_sub(EDIT_MENU_FIRST)? {
+        0 => (WM_UNDO, 0, 0),
+        1 => (WM_CUT, 0, 0),
+        2 => (WM_COPY, 0, 0),
+        3 => (WM_PASTE, 0, 0),
+        4 => (WM_CLEAR, 0, 0),
+        5 => (EM_SETSEL, 0, -1),
+        _ => return None,
+    })
+}
+
+unsafe fn editor_menu(hwnd: HWND, position: LPARAM) {
+    let menu = CreatePopupMenu();
+    if menu.is_null() {
+        return;
+    }
+    let editable = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & ES_READONLY as u32 == 0;
+    let (mut start, mut end) = (0u32, 0u32);
+    SendMessageW(
+        hwnd,
+        EM_GETSEL,
+        (&mut start as *mut u32) as WPARAM,
+        (&mut end as *mut u32) as LPARAM,
+    );
+    let selected = start != end;
+    for (offset, label, enabled) in [
+        (
+            0,
+            "撤销",
+            editable && SendMessageW(hwnd, EM_CANUNDO, 0, 0) != 0,
+        ),
+        (1, "剪切", editable && selected),
+        (2, "复制", selected),
+        (3, "粘贴", editable && clipboard::can_paste()),
+        (4, "删除", editable && selected),
+        (5, "全选", GetWindowTextLengthW(hwnd) > 0),
+    ] {
+        AppendMenuW(
+            menu,
+            MF_STRING | if enabled { MF_ENABLED } else { MF_GRAYED },
+            EDIT_MENU_FIRST + offset,
+            super::wide(label).as_ptr(),
+        );
+    }
+    let point = if position == -1 {
+        let mut point = POINT { x: 0, y: 0 };
+        if GetFocus() == hwnd {
+            GetCaretPos(&mut point);
+        }
+        ClientToScreen(hwnd, &mut point);
+        point
+    } else {
+        POINT {
+            x: position as i16 as i32,
+            y: (position >> 16) as i16 as i32,
+        }
+    };
+    TrackPopupMenu(
+        menu,
+        TPM_RIGHTBUTTON,
+        point.x,
+        point.y,
+        0,
+        hwnd,
+        std::ptr::null(),
+    );
+    DestroyMenu(menu);
+}
 
 type Paste = (Option<String>, Result<Snapshot, String>, Option<Ticket>);
 struct PasteTarget {
@@ -292,6 +367,14 @@ unsafe extern "system" fn editor_proc(
     if message == WM_NCDESTROY {
         RemoveWindowSubclass(hwnd, Some(editor_proc), id);
         drop(Box::from_raw(data as *mut PasteTarget));
+    } else if message == WM_CONTEXTMENU {
+        editor_menu(hwnd, lp);
+        return 0;
+    } else if message == WM_COMMAND && lp == 0 && (EDIT_MENU_FIRST..=EDIT_MENU_LAST).contains(&wp) {
+        if let Some((message, wp, lp)) = edit_menu_message(wp) {
+            SendMessageW(hwnd, message, wp, lp);
+        }
+        return 0;
     } else if message == WM_KEYDOWN
         && wp == VK_RETURN as usize
         && GetKeyState(VK_CONTROL as i32) < 0
@@ -316,6 +399,9 @@ unsafe extern "system" fn editor_proc(
         SendMessageW(hwnd, WM_PASTE, 0, 0);
         return 0;
     } else if message == WM_PASTE {
+        if GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 & ES_READONLY as u32 != 0 {
+            return 0;
+        }
         let target = &*(data as *const PasteTarget);
         let session = target.session.lock().ok().and_then(|v| v.clone());
         let sender = target.sender.clone();
