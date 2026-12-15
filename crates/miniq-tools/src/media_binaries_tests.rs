@@ -138,6 +138,26 @@ fn defaults_to_qiniu_but_respects_exclusive_overrides() {
 }
 
 #[tokio::test]
+async fn inspection_distinguishes_missing_from_broken_without_deleting_files() {
+    assert_eq!(inspect_binary("ffprobe", None).await, BinaryStatus::Missing);
+    let file = tempfile::NamedTempFile::new().unwrap();
+    assert_eq!(
+        inspect_binary("ffmpeg", Some(file.path().into())).await,
+        BinaryStatus::Unusable
+    );
+    assert!(file.path().exists());
+}
+
+#[tokio::test]
+async fn inspection_reports_installing_without_waiting_for_the_download() {
+    let _guard = install_mutex().lock().await;
+    assert_eq!(
+        video_tools_status().await,
+        serde_json::json!({"installing": true})
+    );
+}
+
+#[tokio::test]
 #[ignore = "Downloads and runs pinned FFmpeg and FFprobe from the public Qiniu mirror"]
 async fn qiniu_install_smoke_test() {
     let dir = tempfile::tempdir().unwrap();
@@ -153,4 +173,10 @@ async fn qiniu_install_smoke_test() {
     .unwrap();
     assert_eq!(paths.ffmpeg, dir.path().join(release.ffmpeg.binary_name));
     assert_eq!(paths.ffprobe, dir.path().join(release.ffprobe.binary_name));
+    for (name, path) in [("ffmpeg", paths.ffmpeg), ("ffprobe", paths.ffprobe)] {
+        assert!(matches!(
+            inspect_binary(name, Some(path)).await,
+            BinaryStatus::Ready { .. }
+        ));
+    }
 }

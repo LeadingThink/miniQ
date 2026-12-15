@@ -136,18 +136,62 @@ fn find_on_path(program: &str) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+fn resolve_binary(bin_dir: &Path, name: &str) -> Option<PathBuf> {
+    find_on_path(name).or_else(|| {
+        let managed = bin_dir.join(binary_filename(name));
+        managed.is_file().then_some(managed)
+    })
+}
+
 /// Resolve `ffmpeg` and `ffprobe` if already installed on PATH or in `bin_dir`.
 pub fn resolve_installed_ffmpeg(bin_dir: &Path) -> Option<FfmpegPaths> {
-    let resolve_one = |name: &str| {
-        find_on_path(name).or_else(|| {
-            let managed = bin_dir.join(binary_filename(name));
-            managed.is_file().then_some(managed)
-        })
-    };
     Some(FfmpegPaths {
-        ffmpeg: resolve_one("ffmpeg")?,
-        ffprobe: resolve_one("ffprobe")?,
+        ffmpeg: resolve_binary(bin_dir, "ffmpeg")?,
+        ffprobe: resolve_binary(bin_dir, "ffprobe")?,
     })
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+enum BinaryStatus {
+    Missing,
+    Unusable,
+    Ready { version: String },
+}
+
+// Unlike the post-install smoke test, inspection must never remove a binary.
+async fn inspect_binary(name: &str, path: Option<PathBuf>) -> BinaryStatus {
+    let Some(path) = path else {
+        return BinaryStatus::Missing;
+    };
+    let mut cmd = miniq_local::subprocess::async_command(path);
+    cmd.arg("-version").env("LC_ALL", "C").kill_on_drop(true);
+    let Ok(Ok(output)) = tokio::time::timeout(Duration::from_secs(5), cmd.output()).await else {
+        return BinaryStatus::Unusable;
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut words = stdout.lines().next().unwrap_or_default().split_whitespace();
+    match (words.next(), words.next(), words.next()) {
+        (Some(tool), Some("version"), Some(version)) if tool == name && output.status.success() => {
+            BinaryStatus::Ready {
+                version: version.into(),
+            }
+        }
+        _ => BinaryStatus::Unusable,
+    }
+}
+
+/// Read-only check using the same search order as local video processing.
+pub async fn video_tools_status() -> serde_json::Value {
+    if install_mutex().try_lock().is_err() {
+        return serde_json::json!({"installing": true});
+    }
+    let dir = miniq_local::managed_bin_dir(&miniq_local::data_dir());
+    let (ffmpeg, ffprobe) = tokio::join!(
+        inspect_binary("ffmpeg", resolve_binary(&dir, "ffmpeg")),
+        inspect_binary("ffprobe", resolve_binary(&dir, "ffprobe")),
+    );
+    serde_json::json!({"installing": false, "ffmpeg": ffmpeg, "ffprobe": ffprobe})
 }
 
 /// Ensure `ffmpeg` and `ffprobe` are ready for tool execution, downloading them

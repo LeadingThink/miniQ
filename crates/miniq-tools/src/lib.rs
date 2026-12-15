@@ -78,7 +78,9 @@ pub use media::{
     GetMusicClipsTool, GetMusicGenerationTool, GetVideoGenerationTool, SynthesizeSpeechTool,
     TranscribeAudioTool,
 };
-pub use media_binaries::{ensure_managed_ffmpeg_in, resolve_installed_ffmpeg, FfmpegPaths};
+pub use media_binaries::{
+    ensure_managed_ffmpeg_in, resolve_installed_ffmpeg, video_tools_status, FfmpegPaths,
+};
 pub use media_capabilities::{
     MediaCapabilityRegistry, MediaCapabilitySnapshot, MEDIA_REFRESH_INTERVAL_SECS,
 };

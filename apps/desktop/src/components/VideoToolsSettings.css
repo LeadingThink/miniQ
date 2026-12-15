@@ -1,0 +1,22 @@
+.video-tools .settings-section-title button,
+.video-tool-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--font-footnote);
+  white-space: nowrap;
+}
+
+.video-tools .settings-section-title button {
+  margin-left: auto;
+  padding: 5px 9px;
+}
+
+.video-tools .settings-row-label small {
+  margin-left: 8px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.video-tool-state { color: var(--warn); }
+.video-tool-state[data-state="ready"] { color: var(--ok); }
