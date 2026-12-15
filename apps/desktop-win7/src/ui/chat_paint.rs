@@ -1,13 +1,15 @@
 //! Rendering routines for the custom-drawn ChatView canvas: welcome hero, bubbles, Markdown & scrollbar.
 
 use super::{
+    chat_text::{block_text, BlockKey, TextHit, TextLayout},
     chat_view::{ChatState, HitAction, HitTarget},
     layout::{scale, NEW, SEARCH, SETTINGS},
-    markdown::{spans_plain_text, Block},
-    paint::{line_height, measure_text, Canvas, FontSet, Icon},
+    markdown::{Block, InlineSpan},
+    paint::{measure_text, Canvas, FontSet, Icon},
     transcript_model::{MessageCard, MessageKind, MessageRole},
     widgets::sys_rgb,
 };
+use std::rc::Rc;
 use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
 
 pub(super) unsafe fn paint_welcome(
@@ -233,26 +235,33 @@ pub(super) unsafe fn paint_messages(
     let card_gap = scale(14, dpi);
     let top_pad = scale(16, dpi);
     let bottom_pad = scale(20, dpi);
-    let mut card_heights = Vec::with_capacity(state.cards.len());
+    let mut layouts = std::mem::take(&mut state.text_layouts);
+    if layouts.width != col_w {
+        layouts.cards.clear();
+        layouts.width = col_w;
+    }
     let mut total_h = top_pad;
-    for card in &state.cards {
-        let measured = measure_card(
-            dc,
-            card,
-            card_max_width(card.role, col_w),
-            &state.fonts,
-            dpi,
-        );
-        card_heights.push(measured);
-        total_h += measured + card_gap;
+    for (index, card) in state.cards.iter().enumerate() {
+        if index == layouts.cards.len() {
+            let width = card_max_width(card.role, col_w);
+            let inner_w = (width - scale(16, dpi) * 2).max(40);
+            let blocks: Vec<_> = card
+                .blocks
+                .iter()
+                .map(|block| BlockLayout::new(dc, block, inner_w, &state.fonts, dpi))
+                .collect();
+            layouts
+                .cards
+                .push((card_height(card, &blocks, dpi), blocks));
+        }
+        total_h += layouts.cards[index].0 + card_gap;
     }
     state.content_height = (total_h - card_gap + bottom_pad).max(h);
     state.clamp_scroll();
 
     let mut y = top_pad - state.scroll_y;
-    for idx in 0..state.cards.len() {
-        let ch = card_heights[idx];
-        let next_y = y + ch + card_gap;
+    for (idx, (ch, blocks)) in layouts.cards.iter().enumerate() {
+        let next_y = y + *ch + card_gap;
         if next_y < -scale(40, dpi) || y > h + scale(40, dpi) {
             y = next_y;
             continue;
@@ -268,13 +277,35 @@ pub(super) unsafe fn paint_messages(
             left,
             top: y,
             right: left + max_card_w,
-            bottom: y + ch,
+            bottom: y + *ch,
         };
-        paint_card(canvas, dc, state, &card, rect);
+        paint_card(canvas, dc, state, idx, &card, blocks, rect);
         y = next_y;
     }
 
+    state.text_layouts = layouts;
     paint_scrollbar(canvas, state, w, h);
+}
+
+#[derive(Default)]
+pub(super) struct TranscriptLayouts {
+    width: i32,
+    cards: Vec<(i32, Vec<BlockLayout>)>,
+}
+
+impl TranscriptLayouts {
+    pub fn retain_unchanged_prefix(&mut self, old: &[MessageCard], new: &[MessageCard]) {
+        let unchanged = old
+            .iter()
+            .zip(new)
+            .take_while(|(a, b)| {
+                a.role == b.role
+                    && a.blocks == b.blocks
+                    && a.attachments.len() == b.attachments.len()
+            })
+            .count();
+        self.cards.truncate(unchanged);
+    }
 }
 
 fn card_max_width(role: MessageRole, col_w: i32) -> i32 {
@@ -285,95 +316,85 @@ fn card_max_width(role: MessageRole, col_w: i32) -> i32 {
     }
 }
 
-unsafe fn measure_card(dc: HDC, card: &MessageCard, width: i32, fonts: &FontSet, dpi: i32) -> i32 {
-    let inner_w = (width - scale(32, dpi)).max(scale(100, dpi));
-    let mut h = scale(12 + 24 + 6, dpi);
+fn card_height(card: &MessageCard, blocks: &[BlockLayout], dpi: i32) -> i32 {
+    let mut h = scale(12, dpi) + scale(30, dpi);
     let block_gap = scale(8, dpi);
-    for (i, block) in card.blocks.iter().enumerate() {
-        h += measure_block(dc, block, inner_w, fonts, dpi);
-        if i + 1 < card.blocks.len() {
+    for (i, block) in blocks.iter().enumerate() {
+        h += block.height;
+        if i + 1 < blocks.len() {
             h += block_gap;
         }
     }
     if !card.attachments.is_empty() {
         if !card.blocks.is_empty() {
-            h += scale(10, dpi);
+            h += block_gap + scale(2, dpi);
         }
-        let chip_step = scale(34, dpi);
-        h += card.attachments.len() as i32 * chip_step - scale(6, dpi);
+        h += card.attachments.len() as i32 * (scale(28, dpi) + scale(6, dpi)) - scale(6, dpi);
     }
     h + scale(12, dpi)
 }
 
-unsafe fn measure_block(dc: HDC, block: &Block, max_w: i32, fonts: &FontSet, dpi: i32) -> i32 {
-    match block {
-        Block::Heading { level, text } => {
-            let font = if *level <= 2 {
-                fonts.heading
-            } else {
-                fonts.subheading
-            };
-            measure_text(dc, text, max_w, font, DT_WORDBREAK)
-                .1
-                .max(line_height(dc, font))
-                + scale(2, dpi)
-        }
-        Block::Paragraph(spans) => measure_text(
-            dc,
-            &spans_plain_text(spans),
-            max_w,
-            fonts.body,
-            DT_WORDBREAK,
-        )
-        .1
-        .max(line_height(dc, fonts.body)),
-        Block::ListItem { spans, .. } => measure_text(
-            dc,
-            &spans_plain_text(spans),
-            (max_w - scale(18, dpi)).max(40),
-            fonts.body,
-            DT_WORDBREAK,
-        )
-        .1
-        .max(line_height(dc, fonts.body)),
-        Block::Quote(spans) => {
-            measure_text(
-                dc,
-                &spans_plain_text(spans),
-                (max_w - scale(24, dpi)).max(40),
+struct BlockLayout {
+    text: Option<Rc<TextLayout>>,
+    font: HFONT,
+    left: i32,
+    right: i32,
+    top: i32,
+    height: i32,
+}
+
+impl BlockLayout {
+    unsafe fn new(dc: HDC, block: &Block, width: i32, fonts: &FontSet, dpi: i32) -> Self {
+        let pad = scale(10, dpi);
+        let (font, left, right, top, bottom) = match block {
+            Block::Heading { level, .. } => (
+                if *level <= 2 {
+                    fonts.heading
+                } else {
+                    fonts.subheading
+                },
+                0,
+                0,
+                0,
+                scale(2, dpi),
+            ),
+            Block::Paragraph(spans) if spans.iter().all(|s| matches!(s, InlineSpan::Bold(_))) => {
+                (fonts.body_bold, 0, 0, 0, 0)
+            }
+            Block::ListItem { .. } => (fonts.body, scale(18, dpi), 0, 0, 0),
+            Block::Quote(_) => (
                 fonts.body,
-                DT_WORDBREAK,
-            )
-            .1
-            .max(line_height(dc, fonts.body))
-                + scale(12, dpi)
-        }
-        Block::Divider => scale(10, dpi),
-        Block::CodeBlock { code, .. } => {
-            let pad = scale(10, dpi);
-            let text_h = if code.is_empty() {
-                line_height(dc, fonts.mono)
-            } else {
-                measure_text(
-                    dc,
-                    code,
-                    (max_w - pad * 2).max(40),
-                    fonts.mono,
-                    DT_WORDBREAK,
-                )
-                .1
-                .max(line_height(dc, fonts.mono))
-            };
-            scale(28, dpi) + pad * 2 + text_h
+                scale(14, dpi),
+                pad,
+                scale(6, dpi),
+                scale(6, dpi),
+            ),
+            Block::CodeBlock { .. } => (fonts.mono, pad, pad, scale(28, dpi) + pad, pad),
+            Block::Divider => (fonts.body, 0, 0, 0, scale(10, dpi)),
+            _ => (fonts.body, 0, 0, 0, 0),
+        };
+        let text =
+            block_text(block).map(|s| Rc::new(TextLayout::new(dc, font, &s, width - left - right)));
+        let height = top + text.as_deref().map_or(0, TextLayout::height) + bottom;
+        Self {
+            text,
+            font,
+            left,
+            right,
+            top,
+            height,
         }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn paint_card(
     canvas: &Canvas,
     dc: HDC,
     state: &mut ChatState,
+    card_index: usize,
     card: &MessageCard,
+    blocks: &[BlockLayout],
     rect: RECT,
 ) {
     let dpi = state.dpi;
@@ -469,27 +490,50 @@ unsafe fn paint_card(
 
     let inner_left = rect.left + pad_x;
     let inner_right = rect.right - pad_x;
-    let inner_w = (inner_right - inner_left).max(40);
     let mut y = header_y + scale(30, dpi);
     let block_gap = scale(8, dpi);
 
-    for (block_idx, block) in card.blocks.iter().enumerate() {
-        let bh = measure_block(dc, block, inner_w, &state.fonts, dpi);
-        paint_block(
-            canvas,
-            state,
-            card,
-            block_idx,
-            block,
-            RECT {
-                left: inner_left,
-                top: y,
-                right: inner_right,
-                bottom: y + bh,
-            },
-            fg,
-            border,
-        );
+    for (block_idx, (block, layout)) in card.blocks.iter().zip(blocks).enumerate() {
+        let bh = layout.height;
+        let rect = RECT {
+            left: inner_left,
+            top: y,
+            right: inner_right,
+            bottom: y + bh,
+        };
+        if rect.bottom > 0 && rect.top < state.viewport_height {
+            paint_block(canvas, state, card, block_idx, block, rect, border);
+            if let Some(text) = &layout.text {
+                let top = y + layout.top;
+                let area = RECT {
+                    left: inner_left + layout.left,
+                    top,
+                    right: inner_right - layout.right,
+                    bottom: top + text.height(),
+                };
+                if area.bottom > 0 && area.top < state.viewport_height {
+                    let color = match block {
+                        Block::Quote(_) if !hc => p.text_mid,
+                        Block::CodeBlock { .. } if !hc => p.code_fg,
+                        _ => fg,
+                    };
+                    let key = BlockKey(card_index, block_idx);
+                    text.paint(
+                        dc,
+                        area,
+                        layout.font,
+                        color,
+                        0..state.viewport_height,
+                        text.selected(key, state.selection),
+                    );
+                    state.text_hits.push(TextHit {
+                        area,
+                        key,
+                        text: Rc::clone(text),
+                    });
+                }
+            }
+        }
         y += bh + block_gap;
     }
 
@@ -557,40 +601,14 @@ unsafe fn paint_block(
     block_idx: usize,
     block: &Block,
     rect: RECT,
-    fg: super::theme::Rgb,
     border: super::theme::Rgb,
 ) {
     let dpi = state.dpi;
     let p = state.palette;
     let hc = state.high_contrast;
     match block {
-        Block::Heading { level, text } => {
-            let font = if *level <= 2 {
-                state.fonts.heading
-            } else {
-                state.fonts.subheading
-            };
-            canvas.draw_text(text, rect, font, fg, DT_LEFT | DT_WORDBREAK);
-        }
-        Block::Paragraph(spans) => {
-            let all_bold = !spans.is_empty()
-                && spans
-                    .iter()
-                    .all(|s| matches!(s, super::markdown::InlineSpan::Bold(_)));
-            let font = if all_bold {
-                state.fonts.body_bold
-            } else {
-                state.fonts.body
-            };
-            canvas.draw_text(
-                &spans_plain_text(spans),
-                rect,
-                font,
-                fg,
-                DT_LEFT | DT_WORDBREAK,
-            );
-        }
-        Block::ListItem { marker, spans } => {
+        Block::Heading { .. } | Block::Paragraph(_) => {}
+        Block::ListItem { marker, .. } => {
             let indent = scale(18, dpi);
             canvas.draw_text(
                 marker,
@@ -604,20 +622,8 @@ unsafe fn paint_block(
                 p.accent,
                 DT_LEFT | DT_TOP | DT_SINGLELINE,
             );
-            canvas.draw_text(
-                &spans_plain_text(spans),
-                RECT {
-                    left: rect.left + indent,
-                    top: rect.top,
-                    right: rect.right,
-                    bottom: rect.bottom,
-                },
-                state.fonts.body,
-                fg,
-                DT_LEFT | DT_WORDBREAK,
-            );
         }
-        Block::Quote(spans) => {
+        Block::Quote(_) => {
             if !hc {
                 canvas.fill_round_rect(rect, scale(8, dpi), p.quote_bg);
             }
@@ -631,18 +637,6 @@ unsafe fn paint_block(
                 2,
                 p.quote_bar,
             );
-            canvas.draw_text(
-                &spans_plain_text(spans),
-                RECT {
-                    left: rect.left + scale(14, dpi),
-                    top: rect.top + scale(6, dpi),
-                    right: rect.right - scale(10, dpi),
-                    bottom: rect.bottom - scale(6, dpi),
-                },
-                state.fonts.body,
-                if hc { fg } else { p.text_mid },
-                DT_LEFT | DT_WORDBREAK,
-            );
         }
         Block::Divider => {
             let mid = (rect.top + rect.bottom) / 2;
@@ -650,7 +644,12 @@ unsafe fn paint_block(
         }
         Block::CodeBlock { language, code } => {
             let head_h = scale(28, dpi);
-            canvas.card(rect, scale(10, dpi), p.code_bg, p.code_border);
+            canvas.card(
+                rect,
+                scale(10, dpi),
+                if hc { sys_rgb(COLOR_WINDOW) } else { p.code_bg },
+                if hc { border } else { p.code_border },
+            );
             canvas.fill_round_rect(
                 RECT {
                     left: rect.left + 1,
@@ -716,19 +715,6 @@ unsafe fn paint_block(
                     text: code.clone(),
                 },
             });
-            let pad = scale(10, dpi);
-            canvas.draw_text(
-                code,
-                RECT {
-                    left: rect.left + pad,
-                    top: rect.top + head_h + pad,
-                    right: rect.right - pad,
-                    bottom: rect.bottom - pad,
-                },
-                state.fonts.mono,
-                p.code_fg,
-                DT_LEFT | DT_WORDBREAK,
-            );
         }
     }
 }

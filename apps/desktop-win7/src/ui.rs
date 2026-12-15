@@ -3,6 +3,8 @@ mod attachments;
 #[cfg(windows)]
 mod chat_paint;
 #[cfg(windows)]
+mod chat_text;
+#[cfg(windows)]
 mod chat_view;
 #[cfg(windows)]
 pub(crate) mod dialog_style;
