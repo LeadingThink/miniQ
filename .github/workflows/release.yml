@@ -30,10 +30,6 @@ on:
         required: true
         default: true
         type: boolean
-      linux_first:
-        description: Publish versioned Linux downloads as soon as Linux passes, before the shared updater manifest
-        default: false
-        type: boolean
       draft:
         description: Create a draft release
         required: true
@@ -306,35 +302,6 @@ jobs:
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz.sig
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: error
-      # Use the same signed files as the final release. Never publish partial updater metadata.
-      - name: Publish early Linux downloads
-        if: runner.os == 'Linux' && inputs.linux_first && !inputs.draft
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
-          QINIU_ACCESS_KEY: ${{ secrets.QINIU_ACCESS_KEY }}
-          QINIU_SECRET_KEY: ${{ secrets.QINIU_SECRET_KEY }}
-          QINIU_BUCKET: ${{ secrets.QINIU_BUCKET }}
-        run: |
-          python -m pip install 'qiniu==7.18.0'
-          PYTHONPATH=apps/desktop/scripts python - <<'PY'
-          import re
-          from pathlib import Path
-          from upload_qiniu_release import UploadItem, publish, required_env
-
-          tag = required_env('RELEASE_TAG')
-          if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
-              raise ValueError('invalid release tag')
-          bundle = Path('apps/desktop/src-tauri/target/x86_64-unknown-linux-gnu/release/bundle')
-          items = []
-          for folder, suffix in [('deb', 'amd64.deb'), ('appimage', 'x64.AppImage'), ('appimage', 'x64.AppImage.sig')]:
-              name = f'miniQ_{tag[1:]}_{suffix}'
-              # Tauri produces amd64.AppImage, the public manifest uses x64.AppImage.
-              source = bundle / folder / name.replace('_x64.', '_amd64.')
-              if not source.is_file() or not source.stat().st_size:
-                  raise ValueError(f'missing Linux asset: {name}')
-              items.append(UploadItem(source, f'releases/miniq/{tag}/{name}'))
-          publish(items, required_env('QINIU_BUCKET'), required_env('QINIU_ACCESS_KEY'), required_env('QINIU_SECRET_KEY'))
-          PY
 
   publish:
     needs: [build, terminal-linux]

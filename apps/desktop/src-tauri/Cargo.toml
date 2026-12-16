@@ -1,6 +1,6 @@
 [package]
 name = "miniq-desktop"
-version = "0.1.284"
+version = "0.1.285"
 edition = "2021"
 license = "MIT"
 
