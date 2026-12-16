@@ -23,7 +23,7 @@ register("excel", "CSV", ["csv"]);
 register("ppt", "PPT", ["ppt", "pptx", "key"]);
 register("image", "图片", ["png", "jpg", "jpeg", "gif", "webp", "svg", "heic"]);
 register("audio", "音频", ["mp3", "wav", "m4a", "flac"]);
-register("video", "视频", ["mp4", "mov", "webm"]);
+register("video", "视频", ["avi", "m4v", "mkv", "mp4", "mov", "webm"]);
 register("archive", "压缩包", ["zip", "tar", "gz", "7z"]);
 register("archive", "安装包", ["dmg", "apk"]);
 register("markdown", "Markdown", ["md", "markdown"]);

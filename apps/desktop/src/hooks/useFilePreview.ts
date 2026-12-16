@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "../errorMessage";
+import { fileTypeInfo } from "../fileTypes";
 import { remoteFileErrorMessage } from "../remoteFileErrors";
 import {
   canRequestFileAccess,
@@ -35,6 +36,7 @@ export interface FilePreviewState {
   mimeType: string | null;
   dataBase64: string | null;
   blob?: Blob | null;
+  localVideoUrl?: string;
   remoteSource?: LocalFilePreview["remoteSource"];
   textPage?: LocalFilePreview["textPage"];
   loadNextPage?: () => Promise<void>;
@@ -159,6 +161,7 @@ export function useFilePreview(
           mimeType: file.mimeType,
           dataBase64: file.dataBase64,
           blob: file.blob ?? null,
+          localVideoUrl: file.localVideoUrl,
           transport: file.transport,
           remoteSource: file.remoteSource,
           textPage: file.textPage,
@@ -349,8 +352,8 @@ export function useFilePreview(
     setState(EMPTY_PREVIEW);
     const saved = sessionsRef.current[scope];
     const target = saved?.targets.find((item) => item.path === saved.active);
-    // Keep only tab identities between sessions; large file payloads are re-read.
-    if (saved?.open && target) void openFile(target);
+    // Restoring a session must not restart a potentially failing video decoder.
+    if (saved?.open && target && fileTypeInfo(target.path).type !== "video") void openFile(target);
     return () => {
       requestSequence.current++;
       requestController.current?.abort();

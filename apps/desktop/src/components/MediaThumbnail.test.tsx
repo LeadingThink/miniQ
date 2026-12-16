@@ -21,7 +21,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(["before", "after"])("keeps chat images and video proportional and bounded with global CSS loaded %s", async (order) => {
+it.each(["before", "after"])("bounds chat images and keeps videos as file cards with global CSS loaded %s", (order) => {
   const style = document.createElement("style");
   style.textContent = order === "before" ? reviewCss + thumbnailCss + lightboxCss : thumbnailCss + lightboxCss + reviewCss;
   document.head.append(style);
@@ -36,7 +36,9 @@ it.each(["before", "after"])("keeps chat images and video proportional and bound
     <ArtifactDelivery artifact={{ id: "video", sessionId: "s", path: "/work/clip.mp4", kind: "video", title: "视频", createdAt: "2026-12-15" }}
       workspacePath="/work" onOpenFile={() => {}} onError={() => {}} />
   </>);
-  const media = [screen.getByRole("img", { name: "竖版海报" }), screen.getByRole("img", { name: "横版图片" }), await screen.findByLabelText("视频")];
+  expect(screen.getByRole("button", { name: "打开 视频" })).toBeTruthy();
+  expect(document.querySelector("video")).toBeNull();
+  const media = [screen.getByRole("img", { name: "竖版海报" }), screen.getByRole("img", { name: "横版图片" })];
   for (const element of media) {
     const bounds = element.closest(".media-thumbnail-preview")!;
     expect(getComputedStyle(bounds).maxWidth).toBe("min(320px, 100%)");

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { usePreviewVisibility } from "../hooks/usePreviewVisibility";
 import { readLocalFilePreview, resolveWorkspacePath } from "../localFiles";
 import { decodeBase64 } from "../previewBinary";
+import { fileTypeInfo } from "../fileTypes";
 import { useSessionFileAccess } from "../sessionFileAccess";
 import { ImageLightbox } from "./ImageLightbox";
 import "./MediaThumbnail.css";
@@ -30,6 +31,10 @@ export function MarkdownImage(props: {
     setSource(null);
     setError(null);
     const path = src && resolveWorkspacePath(src, referenceBasePath);
+    if (path && fileTypeInfo(path).type === "video") {
+      setError("请从文件卡片预览视频");
+      return;
+    }
     if (
       !path ||
       (/^[a-z][a-z\d+.-]*:/i.test(src) && !/^[a-z]:[\\/]/i.test(src))

@@ -1,6 +1,7 @@
-//! Read-only, revocable HTML resource origins. Preview code never runs on the app origin.
+//! Read-only, revocable loopback origins for HTML resources and individual videos.
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -10,11 +11,36 @@ use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{routing::get, Router};
 use futures_util::StreamExt;
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
-use tokio_util::{io::ReaderStream, sync::CancellationToken};
+use tokio_util::sync::CancellationToken;
 
 #[derive(Default)]
-pub struct HtmlPreviews(Mutex<HashMap<String, CancellationToken>>);
+pub struct Previews {
+    listeners: Mutex<HashMap<String, CancellationToken>>,
+    lifetime: CancellationToken,
+}
+
+/// Each page owns a separate group of video listeners. HTML uses its own registry.
+#[derive(Default)]
+pub struct VideoPages(Mutex<HashMap<String, Arc<Previews>>>);
+
+impl VideoPages {
+    pub fn page(&self, label: &str) -> Result<Arc<Previews>, String> {
+        let mut pages = self.0.lock().map_err(|_| "Video preview lock poisoned")?;
+        Ok(pages.entry(label.to_owned()).or_default().clone())
+    }
+
+    pub fn unload(&self, label: &str) {
+        if let Some(page) = self
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(label)
+        {
+            // This also invalidates opens still awaiting file I/O or a port.
+            page.lifetime.cancel();
+        }
+    }
+}
 
 #[derive(serde::Serialize)]
 pub struct PreviewHandle {
@@ -22,17 +48,39 @@ pub struct PreviewHandle {
     url: String,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoPreviewHandle {
+    #[serde(flatten)]
+    handle: PreviewHandle,
+    path: String,
+    mime_type: &'static str,
+    size: u64,
+}
+
+#[derive(Clone)]
+enum Scope {
+    Html {
+        root: PathBuf,
+        network: bool,
+    },
+    Video {
+        path: PathBuf,
+        file: Arc<File>,
+        mime_type: &'static str,
+    },
+}
+
 #[derive(Clone)]
 struct Grant {
     id: String,
-    root: PathBuf,
+    scope: Scope,
     origin: String,
-    network: bool,
     cancelled: CancellationToken,
 }
 
-impl HtmlPreviews {
-    pub async fn open(
+impl Previews {
+    pub async fn open_html(
         &self,
         path: &str,
         workspace: &str,
@@ -53,6 +101,47 @@ impl HtmlPreviews {
             .parent()
             .ok_or("HTML file has no parent directory")?
             .to_owned();
+        self.serve(&file, Scope::Html { root, network }).await
+    }
+
+    pub async fn open_video(
+        &self,
+        path: &str,
+        workspace: &str,
+    ) -> Result<VideoPreviewHandle, String> {
+        let path = miniq_local::files::resolve_file(path, workspace)?;
+        let ("video", mime_type) = miniq_local::files::preview_format(&path) else {
+            return Err("Video preview requires a video file".into());
+        };
+        let canonical = path.to_str().ok_or("Video path is not UTF-8")?.to_owned();
+        let mut options = tokio::fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        #[cfg(windows)]
+        options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+        let file = options
+            .open(&path)
+            .await
+            .map_err(|error| error.to_string())?;
+        let metadata = file.metadata().await.map_err(|error| error.to_string())?;
+        if !metadata.is_file() || dunce::canonicalize(&path).ok().as_ref() != Some(&path) {
+            return Err("Video path changed while opening".into());
+        }
+        let scope = Scope::Video {
+            path: path.clone(),
+            file: Arc::new(file.into_std().await),
+            mime_type,
+        };
+        Ok(VideoPreviewHandle {
+            handle: self.serve(&path, scope).await?,
+            path: canonical,
+            mime_type,
+            size: metadata.len(),
+        })
+    }
+
+    async fn serve(&self, file: &Path, scope: Scope) -> Result<PreviewHandle, String> {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
             .await
             .map_err(|error| error.to_string())?;
@@ -68,19 +157,21 @@ impl HtmlPreviews {
             .push(
                 file.file_name()
                     .and_then(|name| name.to_str())
-                    .ok_or("HTML filename is not UTF-8")?,
+                    .ok_or("Preview filename is not UTF-8")?,
             );
-        let cancelled = CancellationToken::new();
+        let cancelled = self.lifetime.child_token();
+        if cancelled.is_cancelled() {
+            return Err("Preview page unloaded".into());
+        }
         let grant = Grant {
             id: id.clone(),
-            root,
+            scope,
             origin,
-            network,
             cancelled: cancelled.clone(),
         };
-        self.0
+        self.listeners
             .lock()
-            .map_err(|_| "HTML preview lock poisoned")?
+            .map_err(|_| "Preview lock poisoned")?
             .insert(id.clone(), cancelled.clone());
         tauri::async_runtime::spawn(async move {
             let _ = axum::serve(listener, router(grant))
@@ -95,9 +186,9 @@ impl HtmlPreviews {
 
     pub fn close(&self, id: &str) -> Result<(), String> {
         if let Some(cancelled) = self
-            .0
+            .listeners
             .lock()
-            .map_err(|_| "HTML preview lock poisoned")?
+            .map_err(|_| "Preview lock poisoned")?
             .remove(id)
         {
             cancelled.cancel();
@@ -106,13 +197,9 @@ impl HtmlPreviews {
     }
 }
 
-impl Drop for HtmlPreviews {
+impl Drop for Previews {
     fn drop(&mut self) {
-        if let Ok(previews) = self.0.get_mut() {
-            for token in previews.values() {
-                token.cancel();
-            }
-        }
+        self.lifetime.cancel();
     }
 }
 
@@ -122,10 +209,7 @@ fn router(grant: Grant) -> Router {
         .with_state(Arc::new(grant))
 }
 
-fn resource_path(grant: &Grant, id: &str, path: &str) -> Result<PathBuf, StatusCode> {
-    if id != grant.id || grant.cancelled.is_cancelled() {
-        return Err(StatusCode::NOT_FOUND);
-    }
+fn html_resource_path(root: &Path, path: &str) -> Result<PathBuf, StatusCode> {
     let relative = Path::new(path);
     if path.contains('\\')
         || !relative
@@ -134,8 +218,8 @@ fn resource_path(grant: &Grant, id: &str, path: &str) -> Result<PathBuf, StatusC
     {
         return Err(StatusCode::FORBIDDEN);
     }
-    let file = dunce::canonicalize(grant.root.join(relative)).map_err(|_| StatusCode::NOT_FOUND)?;
-    if !file.starts_with(&grant.root) || !file.is_file() {
+    let file = dunce::canonicalize(root.join(relative)).map_err(|_| StatusCode::NOT_FOUND)?;
+    if !file.starts_with(root) || !file.is_file() {
         return Err(StatusCode::FORBIDDEN);
     }
     let extension = file
@@ -181,12 +265,66 @@ fn resource_path(grant: &Grant, id: &str, path: &str) -> Result<PathBuf, StatusC
 }
 
 fn policy(grant: &Grant) -> String {
+    let Scope::Html { network, .. } = grant.scope else {
+        return "sandbox; default-src 'none'".into();
+    };
     let sources = format!(
         "{}{}",
         grant.origin,
-        if grant.network { " https: http:" } else { "" }
+        if network { " https: http:" } else { "" }
     );
     format!("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' {sources}; style-src 'unsafe-inline' {sources}; img-src data: blob: {sources}; font-src data: {sources}; media-src blob: {sources}; connect-src {sources}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'")
+}
+
+fn open_resource(scope: &Scope, requested: &str) -> Result<(Arc<File>, String), StatusCode> {
+    match scope {
+        Scope::Html { root, .. } => {
+            let path = html_resource_path(root, requested)?;
+            let mime = mime_guess::from_path(&path).first_or_octet_stream();
+            let file = File::open(path).map_err(|_| StatusCode::NOT_FOUND)?;
+            Ok((Arc::new(file), mime.to_string()))
+        }
+        Scope::Video {
+            path,
+            file,
+            mime_type,
+        } => {
+            // Match the exact decoded name before touching the filesystem. Even an
+            // alias to the same file is outside the URL's authority.
+            if path.file_name().and_then(|name| name.to_str()) != Some(requested)
+                || dunce::canonicalize(path).ok().as_ref() != Some(path)
+            {
+                return Err(StatusCode::FORBIDDEN);
+            }
+            Ok((file.clone(), (*mime_type).into()))
+        }
+    }
+}
+
+// Concurrent range requests use independent offsets on the pinned handle. Never
+// reopen a video by name, even if a link or replacement appears mid-stream.
+fn stream_body(file: Arc<File>, start: u64, length: u64, cancelled: CancellationToken) -> Body {
+    let end = start + length;
+    let stream =
+        futures_util::stream::try_unfold((file, start), move |(file, offset)| async move {
+            if offset == end {
+                return Ok::<_, std::io::Error>(None);
+            }
+            tokio::task::spawn_blocking(move || {
+                let mut chunk = vec![0; (end - offset).min(64 * 1024) as usize];
+                #[cfg(unix)]
+                let count = std::os::unix::fs::FileExt::read_at(&*file, &mut chunk, offset)?;
+                #[cfg(windows)]
+                let count = std::os::windows::fs::FileExt::seek_read(&*file, &mut chunk, offset)?;
+                if count == 0 {
+                    return Err(std::io::ErrorKind::UnexpectedEof.into());
+                }
+                chunk.truncate(count);
+                Ok(Some((chunk, (file, offset + count as u64))))
+            })
+            .await?
+        });
+    Body::from_stream(stream.take_until(cancelled.cancelled_owned()))
 }
 
 async fn resource(
@@ -206,23 +344,28 @@ async fn resource(
     {
         return Err(StatusCode::FORBIDDEN);
     }
-    let file = resource_path(&grant, &id, &path)?;
-    let mut reader = tokio::fs::File::open(&file)
-        .await
-        .map_err(|_| StatusCode::NOT_FOUND)?;
-    let size = reader
-        .metadata()
-        .await
-        .map_err(|_| StatusCode::NOT_FOUND)?
-        .len();
+    if id != grant.id || grant.cancelled.is_cancelled() {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let scope = grant.scope.clone();
+    let (reader, mime, size) = tokio::task::spawn_blocking(move || {
+        let (reader, mime) = open_resource(&scope, &path)?;
+        let size = reader.metadata().map_err(|_| StatusCode::NOT_FOUND)?.len();
+        Ok::<_, StatusCode>((reader, mime, size))
+    })
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)??;
     let range = match headers.get(header::RANGE) {
         Some(value) => {
             let ranges = value
                 .to_str()
                 .ok()
+                .filter(|value| {
+                    !value.contains(',') && headers.get_all(header::RANGE).iter().count() == 1
+                })
                 .and_then(|value| http_range::HttpRange::parse(value, size).ok());
             match ranges.as_deref() {
-                Some([range]) => Some(*range),
+                Some([range]) if range.length > 0 => Some(*range),
                 _ => {
                     return Ok((
                         StatusCode::RANGE_NOT_SATISFIABLE,
@@ -235,18 +378,14 @@ async fn resource(
         None => None,
     };
     let length = range.map_or(size, |range| range.length);
-    if let Some(range) = range {
-        reader
-            .seek(std::io::SeekFrom::Start(range.start))
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    }
     let body = if method == Method::HEAD {
         Body::empty()
     } else {
-        Body::from_stream(
-            ReaderStream::new(reader.take(length))
-                .take_until(grant.cancelled.clone().cancelled_owned()),
+        stream_body(
+            reader,
+            range.map_or(0, |range| range.start),
+            length,
+            grant.cancelled.clone(),
         )
     };
     let mut response = Response::builder()
@@ -255,12 +394,7 @@ async fn resource(
         } else {
             StatusCode::OK
         })
-        .header(
-            header::CONTENT_TYPE,
-            mime_guess::from_path(&file)
-                .first_or_octet_stream()
-                .as_ref(),
-        )
+        .header(header::CONTENT_TYPE, mime)
         .header(header::CONTENT_LENGTH, length)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::CACHE_CONTROL, "no-store")

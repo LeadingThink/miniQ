@@ -14,6 +14,7 @@ import {
   FileType,
   FileVideoCamera,
   FolderOpen,
+  Play,
   BookOpen,
   Presentation,
   type LucideIcon,
@@ -25,6 +26,7 @@ import { ToolPayload } from "./ToolPayload";
 import { isTauriRuntime } from "../runtime";
 import { useSessionFileAccess } from "../sessionFileAccess";
 import {
+  openLocalFile,
   resolveWorkspacePath,
   type LocalFileTarget,
 } from "../localFiles";
@@ -137,11 +139,18 @@ export function ArtifactCard(props: {
   const extension = fileExtension(path ?? artifact.path);
   const directoryPath = artifactDirectory(path ?? artifact.path);
   const directory = artifact.kind === "directory";
+  const localVideo = local && !directory && fileTypeInfo(path ?? artifact.path).type === "video";
   const fileRef = path
     ? { ...fileReferenceAttributes({ path, line: null, column: null }), "data-file-directory": directory ? "true" : undefined }
     : {};
   const openFile = () => {
     if (path) onOpenFile({ path, line: null, column: null });
+  };
+  const playExternally = () => {
+    if (!path) return;
+    void openLocalFile(path, workspacePath).catch((cause) => {
+      onError(`无法使用系统播放器打开：${cause instanceof Error ? cause.message : String(cause)}`);
+    });
   };
   const reveal = () => {
     if (!path) return;
@@ -175,7 +184,7 @@ export function ArtifactCard(props: {
         </span>
         <span className="artifact-card-format">{fileType.label}</span>
       </div>
-      <div className="artifact-item" title={path ?? artifact.path}>
+      <div className={`artifact-item${localVideo ? " local-video" : ""}`} title={path ?? artifact.path}>
         <div className="artifact-file">
           <span className={`artifact-file-icon is-${fileType.type}`} aria-hidden="true">
             <Icon size={20} />
@@ -204,6 +213,18 @@ export function ArtifactCard(props: {
           </div>
         </div>
         <div className="artifact-actions">
+          {localVideo && (
+            <>
+              <button type="button" className="artifact-preview" disabled={!path} onClick={reveal}>
+                <FolderOpen size={14} aria-hidden="true" />
+                打开所在文件夹
+              </button>
+              <button type="button" className="artifact-preview" disabled={!path} onClick={playExternally}>
+                <Play size={14} aria-hidden="true" />
+                系统播放
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="artifact-preview"
@@ -214,7 +235,7 @@ export function ArtifactCard(props: {
             <Eye size={14} aria-hidden="true" />
             预览
           </button>
-          {local && (
+          {local && !localVideo && (
             <button
               type="button"
               className="icon-button"

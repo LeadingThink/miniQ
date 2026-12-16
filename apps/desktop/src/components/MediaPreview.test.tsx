@@ -11,6 +11,19 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("plays the local stream directly and offers system playback on decoder failure", () => {
+  const url = "http://127.0.0.1:1234/clip/video";
+  const onError = vi.fn();
+  render(<BlobPreview localVideoUrl={url} kind="video" mimeType="video/mp4" label="clip" onError={onError} />);
+  const video = screen.getByLabelText("clip") as HTMLVideoElement;
+  expect(video.src).toBe(url);
+  expect(video.controls).toBe(true);
+  expect(video.autoplay).toBe(false);
+  fireEvent.error(video);
+  expect(onError).toHaveBeenCalledWith(expect.stringContaining("系统播放器"));
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
 it("does not recreate media when the parent's error callback changes", () => {
   const view = render(
     <BlobPreview

@@ -3,16 +3,17 @@ import { isTauriRuntime } from "./runtime";
 import { readRemoteFile, type FileReadOptions } from "./remoteFiles";
 import { errorMessage } from "./errorMessage";
 import { throwIfAborted } from "./abortSignal";
+import { fileTypeInfo } from "./fileTypes";
 
 const NAMED_FILES = /^(?:Dockerfile|Makefile|README|LICENSE|CHANGELOG)(?:\.[A-Za-z0-9]+)?$/i;
 const URL_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const WINDOWS_DRIVE = /^[A-Za-z]:[\\/]/;
 const FILE_EXTENSIONS = new Set([
-  "7z", "aab", "apk", "bash", "bat", "bmp", "c", "cc", "cjs", "conf",
+  "7z", "aab", "apk", "avi", "bash", "bat", "bmp", "c", "cc", "cjs", "conf",
   "cpp", "cs", "css", "csv", "doc", "docx", "dps", "env", "et", "fish", "gif", "go",
   "gz", "h", "heic", "heif", "hpp", "htm", "html", "ico", "ini", "ipa", "jar", "java",
   "jpeg", "jpg", "jks", "js", "json", "jsonl", "jsx", "keystore", "kt",
-  "kts", "less", "lock", "log", "m4a", "markdown", "md", "mjs", "mov", "mp3",
+  "kts", "less", "lock", "log", "m4a", "m4v", "markdown", "md", "mjs", "mkv", "mov", "mp3",
   "mp4", "pdf", "php", "png", "ppt", "pptx", "ps1", "py", "pyi", "rar",
   "rb", "rs", "rst", "sass", "scss", "sh", "sql", "svelte", "svg", "swift",
   "tar", "tgz", "toml", "ts", "tsv", "tsx", "txt", "vue", "wasm", "wav",
@@ -75,6 +76,7 @@ export interface LocalFilePreview {
   dataBase64: string | null;
   /** Full binary documents use a Blob; callers must revoke object URLs. */
   blob?: Blob | null;
+  localVideoUrl?: string;
   remoteSource?: RemotePreviewSource;
   textPage?: { end: number; total: number; next?: () => Promise<LocalFilePreview> };
   size: number;
@@ -255,6 +257,25 @@ export async function readLocalFilePreview(
 ): Promise<LocalFilePreview> {
   if (!isTauriRuntime() || options.client?.mode === "remote") return readRemoteFile(path, options);
   const { invoke } = await import("@tauri-apps/api/core");
+  if (fileTypeInfo(path).type === "video") {
+    const { signal } = options;
+    if (!signal) throw new Error("视频预览需要可取消的读取请求");
+    throwIfAborted(signal);
+    const stream = await invoke<{ id: string; url: string; path: string; mimeType: string; size: number }>(
+      "open_video_preview", { path, workspacePath: workspacePath ?? "" },
+    );
+    const close = () => { void invoke("close_video_preview", { id: stream.id }).catch(() => {}); };
+    // The panel may have closed while the desktop was creating the stream.
+    if (signal.aborted) {
+      close();
+      throwIfAborted(signal);
+    }
+    signal.addEventListener("abort", close, { once: true });
+    return {
+      kind: "video", path: stream.path, mimeType: stream.mimeType, size: stream.size,
+      localVideoUrl: stream.url, dataBase64: null, content: null,
+    };
+  }
   return invoke<LocalFilePreview>("read_local_file_preview", { path, workspacePath: workspacePath ?? "" });
 }
 

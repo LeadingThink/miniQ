@@ -781,13 +781,14 @@ function PreviewPanelContent({
               onGoToLine={openGoToLine}
             />
           </Suspense>
-        ) : (preview.dataBase64 || preview.blob || preview.remoteSource) &&
+        ) : (preview.dataBase64 || preview.blob || preview.remoteSource || preview.localVideoUrl) &&
           preview.mimeType &&
           (preview.kind === "image" ||
             preview.kind === "audio" ||
             preview.kind === "video") ? (
           <BlobPreview
             key={`${path}:${renderAttempt}`}
+            localVideoUrl={preview.localVideoUrl}
             dataBase64={preview.dataBase64 ?? undefined} blob={preview.blob}
             remoteSource={preview.remoteSource}
             mimeType={preview.mimeType}

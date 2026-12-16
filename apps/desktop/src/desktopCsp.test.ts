@@ -34,5 +34,5 @@ it("allows renderer CSS and cloud history in packaged apps without relaxing scri
   expect(directives.get("connect-src")).toContain("https://back.zaiwenai.com");
   expect(directives.get("connect-src")).not.toContain("https:");
   expect(directives.get("img-src")).toContain("https:");
-  expect(directives.get("media-src")).toEqual(["blob:", "https://*.qiniucs.com"]);
+  expect(directives.get("media-src")).toEqual(["blob:", "https://*.qiniucs.com", "http://127.0.0.1:*"]);
 });

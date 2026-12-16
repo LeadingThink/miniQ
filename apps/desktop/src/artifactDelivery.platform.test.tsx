@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ArtifactDelivery } from "./components/ArtifactDelivery";
+import { FilePreviewPanel } from "./components/FilePreviewPanel";
+import { useFilePreview } from "./hooks/useFilePreview";
 import { Timeline } from "./components/Timeline";
 import { readRemoteFile } from "./remoteFiles";
 import { SessionFileAccess } from "./sessionFileAccess";
@@ -99,34 +101,44 @@ it.each(platforms)("preserves video playback permissions on %s", async (_platfor
     getUrl: "https://bucket.qiniucs.com/remote-files/r/clip", expiresAt: Date.now() + 60000,
     revision: "v1", size: 1, sha256: "a".repeat(64), transferId: "t", refresh: vi.fn(),
   };
-  const video = { path, kind: "video" as const, mimeType: "video/mp4", content: null, size: 1,
-    dataBase64: remote ? null : "AA==", ...(remote ? { remoteSource } : {}) };
-  native.invoke.mockResolvedValue(video);
-  vi.mocked(readRemoteFile).mockResolvedValue(video);
+  const url = "http://127.0.0.1:1234/stream/clip.mp4";
+  native.invoke.mockImplementation(async command => command === "local_path_kind" ? "file" :
+    { path, mimeType: "video/mp4", size: 1, id: "stream", url });
+  vi.mocked(readRemoteFile).mockResolvedValue({ path, kind: "video", mimeType: "video/mp4", content: null, size: 1,
+    dataBase64: null, remoteSource });
+  function Delivery() {
+    const preview = useFilePreview(workspacePath, "s", undefined, client);
+    return <>
+      <ArtifactDelivery artifact={{ id: "video", sessionId: "s", path: "clip.mp4", kind: "video", title: "视频", createdAt: "2026-12-15" }}
+        workspacePath={workspacePath} onOpenFile={preview.openFile} onError={() => {}} />
+      {preview.state.open && <FilePreviewPanel preview={preview.state} workspacePath={workspacePath} workspacePaths={[]}
+        onOpenFile={preview.openFile} onClose={preview.close} onRetry={preview.reopen} onSaveText={preview.saveText} />}
+    </>;
+  }
   const view = render(<SessionFileAccess client={client} sessionId="s" workspacePath={workspacePath}>
-    <ArtifactDelivery artifact={{ id: "video", sessionId: "s", path: "clip.mp4", kind: "video", title: "视频", createdAt: "2026-12-15" }}
-      workspacePath={workspacePath} onOpenFile={() => {}} onError={() => {}} />
+    <Delivery />
   </SessionFileAccess>);
-  const thumbnail = await screen.findByLabelText("视频") as HTMLVideoElement;
-  expect(thumbnail.controls).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "放大查看 视频" }));
-  const player = within(screen.getByRole("dialog", { name: "视频" })).getByLabelText("视频") as HTMLVideoElement;
+  expect(native.invoke).not.toHaveBeenCalled();
+  expect(readRemoteFile).not.toHaveBeenCalled();
+  expect(document.querySelector("video")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "预览" }));
+  const player = await screen.findByLabelText("clip.mp4", { selector: "video" }) as HTMLVideoElement;
   expect(player.controls).toBe(true);
   expect(player.playsInline).toBe(true);
   expect(player.autoplay).toBe(false);
   expect(screen.getByRole("region", { name: "交付产物" })).toBeTruthy();
-  expect(Boolean(screen.queryByRole("button", { name: "在文件夹中显示 视频" }))).toBe(tauri && !remote);
+  expect(Boolean(screen.queryByRole("button", { name: "打开所在文件夹" }))).toBe(tauri && !remote);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
   if (remote) {
     expect(player.getAttribute("src")).toBe(remoteSource.getUrl);
     expect(readRemoteFile).toHaveBeenCalledWith(path, expect.objectContaining({ client, sessionId: "s", signal: expect.any(AbortSignal) }));
     expect(vi.mocked(readRemoteFile).mock.calls[0][1].download).toBeUndefined();
     expect(native.invoke).not.toHaveBeenCalled();
-    expect(URL.createObjectURL).not.toHaveBeenCalled();
   } else {
-    expect(native.invoke).toHaveBeenCalledExactlyOnceWith("read_local_file_preview", { path, workspacePath });
+    expect(native.invoke).toHaveBeenCalledWith("open_video_preview", { path, workspacePath });
     expect(readRemoteFile).not.toHaveBeenCalled();
-    expect(player.getAttribute("src")).toBe("blob:platform-media");
+    expect(player.getAttribute("src")).toBe(url);
     view.unmount();
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:platform-media");
+    expect(native.invoke).toHaveBeenCalledWith("close_video_preview", { id: "stream" });
   }
 });

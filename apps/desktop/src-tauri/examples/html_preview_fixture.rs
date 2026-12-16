@@ -21,12 +21,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         fixture.path().join("assets/logo.png"),
         include_bytes!("../icons/icon.png"),
     )?;
-    let previews = html_preview::HtmlPreviews::default();
+    let previews = html_preview::Previews::default();
     let handle = previews
-        .open(
+        .open_html(
             "index.html",
             fixture.path().to_str().ok_or("non-UTF8 fixture path")?,
-            &[],
             false,
         )
         .await?;

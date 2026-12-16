@@ -149,33 +149,24 @@ it("does not reread completed images while the next reply streams", async () => 
 const videoArtifact: Artifact = { ...artifact, id: "video", path: "/work/videos/train.mp4", kind: "video", title: "云海视频" };
 const videoReply: Message = { ...reply, content: "生成好了！[云海视频](videos/train.mp4)" };
 
-it.each(["registered", "linked", "both"])("opens %s video deliveries once and retains their file card", async (source) => {
-  read.mockResolvedValue({ kind: "video", mimeType: "video/mp4", dataBase64: "AA==", content: null });
-  render(timeline({ messages: source === "registered" ? [user] : [user, videoReply], artifacts: source === "linked" ? [] : [videoArtifact] }));
-  const title = source === "linked" ? "train.mp4" : videoArtifact.title;
-  const thumbnail = await screen.findByLabelText(title) as HTMLVideoElement;
-  expect(thumbnail.controls).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: `放大查看 ${title}` }));
-  const player = within(screen.getByRole("dialog", { name: title })).getByLabelText(title) as HTMLVideoElement;
-  expect(player.tagName).toBe("VIDEO");
-  expect(player.controls).toBe(true);
-  expect(document.querySelectorAll("video")).toHaveLength(1);
-  expect(screen.getAllByRole("region", { name: "交付产物" })).toHaveLength(1);
-  expect(read).toHaveBeenCalledOnce();
-  expect(read).toHaveBeenCalledWith(videoArtifact.path, "/work", expect.anything());
+it.each(["registered", "linked", "both"])("keeps %s video deliveries on demand", (source) => {
+  const onOpenFile = vi.fn();
+  render(timeline({ onOpenFile, messages: source === "registered" ? [user] : [user, videoReply], artifacts: source === "linked" ? [] : [videoArtifact] }));
+  const cards = screen.getAllByRole("region", { name: "交付产物" });
+  expect(cards).toHaveLength(1);
+  expect(read).not.toHaveBeenCalled();
+  expect(document.querySelector("video")).toBeNull();
+  fireEvent.click(within(cards[0]).getByRole("button", { name: "预览" }));
+  expect(onOpenFile).toHaveBeenCalledExactlyOnceWith({ path: videoArtifact.path, line: null, column: null });
 });
 
-it("preserves the video player and playback position while the next reply streams", async () => {
-  read.mockResolvedValue({ kind: "video", mimeType: "video/mp4", dataBase64: "AA==", content: null });
-  const artifacts = [videoArtifact];
-  const view = render(timeline({ messages: [user, videoReply], artifacts }));
-  fireEvent.click(await screen.findByRole("button", { name: `放大查看 ${videoArtifact.title}` }));
-  const player = within(screen.getByRole("dialog", { name: videoArtifact.title })).getByLabelText(videoArtifact.title) as HTMLVideoElement;
-  player.currentTime = 12;
-  const messages = [user, videoReply, { ...user, id: "u2", createdAt: "2026-12-15T00:00:03Z" }];
-  view.rerender(timeline({ messages, artifacts, busy: true, streamingText: "正在" }));
-  view.rerender(timeline({ messages, artifacts, busy: true, streamingText: "正在生成" }));
-  expect(within(screen.getByRole("dialog", { name: videoArtifact.title })).getByLabelText(videoArtifact.title)).toBe(player);
-  expect(player.currentTime).toBe(12);
-  expect(read).toHaveBeenCalledOnce();
+it("does not load three visible videos on session restore or while the next reply streams", () => {
+  const artifacts = ["three_views.mp4", "head.mp4", "left_wrist.mp4"].map(name => ({
+    ...videoArtifact, id: name, path: "/work/" + name, title: name,
+  }));
+  const view = render(timeline({ artifacts }));
+  expect(screen.getAllByRole("region", { name: "交付产物" })).toHaveLength(3);
+  view.rerender(timeline({ artifacts, busy: true, streamingText: "正在生成" }));
+  expect(read).not.toHaveBeenCalled();
+  expect(document.querySelector("video")).toBeNull();
 });

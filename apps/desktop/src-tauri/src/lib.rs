@@ -163,20 +163,42 @@ fn read_image_preview(path: String) -> Result<local_file::LocalImagePreview, Str
 
 #[tauri::command]
 async fn open_html_preview(
-    state: tauri::State<'_, html_preview::HtmlPreviews>,
+    state: tauri::State<'_, html_preview::Previews>,
     path: String,
     workspace_path: String,
     network: bool,
 ) -> Result<html_preview::PreviewHandle, String> {
-    state.open(&path, &workspace_path, network).await
+    state.open_html(&path, &workspace_path, network).await
 }
 
 #[tauri::command]
 fn close_html_preview(
-    state: tauri::State<'_, html_preview::HtmlPreviews>,
+    state: tauri::State<'_, html_preview::Previews>,
     id: String,
 ) -> Result<(), String> {
     state.close(&id)
+}
+
+#[tauri::command]
+async fn open_video_preview(
+    webview: tauri::Webview,
+    state: tauri::State<'_, html_preview::VideoPages>,
+    path: String,
+    workspace_path: String,
+) -> Result<html_preview::VideoPreviewHandle, String> {
+    state
+        .page(webview.label())?
+        .open_video(&path, &workspace_path)
+        .await
+}
+
+#[tauri::command]
+fn close_video_preview(
+    webview: tauri::Webview,
+    state: tauri::State<'_, html_preview::VideoPages>,
+    id: String,
+) -> Result<(), String> {
+    state.page(webview.label())?.close(&id)
 }
 
 #[tauri::command]
@@ -354,7 +376,8 @@ pub fn run() {
         .manage(DaemonState::default())
         .manage(KeepAwakeState::default())
         .manage(companion::CompanionState::default())
-        .manage(html_preview::HtmlPreviews::default())
+        .manage(html_preview::Previews::default())
+        .manage(html_preview::VideoPages::default())
         .manage(export_file::ExportedFiles::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -412,6 +435,8 @@ pub fn run() {
                 office_preview_capabilities,
                 open_html_preview,
                 close_html_preview,
+                open_video_preview,
+                close_video_preview,
                 read_image_preview,
                 save_pasted_file,
                 save_dragged_image,
@@ -459,7 +484,21 @@ pub fn run() {
             context_usage_overlay::prewarm(app.handle());
             Ok(())
         })
+        .on_page_load(|webview, payload| {
+            use tauri::Manager;
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                webview
+                    .state::<html_preview::VideoPages>()
+                    .unload(webview.label());
+            }
+        })
         .on_window_event(|window, event| {
+            use tauri::Manager;
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                window
+                    .state::<html_preview::VideoPages>()
+                    .unload(window.label());
+            }
             // Closing the window hides to tray; Quit exits from the tray menu.
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
