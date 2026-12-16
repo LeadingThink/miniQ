@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { RpcClient } from "../rpc";
 import type { Message, Session, Workspace } from "../types";
+import { relativeAge } from "../time";
 import { PALETTE_RECENT_KEY, SearchOverlay, type PaletteCommand } from "./Search";
 
 const workspace: Workspace = {
@@ -62,7 +63,10 @@ const activeOption = () => {
 };
 
 beforeEach(() => localStorage.clear());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it("is a labelled modal with commands and recent sessions when empty", () => {
   const { input } = setup();
@@ -158,7 +162,41 @@ it("shows an empty state for no matches and closes on Escape", () => {
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-it("searches message content through the daemon in a coarse-pointer WebView", async () => {
+it("pairs each message with its own project and message time even for identical session titles", async () => {
+  const second = { ...sessions[1], title: sessions[0].title, workspaceId: "w2" };
+  const createdAt = "2024-01-15T12:00:00Z";
+  const matches = [second, sessions[0]].map(({ id }) => ({
+    id: `msg-${id}`, sessionId: id, content: "部署说明", createdAt,
+  }));
+  const call = vi.fn().mockResolvedValue({ matches });
+  const { input, onSelectSession } = setup({
+    client: { call } as unknown as RpcClient,
+    sessions: [sessions[0], second],
+    workspaces: [workspace, { ...workspace, id: "w2", name: "Beta 项目" }],
+  });
+  fireEvent.change(input, { target: { value: "部署说明" } });
+  const rows = await screen.findAllByRole("option");
+  expect(rows.map((row) => row.querySelector(".search-result-meta")?.textContent)).toEqual([
+    `Beta 项目 · ${relativeAge(createdAt)}`,
+    `Alpha 项目 · ${relativeAge(createdAt)}`,
+  ]);
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(onSelectSession).toHaveBeenCalledWith(second.id);
+  expect(call).toHaveBeenCalledOnce();
+});
+
+it("keeps the timestamp without a separator when the project is missing", async () => {
+  const createdAt = "2024-01-15T12:00:00Z";
+  const call = vi.fn().mockResolvedValue({
+    matches: [{ id: "m1", sessionId: "s1", content: "部署说明", createdAt }],
+  });
+  const { input } = setup({ client: { call } as unknown as RpcClient, workspaces: [] });
+  fireEvent.change(input, { target: { value: "部署说明" } });
+  const row = await screen.findByRole("option");
+  expect(row.querySelector(".search-result-meta")?.textContent).toBe(relativeAge(createdAt));
+});
+
+it("shows the full project name and opens a message result in a coarse-pointer WebView", async () => {
   vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: true }));
   const match = {
     id: "m1",
@@ -167,11 +205,19 @@ it("searches message content through the daemon in a coarse-pointer WebView", as
     createdAt: "2024-03-02T00:00:00Z",
   } as Message;
   const call = vi.fn().mockResolvedValue({ matches: [match] });
-  const { input } = setup({ client: { call } as unknown as RpcClient });
+  const name = "远程电脑上的企业路演宣传视频最终完整版";
+  const { input, onSelectSession } = setup({
+    client: { call, mode: "remote" } as unknown as RpcClient,
+    workspaces: [{ ...workspace, name }],
+  });
 
   fireEvent.change(input, { target: { value: "部署说明" } });
 
   await waitFor(() => expect(call).toHaveBeenCalledWith("session.search", { query: "部署说明", limit: 10 }));
   expect(screen.getByText("消息内容")).toBeTruthy();
   expect(screen.getByText(/远程手机也能找到这段部署说明/)).toBeTruthy();
+  const row = screen.getByRole("option");
+  expect(within(row).getByTitle(name).textContent).toBe(name);
+  fireEvent.click(row);
+  expect(onSelectSession).toHaveBeenCalledWith(match.sessionId);
 });

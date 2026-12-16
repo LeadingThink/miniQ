@@ -131,6 +131,7 @@ interface PaletteEntry {
   subtitle?: ReactNode;
   icon: ReactNode;
   shortcut?: string;
+  project?: string;
   meta?: string;
   kind: "command" | "session" | "project" | "content";
   run: () => void;
@@ -154,8 +155,10 @@ export function SearchOverlay(props: {
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const q = query.trim();
-  const workspaceName = (id: string) => props.workspaces.find((w) => w.id === id)?.name ?? "";
-  const sessionTitle = (id: string) => props.sessions.find((s) => s.id === id)?.title ?? "会话";
+  const workspaceNames = useMemo(
+    () => new Map(props.workspaces.map((workspace) => [workspace.id, workspace.name])),
+    [props.workspaces],
+  );
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const byRecency = (a: Session, b: Session) => b.updatedAt.localeCompare(a.updatedAt);
@@ -184,7 +187,8 @@ export function SearchOverlay(props: {
       title: session.title,
       indices,
       icon: <MessageSquare size={14} aria-hidden="true" />,
-      meta: [workspaceName(session.workspaceId), relativeAge(session.updatedAt)].filter(Boolean).join(" · "),
+      project: workspaceNames.get(session.workspaceId),
+      meta: relativeAge(session.updatedAt),
       kind: "session",
       run: () => props.onSelectSession(session.id),
     });
@@ -264,7 +268,7 @@ export function SearchOverlay(props: {
       ),
       ...ranked(
         props.sessions.filter((session) => !session.archived || session.title.toLowerCase().includes(q.toLowerCase())),
-        (session) => [session.title, workspaceName(session.workspaceId)],
+        (session) => [session.title, workspaceNames.get(session.workspaceId) ?? ""],
       )
         .slice(0, SESSION_LIMIT)
         .map((hit) => sessionEntry(hit.item, "会话", hit.indices)),
@@ -272,8 +276,7 @@ export function SearchOverlay(props: {
         .map((hit) => projectEntry(hit.item, "项目", hit.indices))
         .filter((entry): entry is PaletteEntry => entry !== null),
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, recent, props.commands, props.sessions, props.workspaces, props.onSelectWorkspace]);
+  }, [q, recent, props.commands, props.sessions, props.workspaces, props.onSelectSession, props.onSelectWorkspace, workspaceNames]);
 
   // Content matches exclude sessions already shown as title matches.
   const contentSearch = useContentSearch(props.client, q);
@@ -281,20 +284,23 @@ export function SearchOverlay(props: {
     const shown = new Set(entries.filter((entry) => entry.kind === "session").map((entry) => entry.key.slice(8)));
     const content = contentSearch.matches
       .filter((message) => !shown.has(message.sessionId))
-      .map<PaletteEntry>((message) => ({
-        key: `content:${message.id}`,
-        section: "消息内容",
-        title: sessionTitle(message.sessionId),
-        indices: [],
-        subtitle: matchSnippet(message.content, q),
-        icon: <FileSearch size={14} aria-hidden="true" />,
-        meta: relativeAge(message.createdAt),
-        kind: "content",
-        run: () => props.onSelectSession(message.sessionId),
-      }));
+      .map<PaletteEntry>((message) => {
+        const session = props.sessions.find((candidate) => candidate.id === message.sessionId);
+        return {
+          key: `content:${message.id}`,
+          section: "消息内容",
+          title: session?.title ?? "会话",
+          indices: [],
+          subtitle: matchSnippet(message.content, q),
+          icon: <FileSearch size={14} aria-hidden="true" />,
+          project: session && workspaceNames.get(session.workspaceId),
+          meta: relativeAge(message.createdAt),
+          kind: "content",
+          run: () => props.onSelectSession(message.sessionId),
+        };
+      });
     return [...entries, ...content];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entries, contentSearch.matches]);
+  }, [entries, contentSearch.matches, props.sessions, props.onSelectSession, workspaceNames, q]);
 
   const activate = (entry: PaletteEntry) => {
     if (entry.kind !== "content") rememberRecent(entry.key);
@@ -451,7 +457,13 @@ function PaletteRow(props: {
           )}
           {entry.subtitle && <span className="search-snippet">{entry.subtitle}</span>}
         </span>
-        {entry.meta && <span className="search-result-meta">{entry.meta}</span>}
+        {(entry.project || entry.meta) && (
+          <span className="search-result-meta">
+            {entry.project && <span className="search-result-project" title={entry.project}>{entry.project}</span>}
+            {entry.project && entry.meta && " · "}
+            {entry.meta}
+          </span>
+        )}
         {entry.shortcut && <kbd className="ui-kbd palette-shortcut">{entry.shortcut}</kbd>}
       </button>
     </>

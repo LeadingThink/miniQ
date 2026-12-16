@@ -251,10 +251,19 @@
   min-width: 0;
 }
 
+.search-result.content .search-result-title > span:first-child,
+.search-result-project,
 .search-snippet {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.search-result.content .search-result-title > span:first-child {
+  max-width: 60%;
+}
+
+.search-snippet {
   color: var(--text-dim);
   font-size: var(--font-footnote);
 }
@@ -272,6 +281,12 @@
   flex: none;
   font-size: var(--font-footnote);
   color: var(--text-dim);
+}
+
+.search-result:is(.session, .content) .search-result-meta {
+  display: flex;
+  max-width: 45%;
+  white-space: pre;
 }
 
 /* ---- full pages inside the main sheet (e.g. 已安排) ---- */
