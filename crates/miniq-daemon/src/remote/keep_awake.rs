@@ -185,9 +185,8 @@ fn start_helper() -> std::io::Result<Child> {
 mod tests {
     use super::*;
 
-    fn settings(enabled: bool, key: &str) -> DaemonSettings {
+    fn settings(key: &str) -> DaemonSettings {
         let mut settings = DaemonSettings::default();
-        settings.remote_access.enabled = enabled;
         if !key.is_empty() {
             settings.provider = Some(
                 serde_json::from_value(serde_json::json!({
@@ -203,10 +202,12 @@ mod tests {
 
     #[test]
     fn only_holds_while_a_relay_connection_is_wanted() {
-        assert!(wants_keep_awake(&settings(true, "sk-test")));
-        assert!(!wants_keep_awake(&settings(false, "sk-test")));
-        assert!(!wants_keep_awake(&settings(true, "")));
-        assert!(!wants_keep_awake(&settings(true, "   ")));
+        assert!(!wants_keep_awake(&settings("")));
+        assert!(!wants_keep_awake(&settings("   ")));
+        let mut configured = settings("sk-test");
+        assert!(wants_keep_awake(&configured));
+        configured.remote_access.enabled = false;
+        assert!(!wants_keep_awake(&configured));
     }
 
     #[cfg(unix)]

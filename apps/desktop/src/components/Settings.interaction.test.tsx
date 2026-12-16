@@ -34,6 +34,21 @@ afterEach(() => {
 });
 
 describe("appearance settings integration", () => {
+  it("does not overwrite remote access when settings could not be read", async () => {
+    call.mockImplementation((method: string) => {
+      if (method === "settings.get") return Promise.reject(new Error("offline"));
+      return Promise.resolve(method === "settings.models" ? { models: ["test"] } : settings);
+    });
+    render(<Fixture />);
+    await screen.findByText(/读取设置失败/);
+    expect(screen.queryByRole("switch", { name: "允许远程连接" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/在问 API Key/), { target: { value: "sk-first-run" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存并返回" }));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("settings.update", {
+      provider: expect.any(Object),
+    }));
+  });
+
   it("changes remote access from the labelled switch and saves only on submit", async () => {
     render(<Fixture />);
     const toggle = await screen.findByRole("switch", { name: "允许远程连接" });
@@ -211,11 +226,23 @@ describe("appearance settings integration", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("defaults first-time setup to Zaiwen and requires only an API key", async () => {
-    const empty = { ...settings, provider: null };
+  it.each([true, false])("defaults to Zaiwen and saves the first API key with remote access enabled=%s", async (enabled) => {
+    const empty = {
+      ...settings,
+      provider: null,
+      remoteAccess: { ...settings.remoteAccess, enabled: true },
+      remoteStatus: { ...settings.remoteStatus, state: "waiting_for_key" },
+    };
     call.mockImplementation((method: string) => Promise.resolve(method === "settings.get" ? empty : method === "settings.models" ? { models: [] } : settings));
     render(<Fixture />);
-    await waitFor(() => expect((screen.getByLabelText(/服务地址/) as HTMLInputElement).value).toBe(ZAIWEN_API_BASE_URL));
+    await screen.findByText("等待 API Key");
+    expect((screen.getByLabelText(/服务地址/) as HTMLInputElement).value).toBe(ZAIWEN_API_BASE_URL);
+    const toggle = screen.getByRole("switch", { name: "允许远程连接" });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    if (!enabled) {
+      fireEvent.click(toggle);
+      expect(screen.queryByLabelText("设备名称")).toBeNull();
+    }
     const save = screen.getByRole("button", { name: "保存并返回" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/在问 API Key/), { target: { value: "sk-first-run" } });
@@ -223,7 +250,7 @@ describe("appearance settings integration", () => {
     fireEvent.click(save);
     await waitFor(() => expect(call).toHaveBeenCalledWith("settings.update", {
       provider: { baseUrl: ZAIWEN_API_BASE_URL, model: DEFAULT_PROVIDER_MODEL, apiProtocol: "auto", apiKey: "sk-first-run" },
-      remoteAccess: { enabled: false, relayUrl: DEFAULT_RELAY_URL, deviceName: "desktop" },
+      remoteAccess: { enabled, relayUrl: DEFAULT_RELAY_URL, deviceName: "desktop" },
     }));
   });
 

@@ -103,7 +103,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [remoteEnabled, setRemoteEnabled] = useState(false);
+  const [remoteEnabled, setRemoteEnabled] = useState<boolean | null>(null);
   const [deviceName, setDeviceName] = useState("我的电脑");
   const [remoteStatus, setRemoteStatus] = useState<SettingsView["remoteStatus"] | null>(null);
   const [remoteKeyDraft, setRemoteKeyDraft] = useState("");
@@ -228,11 +228,13 @@ export function SettingsPanel(props: SettingsPanelProps) {
         if (providerKeyChanged && apiKey.trim()) provider.apiKey = apiKey.trim();
         params.provider = provider;
       }
-      params.remoteAccess = {
-        enabled: remoteEnabled,
-        relayUrl: DEFAULT_RELAY_URL,
-        deviceName: deviceName.trim(),
-      };
+      if (remoteEnabled !== null) {
+        params.remoteAccess = {
+          enabled: remoteEnabled,
+          relayUrl: DEFAULT_RELAY_URL,
+          deviceName: deviceName.trim(),
+        };
+      }
       if (turnEndedCommand.trim() !== initialTurnEndedCommand.trim()) {
         params.turnEndedCommand = turnEndedCommand.trim() || null;
       }
@@ -524,16 +526,18 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     <span>移动端与远程桌面</span>
                   </div>
                   <p className="settings-section-description">
-                    开启后，使用同一个 API Key 可在手机上查看并控制这台电脑的 miniQ。
+                    默认开启。使用同一个 API Key 可在手机上查看并控制这台电脑的 miniQ。
                   </p>
                 </div>
-                <SettingsToggle
-                  label="允许远程连接"
-                  description="daemon 主动连接 relay，无需暴露本机端口。开启期间电脑不会闲置休眠（屏幕仍会熄灭），合盖或手动休眠后手机将无法连接。"
-                  checked={remoteEnabled}
-                  disabled={loading || saving}
-                  onChange={setRemoteEnabled}
-                />
+                {remoteEnabled !== null && (
+                  <SettingsToggle
+                    label="允许远程连接"
+                    description="daemon 主动连接 relay，无需暴露本机端口。支持防休眠的系统会阻止电脑闲置休眠（屏幕仍会熄灭），合盖或手动休眠后手机将无法连接。"
+                    checked={remoteEnabled}
+                    disabled={loading || saving}
+                    onChange={setRemoteEnabled}
+                  />
+                )}
                 {remoteEnabled && (
                   <>
                     <label>

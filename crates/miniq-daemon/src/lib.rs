@@ -201,10 +201,23 @@ mod tests {
     }
 
     #[test]
-    fn missing_settings_file_is_not_an_error() {
+    fn remote_access_defaults_on_until_explicitly_disabled() {
         let directory = tempfile::tempdir().unwrap();
-        let (_, failure) = load_settings_checked(&directory.path().join("settings.json"));
+        let path = directory.path().join("settings.json");
+        let (settings, failure) = load_settings_checked(&path);
         assert!(failure.is_none());
+        assert!(settings.remote_access.enabled);
+
+        for raw in [r#"{}"#, r#"{"remoteAccess":{"deviceName":"Desk"}}"#] {
+            std::fs::write(&path, raw).unwrap();
+            let (mut settings, failure) = load_settings_checked(&path);
+            assert!(failure.is_none());
+            assert!(settings.remote_access.enabled);
+
+            settings.remote_access.enabled = false;
+            settings.save(&path).unwrap();
+            assert!(!load_settings(&path).remote_access.enabled);
+        }
     }
 
     #[test]

@@ -39,7 +39,7 @@ const MAX_SEEN_NONCES: usize = 2_048;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteAccessSettings {
-    #[serde(default)]
+    #[serde(default = "default_enabled")]
     pub enabled: bool,
     #[serde(default = "default_relay_url")]
     pub relay_url: String,
@@ -52,7 +52,7 @@ pub struct RemoteAccessSettings {
 impl Default for RemoteAccessSettings {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: default_enabled(),
             relay_url: default_relay_url(),
             device_name: default_device_name(),
             device_id: new_device_id(),
@@ -68,6 +68,10 @@ impl RemoteAccessSettings {
         self.device_id = new_device_id();
         true
     }
+}
+
+const fn default_enabled() -> bool {
+    true
 }
 
 fn default_relay_url() -> String {

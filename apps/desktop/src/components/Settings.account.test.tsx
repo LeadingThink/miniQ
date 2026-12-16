@@ -33,11 +33,12 @@ it("fills the account key, switches to the account service and submits it only o
     provider: { baseUrl: ZAIWEN_API_BASE_URL, model: DEFAULT_PROVIDER_MODEL, apiProtocol: "auto", apiKey: "sk-account-fixture" },
   })));
 });
-it("does not offer desktop account login or read the provider secret from remote mode", async () => {
+it("keeps account login, the provider secret and the remote access switch local to the desktop", async () => {
   const call = vi.fn(async () => ({ provider: null, remoteAccess: { enabled: true, deviceName: "desktop" } }));
   render(<SettingsPanel client={{ mode: "remote", call } as unknown as RpcClient} theme="jade"
     onThemeChange={() => {}} onClose={() => {}} initialTab="services" />);
   await waitFor(() => expect(call).toHaveBeenCalledWith("settings.get"));
   expect(screen.queryByRole("button", { name: "使用在问账户登录" })).toBeNull();
+  expect(screen.queryByRole("switch", { name: "允许远程连接" })).toBeNull();
   expect(call).not.toHaveBeenCalledWith("settings.providerKey");
 });

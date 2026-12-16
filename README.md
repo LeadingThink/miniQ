@@ -71,7 +71,7 @@ cd apps/desktop; npx tauri build
 
 ## 手机与平板
 
-iPhone / iPad 正式版已在 [App Store 上架](https://apps.apple.com/cn/app/miniq/id6811485613)，需要 iOS / iPadOS 15 或更高版本。手机端可独立问答，也可远程查看和继续电脑上的任务。使用远程功能时，在电脑 miniQ 的「设置 → 服务与远程」开启「允许远程连接」，两端使用同一个在问 API Key，电脑保持联网且未休眠。
+iPhone / iPad 正式版已在 [App Store 上架](https://apps.apple.com/cn/app/miniq/id6811485613)，需要 iOS / iPadOS 15 或更高版本。手机端可独立问答，也可远程查看和继续电脑上的任务。电脑端「设置 → 服务与远程 → 允许远程连接」默认开启，已保存的关闭状态会保留。连接时两端使用同一个在问 API Key，电脑保持联网且未休眠。
 
 终端版在所安装的电脑或服务器上执行任务；手机端连接这些电脑上的 miniQ，不在 iPhone / iPad 上安装终端命令或执行电脑工具。
 
