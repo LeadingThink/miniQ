@@ -185,3 +185,35 @@ async fn catalog_details_supply_reasoning_efforts_for_namespaced_models() {
     assert_eq!(capabilities.max_context_tokens, Some(300_144));
     assert_eq!(capabilities.max_output_tokens, Some(128_000));
 }
+
+#[test]
+fn gpt_models_prefer_supported_responses_over_anthropic_translation() {
+    let capabilities = ModelCapabilities {
+        preferred_api_protocol: Some(ApiProtocol::AnthropicMessages),
+        supported_api_protocols: Some(vec![
+            ApiProtocol::ChatCompletions,
+            ApiProtocol::Responses,
+            ApiProtocol::AnthropicMessages,
+        ]),
+        ..Default::default()
+    };
+    assert_eq!(
+        select_auto_protocol(infer_protocol("gpt-6.3-astra"), &capabilities),
+        ApiProtocol::Responses
+    );
+    // Genuine Claude models remain on Anthropic Messages.
+    assert_eq!(
+        select_auto_protocol(infer_protocol("claude-opus-5-5"), &capabilities),
+        ApiProtocol::AnthropicMessages
+    );
+    // If a gateway does not advertise Responses support, honor its preference.
+    let anthropic_only = ModelCapabilities {
+        preferred_api_protocol: Some(ApiProtocol::AnthropicMessages),
+        supported_api_protocols: Some(vec![ApiProtocol::AnthropicMessages]),
+        ..Default::default()
+    };
+    assert_eq!(
+        select_auto_protocol(infer_protocol("gpt-6.3-astra"), &anthropic_only),
+        ApiProtocol::AnthropicMessages
+    );
+}

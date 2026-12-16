@@ -71,11 +71,37 @@ impl ConfiguredProvider {
 
     async fn resolve_auto_protocol(&self) -> Result<ApiProtocol, ProviderError> {
         let inferred = infer_protocol(&self.config.model);
-        Ok(self
-            .model_capabilities()
-            .await
-            .preferred_api_protocol
-            .unwrap_or(inferred))
+        let capabilities = self.model_capabilities().await;
+        Ok(select_auto_protocol(inferred, &capabilities))
+    }
+
+    async fn audio_capable_protocol(
+        &self,
+        current: ApiProtocol,
+        request: &CompletionRequest,
+    ) -> ApiProtocol {
+        if self.config.api_protocol != ApiProtocol::Auto
+            || current != ApiProtocol::AnthropicMessages
+            || !request
+                .messages
+                .iter()
+                .any(|message| !message.audios.is_empty())
+        {
+            return current;
+        }
+        let Some(supported) = self.model_capabilities().await.supported_api_protocols else {
+            return current;
+        };
+        let inferred = infer_protocol(&self.config.model);
+        if inferred == ApiProtocol::Responses && supported.contains(&ApiProtocol::Responses) {
+            ApiProtocol::Responses
+        } else if supported.contains(&ApiProtocol::ChatCompletions) {
+            ApiProtocol::ChatCompletions
+        } else if supported.contains(&ApiProtocol::Responses) {
+            ApiProtocol::Responses
+        } else {
+            current
+        }
     }
 
     async fn model_capabilities(&self) -> ModelCapabilities {
@@ -294,6 +320,23 @@ pub fn infer_protocol(model: &str) -> ApiProtocol {
     }
 }
 
+fn select_auto_protocol(inferred: ApiProtocol, capabilities: &ModelCapabilities) -> ApiProtocol {
+    let preferred = capabilities.preferred_api_protocol;
+    // OpenAI Responses-native models lose native input_audio, reasoning replay,
+    // and multimodal tool outputs when routed through an Anthropic translation
+    // shim. Prefer native Responses whenever the gateway explicitly supports it.
+    if inferred == ApiProtocol::Responses
+        && preferred == Some(ApiProtocol::AnthropicMessages)
+        && capabilities
+            .supported_api_protocols
+            .as_ref()
+            .is_some_and(|protocols| protocols.contains(&ApiProtocol::Responses))
+    {
+        return ApiProtocol::Responses;
+    }
+    preferred.unwrap_or(inferred)
+}
+
 fn extract_protocol(payload: &Value) -> Option<ApiProtocol> {
     payload
         .pointer("/data/preferred_api_protocol")
@@ -372,7 +415,9 @@ impl ModelProvider for ConfiguredProvider {
         &self,
         mut request: CompletionRequest,
     ) -> Result<DeltaStream, ProviderError> {
-        let protocol = self.protocol().await?;
+        let protocol = self
+            .audio_capable_protocol(self.protocol().await?, &request)
+            .await;
         request.max_output_tokens = self
             .effective_output_tokens(protocol, request.max_output_tokens)
             .await;

@@ -163,3 +163,78 @@ async fn explicit_protocol_does_not_fallback_on_oneapi_route_404() {
     assert!(error.is_protocol_route_not_found());
     assert_eq!(paths.lock().unwrap().as_slice(), ["/v1/responses"]);
 }
+
+#[tokio::test]
+async fn audio_request_routes_around_anthropic_preference_when_chat_or_responses_supported() {
+    let paths = Arc::new(Mutex::new(Vec::new()));
+    let chat_paths = paths.clone();
+    let app = Router::new()
+        .route(
+            "/v1/models/{model}",
+            get(|| async {
+                Json(json!({
+                    "data": {
+                        "preferred_api_protocol": "anthropic_messages",
+                        "supported_api_protocols": ["anthropic_messages", "chat_completions"]
+                    }
+                }))
+            }),
+        )
+        .route(
+            "/v1/chat/completions",
+            post(move |body: Bytes| {
+                let paths = chat_paths.clone();
+                async move {
+                    let parsed: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    let has_audio = parsed.to_string().contains("\"input_audio\"");
+                    paths
+                        .lock()
+                        .unwrap()
+                        .push(if has_audio { "chat:audio" } else { "chat:no-audio" });
+                    let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"heard\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+                    Response::builder()
+                        .header("content-type", "text/event-stream")
+                        .body(Body::from(sse))
+                        .unwrap()
+                }
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("tone.wav");
+    std::fs::write(&wav, b"RIFFmockwav").unwrap();
+    let mut user = ChatMessage::user("listen");
+    user.audios.push(crate::ChatAudio {
+        path: wav.to_string_lossy().into_owned(),
+        mime_type: "audio/wav".into(),
+        format: "wav".into(),
+        label: Some("Audio samples".into()),
+    });
+
+    let provider = ConfiguredProvider::new(ProviderConfig {
+        base_url: format!("http://{address}/v1"),
+        api_key: "test-key".into(),
+        model: "custom-multimodal".into(),
+        api_protocol: ApiProtocol::Auto,
+        reasoning_effort: None,
+    });
+    let deltas = provider
+        .stream_complete(CompletionRequest {
+            context_compact_threshold: None,
+            trace: Default::default(),
+            messages: vec![user],
+            tools: Vec::new(),
+            temperature: None,
+            max_output_tokens: Some(64),
+        })
+        .await
+        .unwrap()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert!(deltas.contains(&ChatDelta::Text("heard".into())));
+    assert_eq!(paths.lock().unwrap().as_slice(), ["chat:audio"]);
+}
