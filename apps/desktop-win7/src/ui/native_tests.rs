@@ -118,6 +118,7 @@ fn interaction_native_send_receipt_survives_refresh_and_preserves_input() {
                     response["result"] = match request["method"].as_str().unwrap() {
                         "session.list" => json!({"sessions":[]}),
                         "settings.get" | "session.modelGet" => json!({}),
+                        "session.approval.get" => json!({"effective":"auto"}),
                         "session.open" => {
                             json!({"messages":[],"session":{"id":"a","status":"idle"}})
                         }
