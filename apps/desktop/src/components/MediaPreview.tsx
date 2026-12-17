@@ -1,13 +1,10 @@
 import type { RemotePreviewSource } from "../remoteTransfer";
-import { Maximize, Scan, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { decodeBase64 } from "../previewBinary";
 import "./MediaPreview.css";
-import {
-  usePreviewCache,
-  usePreviewScroll,
-  usePreviewValue,
-} from "../previewViewState";
+import { usePreviewCache } from "../previewViewState";
+import { useImageView } from "../hooks/useImageView";
 
 type Props = {
   dataBase64?: string;
@@ -123,84 +120,15 @@ export function ImageInspector({
   onError: Props["onError"];
   intrinsicSize?: { width: number; height: number };
 }) {
-  const [mode, setMode] = usePreviewValue<"fit" | "zoom">("imageMode", "fit");
-  const [zoom, setZoom] = usePreviewValue("imageZoom", 100);
-  const [dimensions, setDimensions] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
-  const scroll = usePreviewScroll<HTMLDivElement>("image", Boolean(dimensions));
-  const updateZoom = (value: number) => {
-    setZoom(Math.max(25, Math.min(400, value)));
-    setMode("zoom");
-  };
+  const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
+  const { view, viewport, fitting, minZoom, maxZoom, zoomTo, reset } = useImageView(dimensions);
+  const { zoom, x, y } = view;
+  const size = dimensions ? `${dimensions.width} × ${dimensions.height} px` : "";
   return (
-    <div className="media-inspector">
+    <div className="media-inspector image-inspector">
       <div
-        className="media-inspector-controls"
-        role="group"
-        aria-label="图片显示"
-      >
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="适配图片"
-          title="适配图片"
-          aria-pressed={mode === "fit"}
-          onClick={() => setMode("fit")}
-        >
-          <Maximize size={16} />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="图片原始尺寸"
-          title="图片原始尺寸"
-          aria-pressed={mode === "zoom" && zoom === 100}
-          onClick={() => updateZoom(100)}
-        >
-          <Scan size={16} />
-        </button>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="缩小图片"
-          title="缩小图片"
-          disabled={!dimensions || (mode === "zoom" && zoom === 25)}
-          onClick={() => updateZoom(zoom - 25)}
-        >
-          <ZoomOut size={16} />
-        </button>
-        <input
-          type="range"
-          aria-label="图片缩放比例"
-          min={25}
-          max={400}
-          step={25}
-          value={zoom}
-          disabled={!dimensions}
-          onChange={(event) => updateZoom(Number(event.target.value))}
-        />
-        <button
-          type="button"
-          className="icon-button"
-          aria-label="放大图片"
-          title="放大图片"
-          disabled={!dimensions || (mode === "zoom" && zoom === 400)}
-          onClick={() => updateZoom(zoom + 25)}
-        >
-          <ZoomIn size={16} />
-        </button>
-        <output>{mode === "fit" ? "适配" : `${zoom}%`}</output>
-        {dimensions && (
-          <span>
-            {dimensions.width} × {dimensions.height} px
-          </span>
-        )}
-      </div>
-      <div
-        {...scroll}
-        className={`image-inspector-viewport ${mode}`}
+        {...viewport}
+        className={`image-inspector-viewport ${fitting ? "fit" : "zoom"}`}
         data-pinch-zoom="true"
         tabIndex={0}
         aria-label="图片画布"
@@ -209,24 +137,45 @@ export function ImageInspector({
           src={url}
           referrerPolicy="no-referrer"
           alt={label || "图片预览"}
-          style={
-            mode === "zoom" && dimensions
-              ? {
-                  width: (dimensions.width * zoom) / 100,
-                  height: (dimensions.height * zoom) / 100,
-                }
-              : undefined
-          }
-          onLoad={(event) =>
-            setDimensions(
-              intrinsicSize ?? {
-                width: event.currentTarget.naturalWidth,
-                height: event.currentTarget.naturalHeight,
-              },
-            )
-          }
+          draggable={false}
+          style={!fitting && dimensions ? {
+            width: (dimensions.width * zoom) / 100,
+            height: (dimensions.height * zoom) / 100,
+            transform: `translate(${x}px, ${y}px)`,
+          } : undefined}
+          onLoad={(event) => setDimensions(intrinsicSize ?? {
+            width: event.currentTarget.naturalWidth,
+            height: event.currentTarget.naturalHeight,
+          })}
           onError={() => onError("图片解码失败")}
         />
+      </div>
+      <div className="image-inspector-controls" role="group" aria-label="图片显示">
+        <span className="image-inspector-size">{size}</span>
+        <div className="image-inspector-zoom">
+          <button type="button" aria-label="缩小图片" title="缩小图片"
+            disabled={!dimensions || zoom <= minZoom} onClick={() => zoomTo(zoom / 1.25)}>
+            <Minus size={16} />
+          </button>
+          <input type="range" aria-label="图片缩放比例" min={minZoom} max={maxZoom}
+            step="any" value={zoom} disabled={!dimensions}
+            aria-valuetext={`${Math.round(zoom)}%`}
+            onChange={(event) => zoomTo(event.currentTarget.valueAsNumber)} />
+          <button type="button" aria-label="放大图片" title="放大图片"
+            disabled={!dimensions || zoom >= maxZoom} onClick={() => zoomTo(zoom * 1.25)}>
+            <Plus size={16} />
+          </button>
+          <output title={size}>{dimensions ? `${Math.round(zoom)}%` : "—"}</output>
+          <button type="button" aria-label="图片原始尺寸" title="图片原始尺寸"
+            disabled={!dimensions} aria-pressed={!fitting && zoom === 100} onClick={() => zoomTo(100)}>
+            1:1
+          </button>
+          <button type="button" aria-label="适配图片" title="适配图片"
+            disabled={!dimensions} aria-pressed={fitting} onClick={reset}>
+            <Maximize size={14} />适配
+          </button>
+        </div>
+        <span className="image-inspector-hint">滚轮缩放 · 拖动平移</span>
       </div>
     </div>
   );

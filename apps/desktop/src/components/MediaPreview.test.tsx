@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { BlobPreview } from "./MediaPreview";
+import { BlobPreview, ImageInspector } from "./MediaPreview";
+import { PreviewViewProvider, PreviewViewStore } from "../previewViewState";
 import { Capacitor } from "@capacitor/core";
 
 beforeEach(() => {
@@ -9,7 +10,10 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => `blob:media-${++sequence}`);
   URL.revokeObjectURL = vi.fn();
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it("plays the local stream directly and offers system playback on decoder failure", () => {
   const url = "http://127.0.0.1:1234/clip/video";
@@ -75,6 +79,62 @@ it("fits images, displays real dimensions and supports native size and zoom", ()
   expect((image as HTMLImageElement).style.width).toBe("2400px");
   fireEvent.click(screen.getByRole("button", { name: "适配图片" }));
   expect((image as HTMLImageElement).style.width).toBe("");
+});
+
+it("keeps the cursor over the same detail when zooming in and out from a small fit scale", () => {
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private callback: (entries: { contentRect: DOMRect }[]) => void) {}
+    observe() { this.callback([{ contentRect: new DOMRect(0, 0, 400, 300) }]); }
+    disconnect() {}
+  });
+  render(<ImageInspector url="chart.png" label="chart" onError={vi.fn()}
+    intrinsicSize={{ width: 2000, height: 1000 }} />);
+  const image = screen.getByRole("img");
+  const canvas = screen.getByLabelText("图片画布");
+  canvas.getBoundingClientRect = () => new DOMRect(600, 100, 424, 324);
+  fireEvent.load(image);
+  expect(screen.getByText("20%")).toBeTruthy();
+  // The target is 3/4 across the fitted image, 1/4 down, in a side panel.
+  const pointer = { clientX: 912, clientY: 212, cancelable: true };
+  expect(fireEvent.wheel(canvas, { ...pointer, deltaY: -100 })).toBe(false);
+  const width = parseFloat(image.style.width);
+  expect(width).toBeGreaterThan(400);
+  expect(width).toBeLessThan(500);
+  const [dx, dy] = image.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
+  expect(812 + dx + width / 4).toBeCloseTo(pointer.clientX);
+  expect(262 + dy - parseFloat(image.style.height) / 4).toBeCloseTo(pointer.clientY);
+  fireEvent.wheel(canvas, { ...pointer, deltaY: 100 });
+  expect(parseFloat(image.style.width)).toBeCloseTo(400);
+  expect(fireEvent.wheel(screen.getByRole("slider"), { ...pointer, deltaY: 100 })).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "适配图片" }));
+  fireEvent.wheel(canvas, { ...pointer, clientY: 122, deltaY: -3, deltaMode: 1 });
+  expect(image.style.transform).toBe("translate(0px, 0px)");
+});
+
+it("restores zoom and pan per file and resets both when returning to fit", () => {
+  const store = new PreviewViewStore();
+  const preview = (path: string) => (
+    <PreviewViewProvider store={store} scope="session" path={path}>
+      <ImageInspector url={path} label={path} onError={vi.fn()} intrinsicSize={{ width: 1200, height: 900 }} />
+    </PreviewViewProvider>
+  );
+  const { rerender } = render(preview("a.png"));
+  const image = () => screen.getByRole("img");
+  fireEvent.load(image());
+  fireEvent.change(screen.getByRole("slider"), { target: { value: 200 } });
+  fireEvent.keyDown(screen.getByLabelText("图片画布"), { key: "ArrowRight" });
+  const position = image().style.transform;
+  expect(position).toContain("-40px");
+  rerender(preview("b.png"));
+  fireEvent.load(image());
+  expect(image().style.width).toBe("");
+  rerender(preview("a.png"));
+  fireEvent.load(image());
+  expect(image().style.width).toBe("2400px");
+  expect(image().style.transform).toBe(position);
+  fireEvent.doubleClick(image());
+  expect(image().style.width).toBe("");
+  expect(image().style.transform).toBe("");
 });
 
 it("releases replaced sources, resets image state and really retries decoding on remount", () => {
