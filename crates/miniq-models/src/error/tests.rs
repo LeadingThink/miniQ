@@ -126,6 +126,56 @@ fn stream_errors_preserve_codes_even_when_the_message_is_only_busy() {
 }
 
 #[test]
+fn unknown_midstream_errors_default_to_retryable() {
+    // https://github.com/LeadingThink/miniQ/issues/79 — HTTP 200 was already
+    // returned and the stream started, so an unrecognized mid-stream failure
+    // is almost always the upstream or network, not the request itself.
+    for error in [
+        json!({"message": "openai_error"}),
+        json!({"message": "openai_error", "type": "bad_response_status_code", "code": "bad_response_status_code"}),
+        json!({"type": "api_error", "message": "Internal server error"}),
+        json!({"type": "server_error", "message": "busy"}),
+        json!({"type": "server_error", "message": "content_filter service unavailable"}),
+        json!({"message": "524 timeout"}),
+        json!({"message": "503 Service Unavailable"}),
+        json!({}),
+        json!("something broke mid-stream"),
+    ] {
+        let classified = ProviderError::from_stream_error("provider stream error", &error);
+        assert!(
+            matches!(classified, ProviderError::Transient(_)),
+            "{error} should default to transient, got {classified:?}"
+        );
+        assert!(classified.is_retryable());
+    }
+}
+
+#[test]
+fn known_permanent_midstream_errors_still_fail_fast() {
+    for error in [
+        json!({"code": "model_not_found", "message": "The model does not exist"}),
+        json!({"type": "not_found_error", "message": "model not found"}),
+        json!({"code": "insufficient_quota"}),
+        json!({"type": "authentication_error", "message": "invalid api key"}),
+        json!({"type": "invalid_request_error", "message": "invalid tools"}),
+        json!({"message": "response incomplete: content_filter"}),
+        json!({"message": "refusal: blocked by safety system"}),
+        json!({"code": "image_content_policy_violation"}),
+        json!({"code": "invalid_prompt"}),
+        json!({"code": "image_file_not_found"}),
+        json!({"status": "NOT_FOUND"}),
+        json!({"type": "billing_error"}),
+    ] {
+        let classified = ProviderError::from_stream_error("provider stream error", &error);
+        assert!(
+            matches!(classified, ProviderError::InvalidResponse(_)),
+            "{error} should stay permanent, got {classified:?}"
+        );
+        assert!(!classified.is_retryable());
+    }
+}
+
+#[test]
 fn stream_read_failures_are_retryable() {
     for error in [
         json!({"type":"stream_read_error"}),
