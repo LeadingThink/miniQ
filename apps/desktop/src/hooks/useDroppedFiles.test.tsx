@@ -25,11 +25,12 @@ afterEach(cleanup);
 
 function Target(props: { name: string; onFiles: (name: string, paths: string[]) => void; onError?: () => void }) {
   const input = useRef<HTMLTextAreaElement>(null);
-  useDroppedFiles(input, (paths) => props.onFiles(props.name, paths), props.onError);
-  return <textarea aria-label={props.name} ref={input} />;
+  const surface = useRef<HTMLDivElement>(null);
+  useDroppedFiles(input, (paths) => props.onFiles(props.name, paths), props.onError, surface);
+  return <div ref={surface}><textarea aria-label={props.name} ref={input} /></div>;
 }
 
-const drop = (paths: string[]) => act(() => fake.drop!({ payload: { type: "drop", paths } }));
+const drop = (paths: string[], position?: { x: number; y: number }) => act(() => fake.drop!({ payload: { type: "drop", paths, position } }));
 
 it("keeps one native subscription while callbacks change and routes a drop to one composer", async () => {
   const onFiles = vi.fn();
@@ -52,6 +53,18 @@ it("never delivers a drop to a composer inside an inactive host", async () => {
   await vi.waitFor(() => expect(fake.drop).not.toBeNull());
   drop(["/work/report.pdf"]);
   expect(onFiles).toHaveBeenCalledExactlyOnceWith("visible", ["/work/report.pdf"]);
+});
+
+it("routes a native drop to the card under the pointer, including its attachment row", async () => {
+  const onFiles = vi.fn();
+  const view = render(<><Target name="main" onFiles={onFiles} /><Target name="side" onFiles={onFiles} /></>);
+  const main = view.getByRole("textbox", { name: "main" }).parentElement!;
+  const side = view.getByRole("textbox", { name: "side" }).parentElement!;
+  Object.defineProperty(main, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, right: 300, bottom: 200, width: 300, height: 200 }) });
+  Object.defineProperty(side, "getBoundingClientRect", { value: () => ({ left: 300, top: 0, right: 600, bottom: 200, width: 300, height: 200 }) });
+  await vi.waitFor(() => expect(fake.drop).not.toBeNull());
+  drop(["/work/side.pdf"], { x: 450, y: 180 });
+  expect(onFiles).toHaveBeenCalledExactlyOnceWith("side", ["/work/side.pdf"]);
 });
 
 it("saves an image dragged from a browser, which carries no file path", async () => {

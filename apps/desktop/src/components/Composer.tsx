@@ -59,6 +59,7 @@ import { useComposerUploads } from "../hooks/useComposerUploads";
 import type { RemoteUploadScope } from "../remoteTransfer";
 import { useTouchComposerInput } from "../hooks/useTouchComposerInput";
 import { useDroppedFiles } from "../hooks/useDroppedFiles";
+import { useFileDropZone } from "../hooks/useFileDropZone";
 import { usePastedInput } from "../hooks/usePastedInput";
 import { useAttachmentReads } from "../hooks/useAttachmentReads";
 import { parseBtwMessage } from "../sideConversation";
@@ -379,7 +380,7 @@ export function ComposerCard(props: {
     if (remoteHost) void uploadFiles({ paths: [...new Set(paths)] });
     else addAttachments(paths);
   };
-  useDroppedFiles(textareaRef, receiveDroppedFiles, props.onError);
+  useDroppedFiles(textareaRef, receiveDroppedFiles, props.onError, card);
 
   const pickFiles = async () => {
     if (remoteHost) {
@@ -421,6 +422,12 @@ export function ComposerCard(props: {
       );
     }
   };
+
+  const browserDropActive = useFileDropZone(
+    card,
+    (files) => void attachPastedFiles(files),
+    !isTauriRuntime() && props.attachmentsEnabled !== false,
+  );
 
   /** Removes a draft context chip and its placeholder. */
   const removePaste = (placeholder: string) => {
@@ -720,7 +727,7 @@ export function ComposerCard(props: {
   );
 
   return (
-    <div ref={card} className="composer-card">
+    <div ref={card} className={`composer-card${browserDropActive ? " is-file-drop-target" : ""}`}>
       {props.queueSlot}
       {props.chipSlot && <div className="composer-context">{contextControls}</div>}
       {remoteHost && (props.client?.mode === "remote" && remoteUploadScope ?

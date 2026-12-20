@@ -76,6 +76,7 @@ export function SideConversationPanel({ ref, client, open, workspace, sourceSess
   const conversationRef = useRef(conversation);
   conversationRef.current = conversation;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
   const contextFilesRef = useRef(contextFiles);
@@ -209,7 +210,7 @@ export function SideConversationPanel({ ref, client, open, workspace, sourceSess
     if (busyRef.current) return;
     setAttachments(uniquePaths(attachmentsRef.current, paths));
   };
-  useDroppedFiles(textareaRef, addAttachments, setError);
+  useDroppedFiles(textareaRef, addAttachments, setError, panelRef);
 
   const pickFiles = async () => {
     if (busy) return;
@@ -344,7 +345,7 @@ export function SideConversationPanel({ ref, client, open, workspace, sourceSess
   const workspacePath = sideSession?.workingDirectory ?? workspace?.path;
   return <SessionFileAccess client={client} sessionId={conversation.sessionId ?? sourceSessionId}
     workspacePath={workspacePath} workspacePaths={workspacePaths}>
-    <aside className="side-conversation" style={{ width, flexBasis: width }} aria-label="侧边聊天">
+    <aside ref={panelRef} className="side-conversation" style={{ width, flexBasis: width }} aria-label="侧边聊天">
     <WorkbenchResizer
       edge="left"
       label="调整侧边聊天宽度"

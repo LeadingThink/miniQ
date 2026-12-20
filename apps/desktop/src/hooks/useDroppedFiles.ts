@@ -1,9 +1,10 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { pickComposerTarget } from "../composerTarget";
+import { pickComposerTarget, type ComposerPoint } from "../composerTarget";
 import { isTauriRuntime } from "../runtime";
 
 type Target = {
   input: RefObject<HTMLElement | null>;
+  dropTarget: RefObject<HTMLElement | null>;
   receive: RefObject<(paths: string[]) => void>;
   fail: RefObject<((message: string) => void) | undefined>;
 };
@@ -18,8 +19,8 @@ let subscription: Promise<unknown> | null = null;
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 // Browser image drags carry pixels instead of paths; the native side saves them.
-async function route(paths: string[]) {
-  const target = pickComposerTarget(targets);
+async function route(paths: string[], position?: ComposerPoint) {
+  const target = pickComposerTarget(targets, position);
   if (!target) return;
   if (paths.length > 0) {
     target.receive.current(paths);
@@ -39,7 +40,9 @@ function subscribe(onError: (message: string) => void) {
   subscription = (async () => {
     const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
     return getCurrentWebviewWindow().onDragDropEvent((event) => {
-      if (event.payload.type === "drop") void route(event.payload.paths);
+      if (event.payload.type === "drop") {
+        void route(event.payload.paths, event.payload.position);
+      }
     });
   })().catch((error) => {
     subscription = null;
@@ -52,6 +55,7 @@ export function useDroppedFiles(
   input: RefObject<HTMLElement | null>,
   onFiles: (paths: string[]) => void,
   onError?: (message: string) => void,
+  dropTarget: RefObject<HTMLElement | null> = input,
 ) {
   const receive = useRef(onFiles);
   receive.current = onFiles;
@@ -59,9 +63,9 @@ export function useDroppedFiles(
   fail.current = onError;
   useEffect(() => {
     if (!isTauriRuntime()) return;
-    const target: Target = { input, receive, fail };
+    const target: Target = { input, dropTarget, receive, fail };
     targets.push(target);
     subscribe((message) => fail.current?.(message));
     return () => { targets.splice(targets.indexOf(target), 1); };
-  }, [input]);
+  }, [input, dropTarget]);
 }

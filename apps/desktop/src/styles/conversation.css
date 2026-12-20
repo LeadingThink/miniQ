@@ -151,6 +151,14 @@
     0 0 0 3px var(--focus-shadow);
 }
 
+.composer-card.is-file-drop-target {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
+  box-shadow:
+    var(--inset-highlight),
+    var(--shadow-composer),
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
 /* The docked queue bar and toolbar share one quiet surface. */
 .composer-card .composer-row {
   border-top: 0;
