@@ -129,7 +129,16 @@ async fn ensure_locked(
     let mut existing = None;
     let record = read_connection_info(directory);
     if let Ok(Some(info)) = &record {
-        existing = DaemonProcess::open(info.pid, &info.process_identity)?;
+        match DaemonProcess::open(info.pid, &info.process_identity) {
+            Ok(process) => existing = process,
+            // A Windows process can be healthy and reachable even when its
+            // observation handle is denied (for example after an elevated
+            // launch or when a stale PID was reused by a protected process).
+            // Keep discovery going so wait_ready can authenticate the daemon
+            // instead of retrying the same permission error forever.
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+            Err(error) => return Err(error),
+        }
     }
     if existing.is_none() {
         match DaemonLock::acquire(directory) {
@@ -168,7 +177,7 @@ async fn wait_ready(
     directory: &Path,
     deadline: Instant,
     launch: &mut Option<launch::Launch>,
-    mut existing: Option<DaemonProcess>,
+    existing: Option<DaemonProcess>,
 ) -> io::Result<ConnectionInfo> {
     loop {
         if let Some(launch) = launch.as_mut() {
@@ -184,9 +193,9 @@ async fn wait_ready(
                 .as_ref()
                 .and_then(|launch| launch.child.as_ref()?.id());
             if launched_pid.is_none_or(|pid| pid == info.pid) {
-                if let Some(process) = DaemonProcess::open(info.pid, &info.process_identity)? {
-                    let remaining = deadline.saturating_duration_since(Instant::now());
-                    match probe(&info, PROBE_TIMEOUT.min(remaining)).await {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                match DaemonProcess::open(info.pid, &info.process_identity) {
+                    Ok(Some(process)) => match probe(&info, PROBE_TIMEOUT.min(remaining)).await {
                         Ok(()) if process.is_running()? => return Ok(info),
                         Err(error)
                             if matches!(
@@ -197,8 +206,26 @@ async fn wait_ready(
                             return Err(error)
                         }
                         _ => {}
+                    },
+                    Ok(None) => {}
+                    Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                        // Process observation is an optimization for stale-PID
+                        // protection. The authenticated health RPC is sufficient
+                        // to reuse a live daemon when Windows denies inspection.
+                        match probe(&info, PROBE_TIMEOUT.min(remaining)).await {
+                            Ok(()) => return Ok(info),
+                            Err(error)
+                                if matches!(
+                                    error.kind(),
+                                    io::ErrorKind::PermissionDenied | io::ErrorKind::InvalidData
+                                ) =>
+                            {
+                                return Err(error)
+                            }
+                            _ => {}
+                        }
                     }
-                    existing = Some(process);
+                    Err(error) => return Err(error),
                 }
             }
         }

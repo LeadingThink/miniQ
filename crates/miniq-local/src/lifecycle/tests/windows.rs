@@ -138,3 +138,20 @@ async fn query_denial_does_not_mean_process_is_absent() {
     launch.cancel().await.unwrap();
     assert_eq!(result, Some(io::ErrorKind::PermissionDenied));
 }
+
+#[tokio::test]
+async fn startup_reuses_a_healthy_daemon_when_process_query_is_denied() {
+    let fixture = Fixture::new();
+    let mut launch = launch::Launch::start(fixture.path(), command("deny-query").unwrap()).unwrap();
+    let info = fixture.record().await;
+    let reused = ensure(
+        fixture.path(),
+        || panic!("must reuse the authenticated daemon"),
+        Duration::from_secs(2),
+        &CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(reused, info);
+    launch.cancel().await.unwrap();
+}

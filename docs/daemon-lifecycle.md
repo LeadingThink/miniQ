@@ -4,7 +4,7 @@
 
 ## 身份与锁
 
-`daemon.json` 必须包含端口、认证 token、PID 和平台进程身份。Windows 使用进程创建时间；Linux 使用启动会话 ID 和进程启动 ticks；macOS 使用启动会话 UUID、进程唯一 ID 和启动时间。PID 存活不等于身份匹配。查询权限失败会返回错误，不能当作进程不存在。
+`daemon.json` 必须包含端口、认证 token、PID 和平台进程身份。Windows 使用进程创建时间；Linux 使用启动会话 ID 和进程启动 ticks；macOS 使用启动会话 UUID、进程唯一 ID 和启动时间。PID 存活不等于身份匹配。查询权限失败不能当作进程不存在。启动发现遇到 Windows 查询拒绝时，会先用记录中的 token 做健康 RPC，只有认证健康检查成功才复用该后台；停止和强制终止仍要求身份查询成功。
 
 Windows 查询只申请查询和等待权限；强制退出时另开终止句柄并重新核对身份。Linux 使用 pidfd 发送信号，要求内核支持 pidfd（Linux 5.3+）。macOS 在发送信号前再次核对原生身份；其 PID 信号接口仍存在检查与发信号之间的极短竞争窗口，不应声称与 Windows 句柄或 Linux pidfd 一样具有原子保证。
 
