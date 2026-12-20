@@ -16,7 +16,15 @@ it("reserves space for the message snippet and keeps the project and time on one
   const css = readFileSync(new URL("./pages.css", import.meta.url), "utf8");
   const meta = css.match(/\.search-result:is\(\.session, \.content\) \.search-result-meta\s*\{([^}]*)\}/);
   expect(meta?.[1]).toContain("max-width: 45%");
-  expect(meta?.[1]).toContain("white-space: pre");
+  expect(meta?.[1]).toContain("grid-template-columns: minmax(0, 1fr) auto auto");
+  expect(meta?.[1]).toContain("min-width: 0");
+  expect(meta?.[1]).toContain("overflow: hidden");
   expect(css).toMatch(/\.search-result-project[^{]*\{[^}]*text-overflow: ellipsis/);
   expect(css).toMatch(/\.search-result-title > span:first-child\s*\{[^}]*max-width: 60%/);
+});
+
+it("gives mobile content results a wider metadata column", () => {
+  const css = readFileSync(new URL("./remote.css", import.meta.url), "utf8");
+  const media = css.match(/@media \(max-width: 720px\), \(pointer: coarse\) and \(max-height: 520px\) \{([\s\S]*)/);
+  expect(media?.[1]).toMatch(/\.search-result\.content \.search-result-meta\s*\{[^}]*max-width: 48%/);
 });

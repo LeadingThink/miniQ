@@ -328,6 +328,12 @@
     margin: 0;
   }
 
+  /* Keep the project visible on message matches while the title and snippet
+     share the narrow row with the timestamp. */
+  .search-result.content .search-result-meta {
+    max-width: 48%;
+  }
+
   /* .statusbar.app-toolbar (shell.css) is more specific than .statusbar, so
      name it too or the desktop padding hides the Android status-bar inset. */
   .statusbar,

@@ -460,8 +460,8 @@ function PaletteRow(props: {
         {(entry.project || entry.meta) && (
           <span className="search-result-meta">
             {entry.project && <span className="search-result-project" title={entry.project}>{entry.project}</span>}
-            {entry.project && entry.meta && " · "}
-            {entry.meta}
+            {entry.project && entry.meta && <span className="search-result-separator" aria-hidden="true"> · </span>}
+            {entry.meta && <span className="search-result-time">{entry.meta}</span>}
           </span>
         )}
         {entry.shortcut && <kbd className="ui-kbd palette-shortcut">{entry.shortcut}</kbd>}

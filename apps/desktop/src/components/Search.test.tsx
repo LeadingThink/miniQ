@@ -180,6 +180,10 @@ it("pairs each message with its own project and message time even for identical 
     `Beta 项目 · ${relativeAge(createdAt)}`,
     `Alpha 项目 · ${relativeAge(createdAt)}`,
   ]);
+  expect(rows.map((row) => row.querySelector(".search-result-project")?.textContent)).toEqual([
+    "Beta 项目",
+    "Alpha 项目",
+  ]);
   fireEvent.keyDown(input, { key: "Enter" });
   expect(onSelectSession).toHaveBeenCalledWith(second.id);
   expect(call).toHaveBeenCalledOnce();

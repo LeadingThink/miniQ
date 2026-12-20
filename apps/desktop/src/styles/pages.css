@@ -284,9 +284,21 @@
 }
 
 .search-result:is(.session, .content) .search-result-meta {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   max-width: 45%;
-  white-space: pre;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.search-result:is(.session, .content) .search-result-project {
+  min-width: 0;
+}
+
+.search-result:is(.session, .content) .search-result-separator,
+.search-result:is(.session, .content) .search-result-time {
+  white-space: nowrap;
 }
 
 /* ---- full pages inside the main sheet (e.g. 已安排) ---- */
