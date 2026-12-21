@@ -70,6 +70,14 @@ pub(super) fn restricted_process_operation(name: &str, input: &Value) -> bool {
         })
 }
 
+pub(super) fn restricted_document_statistics_operation(name: &str, input: &Value) -> bool {
+    name == "shell_run"
+        && input
+            .get("command")
+            .and_then(Value::as_str)
+            .is_some_and(miniq_sandbox::is_document_statistics_command)
+}
+
 pub(crate) fn decide_approval(ctx: &ApprovalCtx) -> Verdict {
     match ctx.risk {
         RiskLevel::Blocked => return Verdict::Deny("blocked"),
@@ -193,6 +201,37 @@ mod tests {
         c.policy = PermissionPolicy::DontAsk;
         assert_eq!(decide_approval(&c), Verdict::Deny(DONT_ASK_DENIED));
         assert!(!external_paths_allowed(ApprovalMode::RestrictedAuto));
+    }
+
+    #[test]
+    fn restricted_auto_approves_known_word_statistics_without_approving_other_scripts() {
+        use serde_json::json;
+
+        let command = r#"
+            $word = New-Object -ComObject Word.Application
+            $doc = $word.Documents.Open($Path, $false, $true, $false)
+            $pages = $doc.ComputeStatistics(2)
+            $words = $doc.ComputeStatistics(0)
+            $paragraphs = $doc.Paragraphs.Count
+            $tables = $doc.Tables.Count
+            [IO.File]::WriteAllText($Out, "$pages $words $paragraphs $tables")
+        "#;
+        let mut c = ctx(
+            ApprovalMode::RestrictedAuto,
+            RiskLevel::Medium,
+            ToolClass::Builtin,
+        );
+        c.restricted_tool =
+            restricted_document_statistics_operation("shell_run", &json!({"command": command}));
+        assert!(c.restricted_tool);
+        assert_eq!(decide_approval(&c), Verdict::Allow);
+
+        c.restricted_tool = restricted_document_statistics_operation(
+            "shell_run",
+            &json!({"command": format!("{command}; Remove-Item report.txt")}),
+        );
+        assert!(!c.restricted_tool);
+        assert_eq!(decide_approval(&c), Verdict::Ask);
     }
 
     #[test]

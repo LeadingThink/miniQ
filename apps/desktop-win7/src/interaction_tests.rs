@@ -3,7 +3,7 @@ use super::*;
 fn snapshot() -> HistoryPage {
     serde_json::from_value(json!({
         "messages":[], "nextCursor":null, "session":{"id":"s","status":"waiting_approval"},
-        "approvals":[{"approval":{"id":"a","riskLevel":"high","reason":"review"},"toolName":"shell","input":{"command":"echo test"}}],
+        "approvals":[{"approval":{"id":"a","riskLevel":"high","reason":"shell_command"},"toolName":"shell","input":{"command":"echo test"}}],
         "questions":[{"id":"q","prompt":"choose","options":["one","two"],"multiSelect":true,
             "optionDescriptions":{"two":"second"}}],
         "queue":[{"id":"queued","content":"later","position":0}], "eventCursor":{"sequence":20}
@@ -18,11 +18,13 @@ fn snapshot_contract_restores_all_interactions_queue_and_status() {
     assert_eq!(model.pending.len(), 2);
     assert_eq!(model.queue[0]["id"], "queued");
     assert_eq!(model.status, "waiting_approval");
-    assert!(model.pending[0].details().contains("echo test"));
+    assert!(model.pending[0].details().contains("具体命令已隐藏"));
     assert!(model.pending[0].details().contains("需要你的确认"));
     assert!(model.pending[0].details().contains("运行系统命令"));
+    assert!(model.pending[0]
+        .details()
+        .contains("需要在工作区运行系统命令"));
     assert!(model.pending[0].details().contains("风险等级：高"));
-    assert!(model.pending[0].details().contains("技术详情（供排查）"));
     let question = &model.pending[1];
     assert_eq!(
         question.answer(&[0, 1], "custom").unwrap(),
@@ -35,7 +37,7 @@ fn snapshot_contract_restores_all_interactions_queue_and_status() {
 }
 
 #[test]
-fn interaction_details_explain_common_approval_without_hiding_payload() {
+fn interaction_details_explain_common_approval_without_exposing_system_commands() {
     let pending = Pending::approval(json!({
         "approval":{"id":"a","riskLevel":"high","reason":"network_access"},
         "toolName":"web_fetch",
@@ -48,7 +50,22 @@ fn interaction_details_explain_common_approval_without_hiding_payload() {
     assert!(details.contains("智能助手想要：访问并读取网页"));
     assert!(details.contains("网址：https://www.microsoft.com"));
     assert!(details.contains("请选择“允许本次操作”或“不允许”"));
-    assert!(details.contains("futureField"));
+    assert!(!details.contains("技术详情（供排查）"));
+}
+
+#[test]
+fn document_statistics_approval_uses_plain_language() {
+    let pending = Pending::approval(json!({
+        "approval":{"id":"a","riskLevel":"medium","reason":"document_statistics"},
+        "toolName":"shell_run",
+        "input":{"command":"New-Object -ComObject Word.Application ..."}
+    }))
+    .unwrap();
+    let details = pending.details();
+    assert!(details.contains("打开 Word 文档并统计页数、字数、段落和表格数量"));
+    assert!(!details.contains("具体命令已隐藏"));
+    assert!(!details.contains("PowerShell"));
+    assert!(!details.contains("New-Object"));
 }
 
 #[test]

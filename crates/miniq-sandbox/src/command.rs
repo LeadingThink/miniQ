@@ -13,6 +13,47 @@ pub struct Risk {
     pub reason: String,
 }
 
+/// Recognize the narrow, read-only Word statistics workflow that the Win7
+/// client may run without an extra confirmation in restricted auto mode.
+///
+/// The script must open the document read-only and collect only the documented
+/// counters. File output is allowed so the assistant can return a report in
+/// the workspace. Any command that can delete, download, start another
+/// process, or save the source document is rejected by this predicate.
+pub fn is_document_statistics_command(command: &str) -> bool {
+    let lower = command.to_lowercase();
+    let required = [
+        "new-object -comobject word.application",
+        ".documents.open(",
+        "computestatistics(",
+        ".paragraphs.count",
+        ".tables.count",
+    ];
+    if !required.iter().all(|marker| lower.contains(marker)) {
+        return false;
+    }
+    if !(lower.contains("$false, $true") || lower.contains("false, true")) {
+        return false;
+    }
+    let forbidden = [
+        "remove-item",
+        "clear-content",
+        "add-content",
+        "start-process",
+        "invoke-webrequest",
+        "invoke-restmethod",
+        "curl ",
+        "wget ",
+        "shutdown",
+        "restart-computer",
+        "stop-computer",
+        ".save(",
+        ".saveas(",
+        "documents.add(",
+    ];
+    !forbidden.iter().any(|marker| lower.contains(marker))
+}
+
 /// Read-only commands that never modify state.
 const LOW_RISK: &[&str] = &[
     "ls",
@@ -314,5 +355,26 @@ mod tests {
             classify_command(r"C:\Windows\System32\shutdown.exe /s").level,
             RiskLevel::Blocked
         );
+    }
+
+    #[test]
+    fn document_statistics_script_is_a_narrow_known_workflow() {
+        let script = r#"
+            $word = New-Object -ComObject Word.Application
+            $doc = $word.Documents.Open($Path, $false, $true, $false)
+            $pages = $doc.ComputeStatistics(2)
+            $words = $doc.ComputeStatistics(0)
+            $paragraphs = $doc.Paragraphs.Count
+            $tables = $doc.Tables.Count
+            [IO.File]::WriteAllText($Out, "$pages $words $paragraphs $tables")
+        "#;
+        assert!(is_document_statistics_command(script));
+        assert!(!is_document_statistics_command(&format!(
+            "{script}; Remove-Item '{}';",
+            "report.docx"
+        )));
+        assert!(!is_document_statistics_command(
+            &script.replace("$false, $true", "$false, $false")
+        ));
     }
 }

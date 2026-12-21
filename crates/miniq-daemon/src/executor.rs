@@ -204,10 +204,26 @@ impl SessionToolExecutor {
         approval_pattern: &str,
         binding: &crate::approval_rules::ApprovalBinding,
     ) -> Result<bool, AgentError> {
+        let approval_reason =
+            if approval::restricted_document_statistics_operation(&call.name, &call.arguments) {
+                "document_statistics".to_string()
+            } else if call.name == "shell_run" {
+                if risk.reason.contains("network") {
+                    "network_access".to_string()
+                } else if risk.reason.contains("destructive") {
+                    "filesystem_write".to_string()
+                } else if risk.reason.contains("interactive") {
+                    "interactive_process".to_string()
+                } else {
+                    "shell_command".to_string()
+                }
+            } else {
+                risk.reason.clone()
+            };
         let approval = self
             .state
             .store
-            .create_approval(&self.session_id, tool_call_id, risk.level, &risk.reason)
+            .create_approval(&self.session_id, tool_call_id, risk.level, &approval_reason)
             .map_err(|e| {
                 AgentError::Provider(miniq_models::ProviderError::Config(e.to_string()))
             })?;
@@ -750,7 +766,11 @@ impl ToolExecutor for SessionToolExecutor {
                     non_preapprovable: false,
                     restricted_tool: mode == miniq_protocol::ApprovalMode::RestrictedAuto
                         && origin == Some(miniq_tools::ToolOrigin::Builtin)
-                        && approval::restricted_process_operation(&call.name, &call.arguments),
+                        && (approval::restricted_process_operation(&call.name, &call.arguments)
+                            || approval::restricted_document_statistics_operation(
+                                &call.name,
+                                &call.arguments,
+                            )),
                 });
                 match verdict {
                     approval::Verdict::Allow => {}

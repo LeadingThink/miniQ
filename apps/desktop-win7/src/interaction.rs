@@ -59,18 +59,17 @@ impl Pending {
         } else {
             self.approval_summary()
         };
-        // Keep the complete payload for diagnostics and forward-compatible fields.
-        let payload = serde_json::to_string_pretty(&self.data).unwrap_or_default();
         let details = match &self.error {
-            Some(error) => {
-                format!("提交失败：\n{error}\n\n{summary}\n\n技术详情（供排查）：\n{payload}")
-            }
-            None => format!("{summary}\n\n技术详情（供排查）：\n{payload}"),
+            Some(error) => format!("提交失败：\n{error}\n\n{summary}"),
+            None => summary,
         };
         details.replace("\r\n", "\n").replace('\n', "\r\n")
     }
     fn tool_label(&self) -> String {
         let name = self.data["toolName"].as_str().unwrap_or("未知操作");
+        if self.data["approval"]["reason"].as_str() == Some("document_statistics") {
+            return "统计 Word 文档内容".into();
+        }
         match name {
             "web_fetch" => "访问并读取网页".into(),
             "web_search" => "搜索互联网".into(),
@@ -93,9 +92,12 @@ impl Pending {
             _ => "未说明",
         };
         let reason = match approval["reason"].as_str().unwrap_or("") {
+            "document_statistics" => "打开 Word 文档并统计页数、字数、段落和表格数量",
             "network_access" => "需要访问网络",
             "filesystem_write" => "需要写入文件",
             "process_execution" => "需要运行程序或命令",
+            "interactive_process" => "需要运行交互式程序",
+            "shell_command" => "需要在工作区运行系统命令",
             "computer_control" => "需要操作电脑界面",
             "" => "未提供原因",
             reason => reason,
@@ -106,7 +108,13 @@ impl Pending {
             format!("风险等级：{risk}"),
             format!("请求原因：{reason}"),
         ];
-        if let Some(input) = self.data.get("input").filter(|value| !value.is_null()) {
+        if matches!(self.data["toolName"].as_str(), Some("shell" | "shell_run")) {
+            if approval["reason"].as_str() == Some("document_statistics") {
+                lines.push("操作内容：读取工作区内的 Word 文档并生成统计结果".into());
+            } else {
+                lines.push("操作内容：在工作区运行系统命令（具体命令已隐藏）".into());
+            }
+        } else if let Some(input) = self.data.get("input").filter(|value| !value.is_null()) {
             lines.push("操作内容：".into());
             lines.extend(readable_value(input, 1));
         }

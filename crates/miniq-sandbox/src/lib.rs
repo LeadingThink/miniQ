@@ -6,5 +6,5 @@
 mod command;
 mod paths;
 
-pub use command::{classify_command, Risk};
+pub use command::{classify_command, is_document_statistics_command, Risk};
 pub use paths::{resolve_external, resolve_in_roots, resolve_in_workspace, PathError};
