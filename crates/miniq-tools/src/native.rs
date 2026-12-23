@@ -192,6 +192,8 @@ pub fn adapt_native_tool_call(
             &[
                 ("url", "url"),
                 ("prompt", "prompt"),
+                ("share_page", "sharePage"),
+                ("sharePage", "sharePage"),
                 ("max_bytes", "maxBytes"),
                 ("maxBytes", "maxBytes"),
             ],

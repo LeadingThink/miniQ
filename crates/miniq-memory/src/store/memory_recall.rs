@@ -116,14 +116,13 @@ impl Store {
         {
             return Ok(Vec::new());
         }
-        let mut stmt = conn.prepare("SELECT s.id,s.title,g.goal,g.status,s.updated_at FROM sessions s LEFT JOIN session_goals g ON s.id=g.session_id
+        let mut stmt = conn.prepare(&format!("SELECT s.id,s.title,g.goal,g.status,s.updated_at FROM sessions s LEFT JOIN session_goals g ON s.id=g.session_id
             WHERE s.workspace_id=(SELECT workspace_id FROM sessions WHERE id=?1) AND s.id!=?1
             AND (g.session_id IS NOT NULL OR EXISTS(SELECT 1 FROM session_plans p WHERE p.session_id=s.id)
                 OR EXISTS(SELECT 1 FROM memory_sources ms JOIN memories m ON m.id=ms.memory_id JOIN messages msg ON msg.id=ms.message_id
                     WHERE msg.session_id=s.id AND ms.revision=m.revision AND m.kind='project'))
-            AND NOT EXISTS(SELECT 1 FROM memory_session_policy p WHERE p.session_id=s.id AND p.enabled=0)
-            AND NOT EXISTS(SELECT 1 FROM session_forks f WHERE f.session_id=s.id AND f.mode='side')
-            ORDER BY s.updated_at DESC,s.id")?;
+            AND {}
+            ORDER BY s.updated_at DESC,s.id", memory_policy::SESSION_ENABLED))?;
         let mut result = Vec::new();
         let mut budget = 300;
         let mut rows = stmt.query([session])?;

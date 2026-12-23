@@ -17,6 +17,7 @@ pub mod model;
 pub mod node_plugin;
 pub mod plugin;
 pub mod rpc;
+pub mod share;
 mod turn_timing;
 pub mod types;
 pub use turn_timing::*;

@@ -7,6 +7,7 @@ mod approval_inbox;
 mod attachments;
 mod checkpoints;
 mod conversation;
+mod conversation_history;
 mod execution_events;
 mod external_sessions;
 mod goals;

@@ -1,6 +1,7 @@
 //! Publish explicit, immutable conversation snapshots. Viewing never grants RPC access.
 use super::common::{params, store_err};
 use crate::state::AppState;
+use miniq_protocol::share::{valid_id, SHARE_API, SHARE_VIEW};
 use miniq_protocol::{ErrorCode, Role, RpcError};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -12,9 +13,6 @@ mod snapshot;
 #[cfg(test)]
 mod tests;
 use snapshot::Snapshot;
-
-const SHARE_API: &str = "https://oneapi.zaiwenai.com/miniq-relay/shares";
-const SHARE_VIEW: &str = "https://oneapi.zaiwenai.com/miniq/?share=";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -42,13 +40,6 @@ struct ManageInput {
 
 fn invalid(message: impl ToString) -> RpcError {
     RpcError::new(ErrorCode::InvalidParams, message.to_string())
-}
-
-fn valid_id(id: &str) -> bool {
-    id.len() == 32
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn connection(

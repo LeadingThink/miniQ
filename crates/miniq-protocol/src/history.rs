@@ -49,6 +49,25 @@ fn page_size<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<u32, D
     Ok(size)
 }
 
+/// Read-only, workspace-scoped view for the agent. The caller session comes from the host.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationHistoryParams {
+    /// Omit to find sessions by title. Supply a returned ID to read its transcript.
+    pub source_session_id: Option<String>,
+    /// Literal substring of the title, or of records when reading one session.
+    #[serde(default)]
+    pub query: String,
+    /// Pass nextCursor with the same filters to read the next older page.
+    pub before: Option<HistoryCursor>,
+    #[serde(default = "default_page_size", deserialize_with = "page_size")]
+    #[schemars(range(min = 1, max = 100))]
+    pub limit: u32,
+    /// Include saved shell commands and status only when investigating command history.
+    #[serde(default)]
+    pub include_commands: bool,
+}
+
 /// How `session.history` / `session.open` count and group a page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

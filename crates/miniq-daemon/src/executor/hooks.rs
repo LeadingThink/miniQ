@@ -19,6 +19,11 @@ pub(super) fn after_success(
         output,
     );
     match call.name.as_str() {
+        "conversation_history" => {
+            // Apply the same credential filtering before forwarding another session's text
+            // to the model that we apply when persisting tool results.
+            crate::security::redact_sensitive(output);
+        }
         "task_update" => {
             let tasks: Vec<miniq_protocol::PlanTask> = call
                 .arguments

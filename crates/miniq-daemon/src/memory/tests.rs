@@ -358,3 +358,46 @@ async fn memory_project_tool_refreshes_live_state_and_obeys_source_opt_out() {
         .iter()
         .all(|m| m.provider_context.is_none()));
 }
+
+#[tokio::test]
+async fn conversation_history_reaches_the_model_only_after_a_scoped_tool_call() {
+    let store = miniq_memory::Store::open_in_memory().unwrap();
+    let workspace = store
+        .create_workspace("D:/history-test", "history")
+        .unwrap();
+    let source = store.create_session(&workspace.id, "构建记录").unwrap();
+    store
+        .append_message(&source.id, Role::User, "运行构建 token=private-value")
+        .unwrap();
+    store
+        .append_message(&source.id, Role::Assistant, "已生成配置文件")
+        .unwrap();
+    let reader = store.create_session(&workspace.id, "新会话").unwrap();
+    let mock = Arc::new(MockProvider::new(vec![
+        vec![ChatDelta::ToolCall(miniq_models::ToolCallRequest {
+            id: "read".into(),
+            name: "conversation_history".into(),
+            arguments: json!({"sourceSessionId":source.id}),
+        })],
+        vec![ChatDelta::Text("已读取".into())],
+    ]));
+    let state = AppState::new(store, "test".into(), mock.clone());
+    complete_turn(&state, &reader.id, "读下构建记录").await;
+    let requests = mock.requests.lock().unwrap();
+    assert!(requests[0]
+        .tools
+        .iter()
+        .any(|tool| tool.name == "conversation_history"));
+    assert!(!requests[0]
+        .messages
+        .iter()
+        .any(|m| m.content.contains("已生成配置文件")));
+    let result = requests[1]
+        .messages
+        .iter()
+        .find(|m| m.role == miniq_models::ChatRole::Tool)
+        .unwrap();
+    assert!(result.content.contains("运行构建"));
+    assert!(result.content.contains("已生成配置文件"));
+    assert!(!result.content.contains("private-value"));
+}

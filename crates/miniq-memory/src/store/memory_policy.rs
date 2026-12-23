@@ -2,10 +2,16 @@ use super::{MemoryError, Result, Store};
 use miniq_protocol::{MemorySettings, SessionMemorySettings};
 use rusqlite::{params, Connection};
 
+pub(super) const SESSION_ENABLED: &str =
+    "NOT EXISTS(SELECT 1 FROM session_forks f WHERE f.session_id=s.id AND f.mode='side')
+     AND NOT EXISTS(SELECT 1 FROM memory_session_policy p WHERE p.session_id=s.id AND p.enabled=0)";
+
 pub(super) fn session_enabled(conn: &Connection, id: &str) -> Result<bool> {
-    Ok(conn.query_row("SELECT EXISTS(SELECT 1 FROM sessions s WHERE s.id=?1
-        AND NOT EXISTS(SELECT 1 FROM session_forks f WHERE f.session_id=s.id AND f.mode='side')
-        AND NOT EXISTS(SELECT 1 FROM memory_session_policy p WHERE p.session_id=s.id AND p.enabled=0))", [id], |r| r.get(0))?)
+    Ok(conn.query_row(
+        &format!("SELECT EXISTS(SELECT 1 FROM sessions s WHERE s.id=?1 AND {SESSION_ENABLED})"),
+        [id],
+        |r| r.get(0),
+    )?)
 }
 pub(super) fn settings(conn: &Connection) -> Result<MemorySettings> {
     Ok(conn.query_row(

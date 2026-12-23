@@ -19,6 +19,7 @@ pub(super) fn plan_mode_allows(call: &ToolCallRequest, risk: RiskLevel) -> bool 
         | "memory_search"
         | "memory_read"
         | "memory_project_read"
+        | "conversation_history"
         | "tool_search"
         | "web_fetch"
         | "web_search"
@@ -101,6 +102,7 @@ mod tests {
             ("view_video", "", true),
             ("memory_read", "", true),
             ("memory_project_read", "", true),
+            ("conversation_history", "", true),
             ("memory_write", "", false),
             ("memory_forget", "", false),
             ("computer_use", "screenshot", true),

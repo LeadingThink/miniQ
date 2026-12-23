@@ -9,6 +9,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::router::{parse_input, Tool, ToolContext, ToolError};
+mod share;
+use share::ShareRequest;
 
 const FETCH_DEFAULT_MAX_BYTES: usize = 2 * 1024 * 1024;
 const FETCH_TIMEOUT_SECS: u64 = 30;
@@ -44,14 +46,20 @@ fn validate_url(raw: &str) -> Result<url::Url, ToolError> {
 
 pub struct WebFetchTool;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WebFetchInput {
+    /// HTTP(S) URL to fetch.
     url: String,
+    /// Response size cap in bytes (default 2 MiB).
     #[serde(default)]
     max_bytes: Option<usize>,
+    /// Question or extraction goal for the fetched content.
     #[serde(default)]
     prompt: Option<String>,
+    /// For miniQ shares, pass nextPage here until it is null.
+    #[serde(default)]
+    share_page: u32,
 }
 
 #[async_trait]
@@ -61,18 +69,11 @@ impl Tool for WebFetchTool {
     }
     fn description(&self) -> &str {
         "Fetch a web page and return its readable text content (HTML is converted to \
-         plain text). Requires approval per domain."
+         plain text). For miniQ share links, reads published conversation text directly, \
+         one page at a time. Requires approval per domain."
     }
     fn parameters_schema(&self) -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "url": {"type": "string", "description": "http(s) URL to fetch"},
-                "maxBytes": {"type": "integer", "description": "Response size cap in bytes (default 2MB)"},
-                "prompt": {"type": "string", "description": "Question or extraction goal to apply to the fetched content"}
-            },
-            "required": ["url"]
-        })
+        serde_json::to_value(schemars::schema_for!(WebFetchInput)).unwrap()
     }
     fn evaluate_risk(&self, _ctx: &ToolContext, input: &Value) -> Risk {
         match url_host(input) {
@@ -86,67 +87,103 @@ impl Tool for WebFetchTool {
     async fn execute(&self, _ctx: &ToolContext, input: Value) -> Result<Value, ToolError> {
         let p: WebFetchInput = parse_input(input)?;
         let parsed = validate_url(&p.url)?;
-        let max_bytes = p.max_bytes.unwrap_or(FETCH_DEFAULT_MAX_BYTES);
+        let share = ShareRequest::parse(&parsed, p.share_page)?;
+        if share.is_none() && p.share_page != 0 {
+            return Err(ToolError::InvalidInput(
+                "sharePage 仅适用于 miniQ 分享链接".into(),
+            ));
+        }
 
-        let client = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(FETCH_TIMEOUT_SECS))
-            .user_agent("miniQ/0.1 (+local desktop agent)")
+            .user_agent("miniQ/0.1 (+local desktop agent)");
+        let target = if let Some(share) = &share {
+            builder = builder.redirect(reqwest::redirect::Policy::none());
+            share.url()
+        } else {
+            parsed.into()
+        };
+        let client = builder
             .build()
             .map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
         let response = client
-            .get(parsed)
+            .get(target)
             .send()
             .await
             .map_err(|e| ToolError::ExecutionFailed(format!("fetch failed: {e}")))?;
 
-        let status = response.status().as_u16();
-        let final_url = response.url().to_string();
-        let content_type = response
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_string();
+        fetch_content(response, &p, share).await
+    }
+}
 
-        // Stream the body with a hard size cap.
-        let mut body: Vec<u8> = Vec::new();
-        let mut truncated = false;
-        let mut stream = response.bytes_stream();
-        use futures_util::StreamExt;
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
-            if body.len() + chunk.len() > max_bytes {
-                body.extend_from_slice(&chunk[..max_bytes - body.len()]);
-                truncated = true;
-                break;
+async fn fetch_content(
+    response: reqwest::Response,
+    p: &WebFetchInput,
+    share: Option<ShareRequest>,
+) -> Result<Value, ToolError> {
+    let max_bytes = p.max_bytes.unwrap_or(FETCH_DEFAULT_MAX_BYTES);
+    let status = response.status().as_u16();
+    if share.is_some() && !response.status().is_success() {
+        return Err(ToolError::ExecutionFailed(match status {
+            404 => "此分享不存在、已撤销或已到期".into(),
+            _ => format!("分享读取失败（HTTP {status}）"),
+        }));
+    }
+    let final_url = response.url().to_string();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+
+    // Stream the body with a hard size cap.
+    let mut body: Vec<u8> = Vec::new();
+    let mut truncated = false;
+    let mut stream = response.bytes_stream();
+    use futures_util::StreamExt;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| ToolError::ExecutionFailed(e.to_string()))?;
+        if body.len() + chunk.len() > max_bytes {
+            if share.is_some() {
+                return Err(ToolError::ExecutionFailed(
+                    "分享页超过大小限制，请增大 maxBytes 后重试".into(),
+                ));
             }
-            body.extend_from_slice(&chunk);
+            body.extend_from_slice(&chunk[..max_bytes - body.len()]);
+            truncated = true;
+            break;
         }
+        body.extend_from_slice(&chunk);
+    }
 
-        let text = String::from_utf8_lossy(&body).to_string();
-        let content = if content_type.contains("text/html") {
-            html2text::from_read(text.as_bytes(), 100)
-        } else if content_type.contains("text/")
-            || content_type.contains("json")
-            || content_type.contains("xml")
-            || content_type.is_empty()
-        {
-            text
-        } else {
-            return Err(ToolError::ExecutionFailed(format!(
-                "unsupported content type: {content_type}"
-            )));
-        };
+    let mut result = if let Some(share) = share {
+        share.decode(&body)?
+    } else {
+        json!({"content":readable_text(&body,&content_type)?})
+    };
+    result["url"] = json!(p.url);
+    result["finalUrl"] = json!(final_url);
+    result["status"] = json!(status);
+    result["contentType"] = json!(content_type);
+    result["truncated"] = json!(truncated);
+    result["prompt"] = json!(p.prompt);
+    Ok(result)
+}
 
-        Ok(json!({
-            "url": p.url,
-            "finalUrl": final_url,
-            "status": status,
-            "contentType": content_type,
-            "content": content,
-            "truncated": truncated,
-            "prompt": p.prompt,
-        }))
+fn readable_text(body: &[u8], content_type: &str) -> Result<String, ToolError> {
+    if content_type.contains("text/html") {
+        Ok(html2text::from_read(body, 100))
+    } else if content_type.contains("text/")
+        || content_type.contains("json")
+        || content_type.contains("xml")
+        || content_type.is_empty()
+    {
+        Ok(String::from_utf8_lossy(body).into_owned())
+    } else {
+        Err(ToolError::ExecutionFailed(format!(
+            "unsupported content type: {content_type}"
+        )))
     }
 }
 
@@ -222,3 +259,7 @@ mod tests {
         assert!(risk.reason.contains("example.com"));
     }
 }
+
+#[cfg(test)]
+#[path = "web/share_tests.rs"]
+mod share_tests;

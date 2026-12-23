@@ -167,6 +167,7 @@ pub fn default_router() -> ToolRouter {
         std::sync::Arc::new(MemoryReadTool),
         std::sync::Arc::new(MemoryForgetTool),
         std::sync::Arc::new(MemoryProjectReadTool),
+        std::sync::Arc::new(memory::ConversationHistoryTool),
         std::sync::Arc::new(ScheduledTaskMemoryWriteTool),
         std::sync::Arc::new(McpCallTool),
         std::sync::Arc::new(BrowserAutomationTool::default()),
