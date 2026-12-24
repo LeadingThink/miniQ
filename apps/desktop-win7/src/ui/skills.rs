@@ -12,7 +12,10 @@ use std::{
 use tokio::{runtime::Handle, task::JoinHandle};
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-    Graphics::Gdi::{GetSysColorBrush, COLOR_3DFACE, COLOR_WINDOW},
+    Graphics::Gdi::{
+        GetSysColorBrush, RedrawWindow, COLOR_3DFACE, COLOR_WINDOW, RDW_INVALIDATE, RDW_NOERASE,
+        RDW_UPDATENOW,
+    },
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         Input::KeyboardAndMouse::{EnableWindow, GetCapture, ReleaseCapture, SetCapture},
@@ -57,7 +60,26 @@ struct State {
     sender: mpsc::Sender<Result<Outcome, String>>,
     replies: mpsc::Receiver<Result<Outcome, String>>,
     actions: mpsc::Sender<Invocation>,
+    last_controls: Option<ControlState>,
 }
+
+impl State {
+    fn control_state(&self) -> ControlState {
+        let idle = self.connected && self.pending.is_none();
+        let editable = self.selected().is_none_or(|skill| skill.source == "user");
+        ControlState {
+            idle,
+            editable,
+            can_distill: idle && self.session.is_some(),
+            can_use: idle
+                && self.session.is_some()
+                && self.selected().is_some_and(|skill| skill.enabled),
+            can_enable: idle && self.selected().is_some_and(|skill| !skill.enabled),
+            can_disable: idle && self.selected().is_some_and(|skill| skill.enabled),
+        }
+    }
+}
+
 impl State {
     fn control(&self, id: usize) -> HWND {
         self.controls
@@ -76,39 +98,27 @@ impl State {
             .iter()
             .find(|skill| Some(&skill.meta.name) == self.selected.as_ref())
     }
-    fn sync(&self) {
-        let idle = self.connected && self.pending.is_none();
-        let editable = self.selected().is_none_or(|skill| skill.source == "user");
+    fn sync(&mut self) {
+        let state = self.control_state();
+        if !controls_changed(self.last_controls, state) {
+            return;
+        }
+        self.last_controls = Some(state);
         unsafe {
             for id in [LIST, EDIT, REFRESH, IMPORT, IMPORT_FILE] {
-                EnableWindow(self.control(id), idle as i32);
+                EnableWindow(self.control(id), state.idle as i32);
             }
             SendMessageW(
                 self.control(EDIT),
                 windows_sys::Win32::UI::Controls::EM_SETREADONLY,
-                (!editable) as usize,
+                (!state.editable) as usize,
                 0,
             );
-            EnableWindow(self.control(SAVE), (idle && editable) as i32);
-            EnableWindow(
-                self.control(DISTILL),
-                (idle && self.session.is_some()) as i32,
-            );
-            EnableWindow(
-                self.control(USE),
-                (idle
-                    && self.session.is_some()
-                    && self.selected().is_some_and(|skill| skill.enabled)) as i32,
-            );
-            let selected = self.selected();
-            EnableWindow(
-                self.control(ENABLE),
-                (idle && selected.is_some_and(|skill| !skill.enabled)) as i32,
-            );
-            EnableWindow(
-                self.control(DISABLE),
-                (idle && selected.is_some_and(|skill| skill.enabled)) as i32,
-            );
+            EnableWindow(self.control(SAVE), (state.idle && state.editable) as i32);
+            EnableWindow(self.control(DISTILL), state.can_distill as i32);
+            EnableWindow(self.control(USE), state.can_use as i32);
+            EnableWindow(self.control(ENABLE), state.can_enable as i32);
+            EnableWindow(self.control(DISABLE), state.can_disable as i32);
         }
     }
     fn start(&mut self, operation: Operation) {
@@ -135,6 +145,7 @@ impl State {
         unsafe {
             let list = self.control(LIST);
             let top_index = SendMessageW(list, LB_GETTOPINDEX, 0, 0).max(0) as usize;
+            SendMessageW(list, WM_SETREDRAW, 0, 0);
             SendMessageW(list, LB_RESETCONTENT, 0, 0);
             let mut extent = 0;
             for (index, skill) in self.skills.iter().enumerate() {
@@ -147,6 +158,13 @@ impl State {
             }
             SendMessageW(list, LB_SETTOPINDEX, top_index, 0);
             SendMessageW(list, LB_SETHORIZONTALEXTENT, extent, 0);
+            SendMessageW(list, WM_SETREDRAW, 1, 0);
+            RedrawWindow(
+                list,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE,
+            );
         }
     }
     fn poll(&mut self) {
@@ -338,6 +356,7 @@ impl SkillWindow {
             sender,
             replies,
             actions,
+            last_controls: None,
         });
         let _guard = Guard::enter().ok_or("技能窗口正在更新")?;
         let hwnd = unsafe {
@@ -356,7 +375,7 @@ impl SkillWindow {
                 WS_EX_CONTROLPARENT,
                 class.as_ptr(),
                 wide("miniQ 技能库 · 保存后可跨项目调用").as_ptr(),
-                WS_OVERLAPPEDWINDOW,
+                WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
                 CW_USEDEFAULT,
                 CW_USEDEFAULT,
                 1000,

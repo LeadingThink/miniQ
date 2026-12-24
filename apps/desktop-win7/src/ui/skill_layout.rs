@@ -14,6 +14,20 @@ pub(super) const IMPORT_FILE: usize = 4111;
 pub(super) const DISABLE: usize = 4112;
 pub(super) const SPLITTER: usize = 4113;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ControlState {
+    pub idle: bool,
+    pub editable: bool,
+    pub can_distill: bool,
+    pub can_use: bool,
+    pub can_enable: bool,
+    pub can_disable: bool,
+}
+
+pub(super) fn controls_changed(previous: Option<ControlState>, current: ControlState) -> bool {
+    previous != Some(current)
+}
+
 pub(super) fn bounds(width: i32, height: i32, list_width: i32) -> Vec<Bounds> {
     let w = width.max(840);
     let h = height.max(560);
@@ -82,5 +96,25 @@ mod tests {
         assert!(wide_edit.x > narrow_edit.x);
         assert!(wide_edit.width < narrow_edit.width);
         assert!(wide_edit.width >= 420);
+    }
+
+    #[test]
+    fn repeated_poll_with_same_control_state_does_not_request_a_redraw() {
+        let idle = ControlState {
+            idle: true,
+            editable: true,
+            can_distill: true,
+            can_use: true,
+            can_enable: false,
+            can_disable: true,
+        };
+        assert!(controls_changed(None, idle));
+        assert!(!controls_changed(Some(idle), idle));
+
+        let busy = ControlState {
+            idle: false,
+            ..idle
+        };
+        assert!(controls_changed(Some(idle), busy));
     }
 }
