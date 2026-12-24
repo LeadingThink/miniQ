@@ -179,6 +179,16 @@ async fn full_learning_loop() {
     assert!(saved_path.ends_with("skills/inventory-report/SKILL.md"));
     assert_eq!(std::fs::read_to_string(&saved_path).unwrap(), content);
 
+    // Newly saved skills are disabled by default; enable it before advertising.
+    let enabled = call(
+        &mut ws,
+        "r3-enable",
+        "skill.setEnabled",
+        json!({"name": "inventory-report", "enabled": true}),
+    )
+    .await;
+    assert_eq!(enabled["result"]["enabled"], true);
+
     // 4. New session: the skill is suggested with the matching user message.
     let ws_resp = call(
         &mut ws,
