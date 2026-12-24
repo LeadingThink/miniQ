@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use crate::file::path_risk;
 use crate::router::{parse_input, MediaConfig, Tool, ToolContext, ToolError};
 
+const MAX_DOWNLOADED_AUDIO_BYTES: usize = 64 * 1024 * 1024;
+
 mod audio;
 pub use audio::{SynthesizeSpeechTool, TranscribeAudioTool};
 mod speech;
@@ -26,7 +28,7 @@ mod video_result;
 pub use video_result::GetVideoGenerationTool;
 mod music;
 pub use image::GenerateImageTool;
-pub use music::GenerateMusicTool;
+pub use music::{GenerateMusicTool, GetMusicClipsTool, GetMusicGenerationTool};
 pub use video::GenerateVideoTool;
 
 mod inputs;
@@ -208,6 +210,92 @@ fn save_bytes(ctx: &ToolContext, extension: &str, bytes: &[u8]) -> Result<String
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Download provider-hosted audio into the workspace so WebViews do not need
+/// to load a third-party storage URL directly.
+pub(crate) async fn download_audio_asset(
+    ctx: &ToolContext,
+    media: &MediaConfig,
+    raw_url: &str,
+) -> Result<(String, String), ToolError> {
+    let base = reqwest::Url::parse(&media.base_url)
+        .map_err(|e| ToolError::ExecutionFailed(format!("invalid media base url: {e}")))?;
+    let target = base
+        .join(raw_url)
+        .map_err(|e| ToolError::ExecutionFailed(format!("invalid audio url: {e}")))?;
+    if !matches!(target.scheme(), "http" | "https") {
+        return Err(ToolError::ExecutionFailed(
+            "audio url must use http or https".into(),
+        ));
+    }
+    let http = client()?;
+    let mut request = http.get(target.clone());
+    if target.origin() == base.origin() {
+        request = request.bearer_auth(&media.api_key);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|e| ToolError::ExecutionFailed(format!("audio download: {e}")))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(ToolError::ExecutionFailed(format!(
+            "audio download returned HTTP {}",
+            status.as_u16()
+        )));
+    }
+    if response
+        .content_length()
+        .is_some_and(|size| size > MAX_DOWNLOADED_AUDIO_BYTES as u64)
+    {
+        return Err(ToolError::ExecutionFailed(
+            "audio download exceeds 64 MiB".into(),
+        ));
+    }
+    let mime = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .filter(|value| value.starts_with("audio/"))
+        .unwrap_or("audio/mpeg")
+        .to_owned();
+    let mut bytes = Vec::new();
+    let mut response = response;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| ToolError::ExecutionFailed(format!("audio download: {e}")))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > MAX_DOWNLOADED_AUDIO_BYTES {
+            return Err(ToolError::ExecutionFailed(
+                "audio download exceeds 64 MiB".into(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.is_empty() {
+        return Err(ToolError::ExecutionFailed(
+            "audio download was empty".into(),
+        ));
+    }
+    let extension = audio_extension(&mime, target.path());
+    Ok((save_bytes(ctx, extension, &bytes)?, mime))
+}
+
+fn audio_extension(mime: &str, path: &str) -> &'static str {
+    match mime {
+        "audio/mpeg" => "mp3",
+        "audio/wav" | "audio/x-wav" => "wav",
+        "audio/mp4" => "m4a",
+        "audio/ogg" => "ogg",
+        "audio/webm" => "webm",
+        _ if path.to_ascii_lowercase().ends_with(".wav") => "wav",
+        _ if path.to_ascii_lowercase().ends_with(".m4a") => "m4a",
+        _ if path.to_ascii_lowercase().ends_with(".ogg") => "ogg",
+        _ => "mp3",
+    }
+}
+
 fn chrono_like_timestamp() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -327,88 +415,6 @@ fn valid_music_clip_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
-}
-
-pub struct GetMusicGenerationTool;
-#[async_trait]
-impl Tool for GetMusicGenerationTool {
-    fn name(&self) -> &str {
-        "get_music_generation"
-    }
-    fn description(&self) -> &str {
-        "Query the status and result of a music clip by its clip id."
-    }
-    fn parameters_schema(&self) -> Value {
-        serde_json::to_value(schemars::schema_for!(MusicGenerationQueryInput)).unwrap()
-    }
-    fn evaluate_risk(&self, _ctx: &ToolContext, _input: &Value) -> Risk {
-        Risk {
-            level: RiskLevel::Low,
-            reason: "query music generation".into(),
-        }
-    }
-    async fn execute(&self, ctx: &ToolContext, raw: Value) -> Result<Value, ToolError> {
-        let input: MusicGenerationQueryInput = parse_input(raw)?;
-        if !valid_music_clip_id(&input.clip_id) {
-            return Err(ToolError::InvalidInput(
-                "clip_id must be a non-empty path-safe identifier".into(),
-            ));
-        }
-        let media = config(ctx)?;
-        let value = response_json(
-            client()?
-                .get(url(media, &format!("/music/clips/{}", input.clip_id)))
-                .bearer_auth(&media.api_key)
-                .send()
-                .await
-                .map_err(|e| ToolError::ExecutionFailed(format!("music status request: {e}")))?,
-        )
-        .await?;
-        Ok(json!({"kind":"music_task","task":value,"resume":true}))
-    }
-}
-
-pub struct GetMusicClipsTool;
-#[async_trait]
-impl Tool for GetMusicClipsTool {
-    fn name(&self) -> &str {
-        "get_music_clips"
-    }
-    fn description(&self) -> &str {
-        "Query 1 to 20 music clips by their ids. Poll every 10 to 20 seconds while pending, partial or running. Stop at succeeded or failed; use non-empty audio_url on success and error.message on failure."
-    }
-    fn parameters_schema(&self) -> Value {
-        serde_json::to_value(schemars::schema_for!(MusicClipsQueryInput)).unwrap()
-    }
-    fn evaluate_risk(&self, _ctx: &ToolContext, _input: &Value) -> Risk {
-        Risk {
-            level: RiskLevel::Low,
-            reason: "query music generation clips".into(),
-        }
-    }
-    async fn execute(&self, ctx: &ToolContext, raw: Value) -> Result<Value, ToolError> {
-        let input: MusicClipsQueryInput = parse_input(raw)?;
-        if input.clip_ids.is_empty()
-            || input.clip_ids.len() > 20
-            || input.clip_ids.iter().any(|id| !valid_music_clip_id(id))
-        {
-            return Err(ToolError::InvalidInput(
-                "clip_ids must contain 1 to 20 non-empty path-safe identifiers".into(),
-            ));
-        }
-        let media = config(ctx)?;
-        let ids = input.clip_ids.join(",");
-        let value = response_json(
-            client()?
-                .get(url(media, &format!("/music/clips?ids={ids}")))
-                .bearer_auth(&media.api_key)
-                .send()
-                .await
-                .map_err(|e| ToolError::ExecutionFailed(format!("music clips request: {e}")))?,
-        )
-        .await?;
-        Ok(json!({"kind":"music_task","task":value,"resume":true}))
-    }
 }
 
 #[cfg(test)]

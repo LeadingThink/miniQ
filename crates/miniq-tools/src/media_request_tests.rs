@@ -1,5 +1,5 @@
 use super::*;
-use axum::{http::Uri, routing::any, Json, Router};
+use axum::{http::Uri, response::IntoResponse, routing::any, Json, Router};
 use tokio::sync::mpsc;
 
 async fn capture_requests() -> (
@@ -231,6 +231,78 @@ async fn music_clips_query_uses_comma_separated_ids() {
     assert_eq!(path, "/v1/music/clips?ids=clip-123,clip-456");
     assert!(body.is_empty());
     assert_eq!(result["kind"], "music_task");
+}
+
+#[tokio::test]
+async fn music_clips_download_all_audio_urls_to_workspace_assets() {
+    let (sender, mut requests) = mpsc::unbounded_channel();
+    let app = Router::new().fallback(any(move |uri: Uri, headers: axum::http::HeaderMap| {
+        let sender = sender.clone();
+        async move {
+            let authorized = headers
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                == Some("Bearer test-key");
+            assert!(authorized, "media requests must carry the configured key");
+            sender.send(uri.path().to_owned()).unwrap();
+            match uri.path() {
+                "/v1/music/clips" => Json(json!({
+                    "id":"fixture-task",
+                    "data":[
+                        {"id":"clip-1", "audio_url":"/audio/one.mp3"},
+                        {"id":"clip-2", "audio_url":"/audio/two.mp3"}
+                    ]
+                }))
+                .into_response(),
+                "/audio/one.mp3" | "/audio/two.mp3" => axum::http::Response::builder()
+                    .header("content-type", "audio/mpeg")
+                    .body(axum::body::Body::from(b"fixture-audio".to_vec()))
+                    .unwrap()
+                    .into_response(),
+                _ => axum::http::StatusCode::NOT_FOUND.into_response(),
+            }
+        }
+    }));
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let directory = tempfile::tempdir().unwrap();
+    let mut ctx = ToolContext::new(directory.path().to_path_buf());
+    ctx.media = Some(MediaConfig {
+        base_url: format!("http://{address}/v1"),
+        api_key: "test-key".into(),
+        music_model: "configured-music".into(),
+        ..Default::default()
+    });
+    let result = GetMusicClipsTool
+        .execute(&ctx, json!({"clip_ids":["clip-1", "clip-2"]}))
+        .await
+        .unwrap();
+    server.abort();
+
+    let mut paths = Vec::new();
+    while let Ok(path) = requests.try_recv() {
+        paths.push(path);
+    }
+    paths.sort();
+    assert_eq!(
+        paths,
+        vec!["/audio/one.mp3", "/audio/two.mp3", "/v1/music/clips"]
+    );
+    let files = result["audioFiles"].as_array().unwrap();
+    assert_eq!(files.len(), 2);
+    for (index, file) in files.iter().enumerate() {
+        let path = file["path"].as_str().unwrap();
+        assert!(std::path::Path::new(path).is_file());
+        assert_eq!(std::fs::read(path).unwrap(), b"fixture-audio");
+        assert_eq!(file["mimeType"], "audio/mpeg");
+        let clip = &result["task"]["data"][index];
+        assert_eq!(clip["audio_url"], path);
+    }
+    assert_eq!(GetMusicClipsTool.output_audios(&ctx, &result).len(), 2);
 }
 
 async fn video_status_server(status: &'static str) -> (String, tokio::task::JoinHandle<()>) {

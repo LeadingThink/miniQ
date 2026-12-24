@@ -79,20 +79,38 @@ pub(super) fn after_success(
                     .file_name()
                     .and_then(|name| name.to_str())
                     .unwrap_or("生成媒体");
-                if let Ok(artifact) =
-                    executor
-                        .state
-                        .store
-                        .create_artifact(&executor.session_id, path, kind, title)
-                {
-                    executor.state.emit(Event::ArtifactCreated {
-                        session_id: executor.session_id.clone(),
-                        artifact,
-                    });
+                register_media_artifact(executor, path, kind, title);
+            }
+        }
+        "get_music_clips" => {
+            if let Some(audio_files) = output.get("audioFiles").and_then(Value::as_array) {
+                for audio in audio_files {
+                    let Some(path) = audio.get("path").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let title = std::path::Path::new(path)
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("生成音乐");
+                    register_media_artifact(executor, path, "audio", title);
                 }
             }
         }
         _ => {}
+    }
+}
+
+fn register_media_artifact(executor: &SessionToolExecutor, path: &str, kind: &str, title: &str) {
+    if let Ok(artifact) =
+        executor
+            .state
+            .store
+            .create_artifact(&executor.session_id, path, kind, title)
+    {
+        executor.state.emit(Event::ArtifactCreated {
+            session_id: executor.session_id.clone(),
+            artifact,
+        });
     }
 }
 
@@ -129,5 +147,67 @@ fn publish_plan(
             });
         }
         Err(error) => tracing::error!(%error, "could not persist the session plan"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use miniq_models::{mock::MockProvider, ToolCallRequest};
+    use miniq_tools::ToolContext;
+    use serde_json::json;
+    use std::sync::Arc;
+    use tempfile::tempdir;
+    use tokio_util::sync::CancellationToken;
+
+    #[test]
+    fn music_clips_register_all_audio_files_as_artifacts() {
+        let directory = tempdir().unwrap();
+        let store = miniq_memory::Store::open_in_memory().unwrap();
+        let workspace = store
+            .create_workspace(directory.path().to_str().unwrap(), "workspace")
+            .unwrap();
+        let session = store.create_session(&workspace.id, "music").unwrap();
+        let state = crate::state::AppState::new(
+            store,
+            "token".into(),
+            Arc::new(MockProvider::new(Vec::new())),
+        );
+        let router = state.router.clone();
+        let executor = SessionToolExecutor {
+            state,
+            session_id: session.id.clone(),
+            router,
+            ctx: ToolContext::new(directory.path().to_path_buf()),
+            cancel: CancellationToken::new(),
+            permission_policy: super::super::PermissionPolicy::Inherit,
+            review_plan: Default::default(),
+        };
+        let call = ToolCallRequest {
+            id: "music-1".into(),
+            name: "get_music_clips".into(),
+            arguments: json!({"clip_ids":["clip-1", "clip-2"]}),
+        };
+        let mut output = json!({
+            "audioFiles":[
+                {"path": directory.path().join("one.mp3").to_string_lossy()},
+                {"path": directory.path().join("two.mp3").to_string_lossy()}
+            ]
+        });
+        after_success(&executor, &call, &mut output);
+
+        let artifacts = executor.state.store.list_artifacts(&session.id).unwrap();
+        assert_eq!(artifacts.len(), 2);
+        assert!(artifacts.iter().all(|artifact| artifact.kind == "audio"));
+        assert_eq!(
+            artifacts
+                .iter()
+                .map(|artifact| artifact.path.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                directory.path().join("one.mp3").to_str().unwrap(),
+                directory.path().join("two.mp3").to_str().unwrap()
+            ]
+        );
     }
 }
