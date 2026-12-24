@@ -129,6 +129,8 @@ fn skill_native_failed_save_keeps_full_draft_and_use_captures_current_session() 
     wait(&mut f.window);
     let text = read(f.window.state.control(EDIT));
     assert!(text.ends_with("最后一行🦀"));
+    click(&f.window, ENABLE);
+    wait(&mut f.window);
     unsafe {
         crate::ui::text_edit::assert_select_all(f.window.state.control(EDIT));
         SetWindowTextW(
@@ -180,6 +182,10 @@ fn skill_native_distilled_draft_requires_save_then_is_selectable_and_invocable()
     assert_eq!(f.window.state.selected.as_deref(), Some("summarized-skill"));
     assert!(read(f.window.state.control(INFO)).contains("SKILL.md"));
     click(&f.window, USE);
+    assert!(f.window.actions.try_recv().is_err());
+    click(&f.window, ENABLE);
+    wait(&mut f.window);
+    click(&f.window, USE);
     assert_eq!(
         f.window.actions.try_recv().unwrap().prompt,
         "使用技能「summarized-skill」："
@@ -210,11 +216,22 @@ fn skill_native_import_is_immediately_visible_selected_and_invocable() {
         .skills
         .iter()
         .any(|skill| skill.meta.name == "imported-skill"));
+    assert!(f
+        .window
+        .state
+        .skills
+        .iter()
+        .find(|skill| skill.meta.name == "imported-skill")
+        .is_some_and(|skill| !skill.enabled));
     assert_eq!(
         unsafe { SendMessageW(f.window.state.control(LIST), LB_GETCURSEL, 0, 0) },
         1
     );
     assert!(read(f.window.state.control(STATUS)).contains("已导入并在列表中选中"));
+    click(&f.window, USE);
+    assert!(f.window.actions.try_recv().is_err());
+    click(&f.window, ENABLE);
+    wait(&mut f.window);
     click(&f.window, USE);
     assert_eq!(
         f.window.actions.try_recv().unwrap().prompt,
@@ -258,40 +275,40 @@ fn skill_native_splitter_resizes_panes_and_enable_disable_are_separate() {
         list_before.right - list_before.left + 100
     );
     assert_eq!(edit_after.left, edit_before.left + 100);
-    assert_eq!(
-        unsafe { IsWindowEnabled(f.window.state.control(ENABLE)) },
-        0
-    );
-    assert_ne!(
-        unsafe { IsWindowEnabled(f.window.state.control(DISABLE)) },
-        0
-    );
-
-    click(&f.window, DISABLE);
-    wait(&mut f.window);
-    assert_eq!(
-        unsafe { IsWindowEnabled(f.window.state.control(DISABLE)) },
-        0
-    );
     assert_ne!(
         unsafe { IsWindowEnabled(f.window.state.control(ENABLE)) },
         0
     );
-    assert!(f
-        .window
-        .state
-        .skills
-        .iter()
-        .any(|skill| { skill.meta.name == "existing-skill" && !skill.enabled }));
+    assert_eq!(
+        unsafe { IsWindowEnabled(f.window.state.control(DISABLE)) },
+        0
+    );
 
     click(&f.window, ENABLE);
     wait(&mut f.window);
+    assert_eq!(
+        unsafe { IsWindowEnabled(f.window.state.control(ENABLE)) },
+        0
+    );
+    assert_ne!(
+        unsafe { IsWindowEnabled(f.window.state.control(DISABLE)) },
+        0
+    );
     assert!(f
         .window
         .state
         .skills
         .iter()
         .any(|skill| { skill.meta.name == "existing-skill" && skill.enabled }));
+
+    click(&f.window, DISABLE);
+    wait(&mut f.window);
+    assert!(f
+        .window
+        .state
+        .skills
+        .iter()
+        .any(|skill| { skill.meta.name == "existing-skill" && !skill.enabled }));
 }
 
 #[test]
@@ -374,6 +391,10 @@ fn skill_native_chinese_stable_name_can_be_loaded_and_invoked() {
 
     assert_eq!(f.window.state.selected.as_deref(), Some("中文文档整理"));
     assert!(read(f.window.state.control(EDIT)).contains("name: 中文文档整理"));
+    click(&f.window, USE);
+    assert!(f.window.actions.try_recv().is_err());
+    click(&f.window, ENABLE);
+    wait(&mut f.window);
     click(&f.window, USE);
     assert_eq!(
         f.window.actions.try_recv().unwrap().prompt,

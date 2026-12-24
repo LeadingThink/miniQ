@@ -80,7 +80,7 @@ pub(super) unsafe fn create(hwnd: HWND, state: &mut State) -> bool {
                     control,
                     EM_SETCUEBANNER,
                     0,
-                    wide("搜索技能名称、显示名称或描述").as_ptr() as isize,
+                    wide("搜索技能包名、显示名称或描述").as_ptr() as isize,
                 );
             }
         }

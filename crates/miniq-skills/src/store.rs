@@ -6,8 +6,9 @@
 //! 3. `<data_dir>/skills/`         — user global skills (incl. distilled)
 //! 4. bundled                      — compiled into the binary
 //!
-//! Enabled/disabled state lives in `<data_dir>/skills-state.json`, not in
-//! the SKILL.md, so toggling never rewrites user files.
+//! The explicit enabled set lives in `<data_dir>/skills-state.json`, not in
+//! the SKILL.md, so toggling never rewrites user files. Skills absent from
+//! that set are disabled by default.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -89,35 +90,35 @@ pub struct BundledSkill {
 pub struct SkillStore {
     /// User-global skills root (also receives distilled skills).
     user_root: PathBuf,
-    /// State file with the disabled set.
+    /// State file with the explicit enabled set.
     state_path: PathBuf,
     cache: Mutex<SkillCache>,
     /// Skill directories contributed by enabled plugins, refreshed by the
     /// daemon whenever the plugin set changes.
     plugin_dirs: Mutex<Vec<PathBuf>>,
-    disabled: Mutex<HashSet<String>>,
+    enabled: Mutex<HashSet<String>>,
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct SkillState {
     #[serde(default)]
-    disabled: Vec<String>,
+    enabled: Vec<String>,
 }
 
 impl SkillStore {
     pub fn new(data_dir: &Path, bundled: Vec<BundledSkill>) -> Self {
         let state_path = data_dir.join("skills-state.json");
-        let disabled: HashSet<String> = std::fs::read_to_string(&state_path)
+        let enabled: HashSet<String> = std::fs::read_to_string(&state_path)
             .ok()
             .and_then(|raw| serde_json::from_str::<SkillState>(&raw).ok())
-            .map(|s| s.disabled.into_iter().collect())
+            .map(|s| s.enabled.into_iter().collect())
             .unwrap_or_default();
         Self {
             user_root: absolute_path(&data_dir.join("skills")),
             state_path,
             cache: Mutex::new(SkillCache::new(bundled)),
             plugin_dirs: Mutex::new(Vec::new()),
-            disabled: Mutex::new(disabled),
+            enabled: Mutex::new(enabled),
         }
     }
 
@@ -140,24 +141,24 @@ impl SkillStore {
     pub fn discover(&self, workspace: Option<&Path>) -> Vec<Skill> {
         let mut by_name: HashMap<String, Skill> = HashMap::new();
         let plugins = self.plugin_dirs.lock().unwrap().clone();
-        let disabled = self.disabled.lock().unwrap().clone();
+        let enabled = self.enabled.lock().unwrap().clone();
         let mut cache = self.cache.lock().unwrap();
 
         // Lowest priority first; later inserts overwrite (shadow) earlier.
         for parsed in cache.bundled.values() {
-            let skill = skill_from_parsed(parsed, SkillSource::Bundled, None, &disabled);
+            let skill = skill_from_parsed(parsed, SkillSource::Bundled, None, &enabled);
             by_name.insert(skill.meta.name.clone(), skill);
         }
         for dir in plugins {
             if let Some(parsed) = cache.load(&dir) {
-                let skill = skill_from_parsed(&parsed, SkillSource::Plugin, Some(dir), &disabled);
+                let skill = skill_from_parsed(&parsed, SkillSource::Plugin, Some(dir), &enabled);
                 by_name.insert(skill.meta.name.clone(), skill);
             }
         }
         for (root, source) in self.roots(workspace) {
             for dir in cache.directories(&root).iter() {
                 if let Some(parsed) = cache.load(dir) {
-                    let skill = skill_from_parsed(&parsed, source, Some(dir.clone()), &disabled);
+                    let skill = skill_from_parsed(&parsed, source, Some(dir.clone()), &enabled);
                     by_name.insert(skill.meta.name.clone(), skill);
                 }
             }
@@ -174,14 +175,14 @@ impl SkillStore {
             &parsed,
             source,
             dir,
-            &self.disabled.lock().unwrap(),
+            &self.enabled.lock().unwrap(),
         ))
     }
 
     /// Full detail: body + sidecar file list.
     pub fn read(&self, workspace: Option<&Path>, name: &str) -> Result<SkillDetail, StoreError> {
         let (parsed, source, dir) = self.resolve(workspace, name)?;
-        let skill = skill_from_parsed(&parsed, source, dir.clone(), &self.disabled.lock().unwrap());
+        let skill = skill_from_parsed(&parsed, source, dir.clone(), &self.enabled.lock().unwrap());
         Ok(SkillDetail {
             skill,
             body: parsed.body.clone(),
@@ -355,14 +356,14 @@ impl SkillStore {
     }
 
     pub fn set_enabled(&self, name: &str, enabled: bool) -> Result<(), StoreError> {
-        let mut disabled = self.disabled.lock().unwrap();
+        let mut enabled_names = self.enabled.lock().unwrap();
         if enabled {
-            disabled.remove(name);
+            enabled_names.insert(name.to_string());
         } else {
-            disabled.insert(name.to_string());
+            enabled_names.remove(name);
         }
         let state = SkillState {
-            disabled: disabled.iter().cloned().collect(),
+            enabled: enabled_names.iter().cloned().collect(),
         };
         if let Some(parent) = self.state_path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -400,12 +401,12 @@ fn skill_from_parsed(
     parsed: &ParsedSkill,
     source: SkillSource,
     dir: Option<PathBuf>,
-    disabled: &HashSet<String>,
+    enabled: &HashSet<String>,
 ) -> Skill {
     Skill {
         meta: parsed.meta.clone(),
         source,
-        enabled: !disabled.contains(&parsed.meta.name),
+        enabled: enabled.contains(&parsed.meta.name),
         dependencies: dependencies(&parsed.meta.requires.bins),
         dir,
     }

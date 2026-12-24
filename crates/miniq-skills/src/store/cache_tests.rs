@@ -173,9 +173,8 @@ fn explicit_updates_refresh_cached_skills_and_enabled_state_immediately() {
     let updated = "---\nname: alpha\ndescription: new\n---\n\nnew body";
     store.save(original).unwrap();
     assert_eq!(store.discover(None)[0].meta.description, "old");
+    assert!(!store.discover(None)[0].enabled);
     let before = counts(&store);
-    store.set_enabled("alpha", false).unwrap();
-    assert!(!store.read(None, "alpha").unwrap().skill.enabled);
     store.set_enabled("alpha", true).unwrap();
     assert!(store.discover(None)[0].enabled);
     assert_eq!(counts(&store), before);

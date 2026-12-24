@@ -26,6 +26,7 @@ fn fixture() -> Fixture {
     .unwrap();
     let store = Arc::new(SkillStore::new(data.path(), vec![]));
     store.import_directory(source.path()).unwrap();
+    store.set_enabled("reusable-doc", true).unwrap();
     let resource = store
         .user_root()
         .join("reusable-doc/templates/requirements.txt");
@@ -115,6 +116,7 @@ async fn skill_word_templates_can_be_read_after_import_without_becoming_writable
         .unwrap();
     let store = Arc::new(SkillStore::new(data.path(), vec![]));
     store.import_directory(source.path()).unwrap();
+    store.set_enabled("word-template", true).unwrap();
     drop(source);
     let template = store.user_root().join("word-template/template.docx");
     let ctx = ToolContext::new(workspace.path().into()).with_skills(Some(store));

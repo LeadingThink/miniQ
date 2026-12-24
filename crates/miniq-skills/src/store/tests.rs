@@ -51,6 +51,36 @@ fn discovery_and_priority_shadowing() {
 }
 
 #[test]
+fn every_discovered_skill_starts_disabled_until_explicitly_enabled() {
+    let data = tempfile::tempdir().unwrap();
+    let workspace = tempfile::tempdir().unwrap();
+    let plugin = tempfile::tempdir().unwrap();
+    let store = store(data.path());
+    write_skill(&data.path().join("skills"), "user-skill", "user skill");
+    write_skill(
+        &workspace.path().join(".miniq/skills"),
+        "project-skill",
+        "project skill",
+    );
+    write_skill(plugin.path(), "plugin-skill", "plugin skill");
+    store.set_plugin_skill_dirs(vec![plugin.path().join("plugin-skill")]);
+
+    let skills = store.discover(Some(workspace.path()));
+    assert_eq!(skills.len(), 4);
+    assert!(skills.iter().all(|skill| !skill.enabled));
+
+    store.set_enabled("project-skill", true).unwrap();
+    assert!(
+        store
+            .discover(Some(workspace.path()))
+            .iter()
+            .find(|skill| skill.meta.name == "project-skill")
+            .unwrap()
+            .enabled
+    );
+}
+
+#[test]
 fn agents_skills_are_discovered_and_shadowed_by_miniq() {
     let data = tempfile::tempdir().unwrap();
     let ws = tempfile::tempdir().unwrap();
@@ -255,14 +285,15 @@ fn enable_disable_persists() {
     let data = tempfile::tempdir().unwrap();
     {
         let store = store(data.path());
-        store.set_enabled("bundled-demo", false).unwrap();
         assert!(!store.discover(None)[0].enabled);
+        store.set_enabled("bundled-demo", true).unwrap();
+        assert!(store.discover(None)[0].enabled);
     }
     // New store instance reads persisted state.
     let store = store(data.path());
-    assert!(!store.discover(None)[0].enabled);
-    store.set_enabled("bundled-demo", true).unwrap();
     assert!(store.discover(None)[0].enabled);
+    store.set_enabled("bundled-demo", false).unwrap();
+    assert!(!store.discover(None)[0].enabled);
 }
 
 #[test]

@@ -212,6 +212,13 @@ async fn skill_rpc_distill_save_list_read_and_enable_share_the_global_store() {
     let Outcome::List(list) = execute(&client, Operation::List).await.unwrap() else {
         panic!("expected list")
     };
+    assert!(list[0].invocation().is_err());
+    execute(&client, Operation::Enable("summarized-skill".into(), true))
+        .await
+        .unwrap();
+    let Outcome::List(list) = execute(&client, Operation::List).await.unwrap() else {
+        panic!("expected enabled list")
+    };
     assert_eq!(
         list[0].invocation().unwrap(),
         "使用技能「summarized-skill」："
