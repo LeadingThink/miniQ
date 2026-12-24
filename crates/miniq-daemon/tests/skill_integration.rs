@@ -93,7 +93,7 @@ async fn skill_rpcs_list_read_toggle_delete() {
     let names: Vec<&str> = skills.iter().map(|s| s["name"].as_str().unwrap()).collect();
     assert!(names.contains(&"organize-directory"));
     assert!(names.contains(&"summarize-changes"));
-    assert!(skills.iter().all(|s| s["enabled"] == true));
+    assert!(skills.iter().all(|s| s["enabled"] == false));
 
     // Read returns the body.
     let resp = call(
@@ -109,12 +109,12 @@ async fn skill_rpcs_list_read_toggle_delete() {
         .contains("file_glob"));
     assert_eq!(resp["result"]["source"], "bundled");
 
-    // Toggle off is reflected in the next list.
+    // A skill becomes available only after the user explicitly enables it.
     call(
         &mut ws,
         "r3",
         "skill.setEnabled",
-        json!({"name": "organize-directory", "enabled": false}),
+        json!({"name": "organize-directory", "enabled": true}),
     )
     .await;
     let resp = call(&mut ws, "r4", "skill.list", json!({})).await;
@@ -124,7 +124,7 @@ async fn skill_rpcs_list_read_toggle_delete() {
         .iter()
         .find(|s| s["name"] == "organize-directory")
         .unwrap();
-    assert_eq!(disabled["enabled"], false);
+    assert_eq!(disabled["enabled"], true);
 
     // Bundled skills cannot be deleted.
     let resp = call(
@@ -171,6 +171,13 @@ async fn skill_import_rpc_installs_and_updates_a_package() {
         response["result"]["imported"][0]["displayName"],
         "文档工作流"
     );
+    let imported_listing = response["result"]["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|skill| skill["name"] == "document-workflow")
+        .unwrap();
+    assert_eq!(imported_listing["enabled"], false);
     let detail = call(
         &mut ws,
         "read-imported",
@@ -242,6 +249,14 @@ async fn skills_injected_into_prompt_and_readable_by_agent() {
 
     call(
         &mut ws,
+        "enable",
+        "skill.setEnabled",
+        json!({"name": "organize-directory", "enabled": true}),
+    )
+    .await;
+
+    call(
+        &mut ws,
         "r1",
         "session.sendMessage",
         json!({"sessionId": sess_id, "message": {"role": "user", "content": "盘点这个目录"}}),
@@ -280,6 +295,14 @@ async fn disabled_skill_leaves_prompt() {
 
     let dir = tempfile::tempdir().unwrap();
     let sess_id = setup_session(&mut ws, dir.path()).await;
+
+    call(
+        &mut ws,
+        "enable",
+        "skill.setEnabled",
+        json!({"name": "organize-directory", "enabled": true}),
+    )
+    .await;
 
     call(
         &mut ws,

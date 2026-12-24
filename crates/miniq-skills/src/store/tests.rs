@@ -251,10 +251,11 @@ fn bundled_upgrade_is_immediate_and_never_overwrites_user_skills() {
 }
 
 #[test]
-fn enable_disable_persists() {
+fn skills_are_disabled_by_default_and_explicit_enable_persists() {
     let data = tempfile::tempdir().unwrap();
     {
         let store = store(data.path());
+        assert!(!store.discover(None)[0].enabled);
         store.set_enabled("bundled-demo", false).unwrap();
         assert!(!store.discover(None)[0].enabled);
     }
@@ -317,6 +318,7 @@ fn imports_and_updates_a_skill_package_without_following_symlinks() {
     assert_eq!(imported[0].version, 2);
     let detail = store.read(None, "pdf-review").unwrap();
     assert_eq!(detail.skill.source, SkillSource::User);
+    assert!(!detail.skill.enabled);
     assert_eq!(detail.files, vec!["scripts/render.sh"]);
     assert!(detail.body.contains("Use the script"));
 

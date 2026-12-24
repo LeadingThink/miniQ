@@ -16,11 +16,12 @@ it.each(["desktop", "remote web/mobile", "SSH host"])(
     const content = "---\nname: weekly-report\ndescription: 生成周报草稿\n---\n完整的技能步骤。";
     const validation = { valid: true, name: "weekly-report", existingSkill: false, checks: [] };
     let saved = false;
+    let enabled = false;
     const route = vi.fn(async (method: string, params?: unknown) => {
       switch (method) {
         case "skill.list": return { skills: saved ? [{
           name: "weekly-report", displayName: "周报整理", description: "生成周报草稿",
-          version: 1, origin: "user", source: "user", enabled: true,
+          version: 1, origin: "user", source: "user", enabled,
         }] : [] };
         case "skill.create": return { id: "create-a", state: "running" };
         case "skill.job.get": return { id: "create-a", state: "completed", result: { content, validation } };
@@ -29,6 +30,10 @@ it.each(["desktop", "remote web/mobile", "SSH host"])(
           expect(params).toEqual({ content });
           saved = true;
           return { name: "weekly-report" };
+        case "skill.setEnabled":
+          expect(params).toEqual({ name: "weekly-report", enabled: true });
+          enabled = true;
+          return { name: "weekly-report", enabled };
         default: throw new Error(method);
       }
     });
@@ -54,6 +59,8 @@ it.each(["desktop", "remote web/mobile", "SSH host"])(
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await screen.findByText("周报整理")).toBeTruthy();
     expect(route.mock.calls.filter(([method]) => method === "skill.save")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("switch", { name: "启用周报整理" }));
+    await waitFor(() => expect(route.mock.calls.filter(([method]) => method === "skill.setEnabled")).toHaveLength(1));
     expect(call.mock.calls.some(([method]) => method.startsWith("browser_") || method.startsWith("computer_"))).toBe(false);
   },
 );

@@ -361,7 +361,7 @@ export function SkillsPanel(props: {
           <div>
             <div className="page-title">技能</div>
             <div className="page-sub">
-              发现和管理可复用的工作流。启用后模型可按任务选择技能，并非每次都会执行。
+              发现和管理可复用的工作流。技能包默认关闭，启用后模型可按任务选择技能，并非每次都会执行。
             </div>
           </div>
           <div className="skills-page-actions">
@@ -457,8 +457,8 @@ export function SkillsPanel(props: {
               <label className="skill-search">
                 <Search size={16} />
                 <input
-                  aria-label="搜索技能"
-                  placeholder="搜索任务、技能名称或描述"
+                  aria-label="搜索技能包"
+                  placeholder="搜索技能包名称或描述"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                 />

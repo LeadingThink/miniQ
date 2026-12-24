@@ -8,16 +8,16 @@ import { filterSlashCommands } from "../composerSlash";
 import { skillDisplayName } from "../skillDisplay";
 vi.mock("./ui/Toast", () => ({ useToast: () => vi.fn(), showUndoToast: vi.fn() }));
 afterEach(cleanup);
-const skill = { name: "frontend-polish", displayName: "前端界面打磨", description: "Refine frontend", enabled: true, version: 1, source: "bundled", origin: "bundled" };
-function client() {
-  const call = vi.fn(async (method: string) => method === "skill.list" ? { skills: [skill] } : { ...skill, body: "Body", files: [] });
+const skill = { name: "frontend-polish", displayName: "前端界面打磨", description: "Refine frontend", enabled: false, version: 1, source: "bundled", origin: "bundled" };
+function client(enabled = skill.enabled) {
+  const call = vi.fn(async (method: string) => method === "skill.list" ? { skills: [{ ...skill, enabled }] } : { ...skill, enabled, body: "Body", files: [] });
   return { call } as unknown as RpcClient;
 }
 it("shows Chinese titles, finds both names, and reads/toggles using the stable ID", async () => {
   const rpc = client();
   render(<SkillsPanel client={rpc} workspaceId="workspace-1" />);
   await screen.findByText(skill.displayName);
-  const search = screen.getByPlaceholderText("搜索任务、技能名称或描述");
+  const search = screen.getByPlaceholderText("搜索技能包名称或描述");
   expect(screen.getByRole("status").textContent).toBe("共 1 个技能");
   for (const text of ["界面打磨", "frontend-polish"]) {
     fireEvent.change(search, { target: { value: text } });
@@ -27,13 +27,13 @@ it("shows Chinese titles, finds both names, and reads/toggles using the stable I
   expect(screen.getByRole("status").textContent).toBe("共 0 个技能");
   fireEvent.change(search, { target: { value: "" } });
   fireEvent.click(screen.getByRole("switch"));
-  await waitFor(() => expect(rpc.call).toHaveBeenCalledWith("skill.setEnabled", { name: skill.name, enabled: false }));
+  await waitFor(() => expect(rpc.call).toHaveBeenCalledWith("skill.setEnabled", { name: skill.name, enabled: true }));
   fireEvent.click(screen.getByText(skill.displayName));
   await screen.findByText(`技能标识：${skill.name}`);
   expect(rpc.call).toHaveBeenCalledWith("skill.read", { name: skill.name, workspaceId: "workspace-1" });
 });
 it("localizes slash labels while inserting the original callable ID", async () => {
-  const rpc = client();
+  const rpc = client(true);
   const { result } = renderHook(() => useSlashSkills(rpc, true));
   await waitFor(() => expect(result.current.commands).toHaveLength(1));
   expect(result.current.commands[0].name).toBe(skill.displayName);

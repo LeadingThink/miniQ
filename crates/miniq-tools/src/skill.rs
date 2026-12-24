@@ -211,6 +211,7 @@ mod tests {
             data.path(),
             vec![BundledSkill { content: DEMO }],
         ));
+        store.set_enabled("demo-skill", true).unwrap();
         let ctx = ToolContext::new(std::path::PathBuf::from(".")).with_skills(Some(store));
         let out = SkillReadTool
             .execute(&ctx, json!({"name": "demo-skill"}))
@@ -227,6 +228,7 @@ mod tests {
             data.path(),
             vec![BundledSkill { content: DEMO }],
         ));
+        store.set_enabled("demo-skill", true).unwrap();
         let ctx = ToolContext::new(std::path::PathBuf::from(".")).with_skills(Some(store));
         let out = SkillSearchTool
             .execute(&ctx, json!({"query": "demo"}))
@@ -257,6 +259,8 @@ mod tests {
             vec![BundledSkill { content: DEMO }],
         ));
         store.set_plugin_skill_dirs(vec![plugin]);
+        store.set_enabled("demo-skill", true).unwrap();
+        store.set_enabled("plugin-skill", true).unwrap();
         let ctx = ToolContext::new(data.path().to_path_buf()).with_skills(Some(store.clone()));
         let first = SkillSearchTool
             .execute(&ctx, json!({"limit": 1}))
