@@ -45,6 +45,20 @@ fn skill_invocation_uses_the_stable_name_and_respects_disabled_state() {
 }
 
 #[test]
+fn chinese_stable_name_is_accepted_by_the_win7_skill_model() {
+    let (meta, _) = parse_skill_md(&markdown("中文文档整理")).unwrap();
+    let skill = Skill {
+        meta,
+        enabled: true,
+        source: "user".into(),
+    };
+    assert_eq!(skill.meta.name, "中文文档整理");
+    assert!(matches_skill_query(&skill, "中文文档"));
+    assert_eq!(skill.invocation().unwrap(), "使用技能「中文文档整理」：");
+    assert!(skill.label().contains("中文文档整理"));
+}
+
+#[test]
 fn skill_search_matches_name_display_name_and_description_case_insensitively() {
     let (meta, _) = parse_skill_md(&markdown("weekly-report")).unwrap();
     let skill = Skill {

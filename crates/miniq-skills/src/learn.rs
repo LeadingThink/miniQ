@@ -58,7 +58,7 @@ Output EXACTLY one of:
 2. A complete SKILL.md file, nothing else, in this shape:
 
 ---
-name: <lowercase-dash-name derived from the task, stable across re-runs>
+name: <stable name using lowercase letters, digits, Chinese characters and dashes, derived from the task>
 description: <one line: what task this skill completes>
 version: 1
 origin: distilled

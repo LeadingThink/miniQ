@@ -14,7 +14,9 @@ pub enum ParseError {
     UnterminatedFrontmatter,
     #[error("invalid frontmatter: {0}")]
     InvalidYaml(#[from] serde_yaml::Error),
-    #[error("invalid skill name: {0} (use lowercase letters, digits and dashes)")]
+    #[error(
+        "invalid skill name: {0} (use lowercase Latin letters, Unicode letters, digits and dashes; Chinese names are supported)"
+    )]
     InvalidName(String),
     #[error("description must not be empty")]
     EmptyDescription,
@@ -106,11 +108,15 @@ pub struct SkillRequires {
 }
 
 pub(crate) fn valid_name(name: &str) -> bool {
+    let character_count = name.chars().count();
     !name.is_empty()
-        && name.len() <= 64
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && character_count <= 64
+        && name.chars().all(|c| {
+            c == '-'
+                || c.is_ascii_lowercase()
+                || c.is_ascii_digit()
+                || (!c.is_ascii() && c.is_alphanumeric())
+        })
         && !name.starts_with('-')
         && !name.ends_with('-')
 }
@@ -216,6 +222,20 @@ mod tests {
     }
 
     #[test]
+    fn chinese_stable_names_parse_and_roundtrip() {
+        let source =
+            "---\nname: 中文文档整理-v2\ndescription: 汇总中文文档并生成整理结果\n---\n正文\n";
+        let (meta, body) = parse_skill_md(source).unwrap();
+        assert_eq!(meta.name, "中文文档整理-v2");
+        assert_eq!(body, "正文\n");
+
+        let rendered = render_skill_md(&meta, &body);
+        let (roundtripped, roundtripped_body) = parse_skill_md(&rendered).unwrap();
+        assert_eq!(roundtripped.name, meta.name);
+        assert_eq!(roundtripped_body, body);
+    }
+
+    #[test]
     fn rejects_bad_input() {
         assert!(matches!(
             parse_skill_md("no frontmatter"),
@@ -227,6 +247,10 @@ mod tests {
         ));
         assert!(matches!(
             parse_skill_md("---\nname: Bad Name!\ndescription: d\n---\n"),
+            Err(ParseError::InvalidName(_))
+        ));
+        assert!(matches!(
+            parse_skill_md("---\nname: 中文/技能\ndescription: d\n---\n"),
             Err(ParseError::InvalidName(_))
         ));
         assert!(matches!(

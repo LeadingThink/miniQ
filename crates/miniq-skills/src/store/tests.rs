@@ -284,6 +284,25 @@ fn save_validates_and_delete_scopes() {
 }
 
 #[test]
+fn saves_discovers_and_reads_a_chinese_skill_name() {
+    let data = tempfile::tempdir().unwrap();
+    let store = store(data.path());
+    let meta = store
+        .save("---\nname: 中文文档整理\ndescription: 处理中文文档并生成整理结果\n---\n正文\n")
+        .unwrap();
+
+    assert_eq!(meta.name, "中文文档整理");
+    assert!(store.user_root().join("中文文档整理").is_dir());
+    let detail = store.read(None, "中文文档整理").unwrap();
+    assert_eq!(detail.skill.meta.name, "中文文档整理");
+    assert_eq!(detail.body, "正文\n");
+    assert!(store
+        .discover(None)
+        .iter()
+        .any(|skill| skill.meta.name == "中文文档整理"));
+}
+
+#[test]
 fn mismatched_dir_name_skipped() {
     let data = tempfile::tempdir().unwrap();
     let store = store(data.path());

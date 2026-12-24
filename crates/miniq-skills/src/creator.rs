@@ -14,7 +14,7 @@ const CREATE_SYSTEM: &str = r#"You write a reusable skill file for the miniQ des
 Output ONLY a complete SKILL.md, nothing else:
 
 ---
-name: <lowercase-dash-name, at most 64 characters>
+name: <stable name using lowercase letters, digits, Chinese characters and dashes, at most 64 characters>
 displayName: <short human label in the user's language>
 description: <one sentence: what the skill does AND when it should be used>
 version: 1

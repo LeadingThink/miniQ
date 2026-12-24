@@ -27,12 +27,15 @@ impl Drop for Fixture {
     }
 }
 fn fixture(deny_save: bool) -> Fixture {
-    fixture_with_extra_skills(deny_save, 0)
+    fixture_with_skill_name(deny_save, "existing-skill", 0)
 }
 fn fixture_with_extra_skills(deny_save: bool, extra_skills: usize) -> Fixture {
+    fixture_with_skill_name(deny_save, "existing-skill", extra_skills)
+}
+fn fixture_with_skill_name(deny_save: bool, first_name: &str, extra_skills: usize) -> Fixture {
     let data = tempfile::tempdir().unwrap();
     let store = Arc::new(miniq_skills::SkillStore::new(data.path(), vec![]));
-    store.save(&content("existing-skill")).unwrap();
+    store.save(&content(first_name)).unwrap();
     for index in 0..extra_skills {
         store
             .save(&content(&format!("extra-skill-{index:02}")))
@@ -361,4 +364,19 @@ fn skill_native_search_filters_the_list_and_preserves_selection_mapping() {
     }
     wait(&mut f.window);
     assert_eq!(f.window.state.selected.as_deref(), Some("extra-skill-01"));
+}
+
+#[test]
+fn skill_native_chinese_stable_name_can_be_loaded_and_invoked() {
+    let mut f = fixture_with_skill_name(false, "中文文档整理", 0);
+    select_first(&f.window);
+    wait(&mut f.window);
+
+    assert_eq!(f.window.state.selected.as_deref(), Some("中文文档整理"));
+    assert!(read(f.window.state.control(EDIT)).contains("name: 中文文档整理"));
+    click(&f.window, USE);
+    assert_eq!(
+        f.window.actions.try_recv().unwrap().prompt,
+        "使用技能「中文文档整理」："
+    );
 }
