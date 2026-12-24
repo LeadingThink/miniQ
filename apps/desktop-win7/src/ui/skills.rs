@@ -50,6 +50,7 @@ struct State {
     client: RpcClient,
     runtime: Handle,
     skills: Vec<Skill>,
+    visible_indices: Vec<usize>,
     selected: Option<String>,
     list_width: i32,
     session: Option<String>,
@@ -76,6 +77,7 @@ impl State {
                 && self.selected().is_some_and(|skill| skill.enabled),
             can_enable: idle && self.selected().is_some_and(|skill| !skill.enabled),
             can_disable: idle && self.selected().is_some_and(|skill| skill.enabled),
+            can_rename: idle && self.selected().is_some_and(|skill| skill.source == "user"),
         }
     }
 }
@@ -105,7 +107,7 @@ impl State {
         }
         self.last_controls = Some(state);
         unsafe {
-            for id in [LIST, EDIT, REFRESH, IMPORT, IMPORT_FILE] {
+            for id in [LIST, SEARCH, EDIT, REFRESH, IMPORT, IMPORT_FILE] {
                 EnableWindow(self.control(id), state.idle as i32);
             }
             SendMessageW(
@@ -119,6 +121,7 @@ impl State {
             EnableWindow(self.control(USE), state.can_use as i32);
             EnableWindow(self.control(ENABLE), state.can_enable as i32);
             EnableWindow(self.control(DISABLE), state.can_disable as i32);
+            EnableWindow(self.control(RENAME), state.can_rename as i32);
         }
     }
     fn start(&mut self, operation: Operation) {
@@ -141,19 +144,28 @@ impl State {
         }));
         self.sync();
     }
-    fn render_list(&self) {
+    fn render_list(&mut self) {
         unsafe {
             let list = self.control(LIST);
             let top_index = SendMessageW(list, LB_GETTOPINDEX, 0, 0).max(0) as usize;
+            let query = read(self.control(SEARCH)).trim().to_lowercase();
+            self.visible_indices = self
+                .skills
+                .iter()
+                .enumerate()
+                .filter(|(_, skill)| skills::matches_skill_query(skill, &query))
+                .map(|(index, _)| index)
+                .collect();
             SendMessageW(list, WM_SETREDRAW, 0, 0);
             SendMessageW(list, LB_RESETCONTENT, 0, 0);
             let mut extent = 0;
-            for (index, skill) in self.skills.iter().enumerate() {
+            for (visible_index, &index) in self.visible_indices.iter().enumerate() {
+                let skill = &self.skills[index];
                 let label = skill.label();
                 extent = extent.max(label.encode_utf16().count() * 18);
                 SendMessageW(list, LB_ADDSTRING, 0, wide(&label).as_ptr() as isize);
                 if Some(&skill.meta.name) == self.selected.as_ref() {
-                    SendMessageW(list, LB_SETCURSEL, index, 0);
+                    SendMessageW(list, LB_SETCURSEL, visible_index, 0);
                 }
             }
             SendMessageW(list, LB_SETTOPINDEX, top_index, 0);
@@ -247,11 +259,16 @@ impl State {
             return;
         }
         let id = wp & 0xffff;
+        if id == SEARCH && wp >> 16 == EN_CHANGE as usize {
+            self.render_list();
+            return;
+        }
         if id == LIST && wp >> 16 == LBN_SELCHANGE as usize {
             let index = unsafe { SendMessageW(self.control(LIST), LB_GETCURSEL, 0, 0) };
-            if let Some(skill) = self.skills.get(index as usize) {
+            if let Some(&skill_index) = self.visible_indices.get(index as usize) {
+                let skill_name = self.skills[skill_index].meta.name.clone();
                 if self.can_replace(hwnd) {
-                    self.start(Operation::Read(skill.meta.name.clone()));
+                    self.start(Operation::Read(skill_name));
                 } else {
                     self.render_list();
                 }
@@ -318,6 +335,31 @@ impl State {
                     }
                 }
             }
+            RENAME => {
+                let Some(skill) = self.selected().cloned() else {
+                    return;
+                };
+                if skill.source != "user" {
+                    self.text(STATUS, "内置、插件和项目技能不能直接重命名");
+                    return;
+                }
+                let current = skill
+                    .meta
+                    .display_name
+                    .as_deref()
+                    .unwrap_or(&skill.meta.name);
+                match controls::prompt_skill_name(hwnd, current) {
+                    Ok(Some(name)) => {
+                        let draft = read(self.control(EDIT));
+                        match skills::rename_display_name(&draft, &name) {
+                            Ok(content) => self.start(Operation::Save(content)),
+                            Err(error) => self.text(STATUS, &error),
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(error) => self.text(STATUS, &error),
+                }
+            }
             USE => {
                 if let (Some(skill), Some(session)) = (self.selected(), self.session.clone()) {
                     if let Ok(prompt) = skill.invocation() {
@@ -346,6 +388,7 @@ impl SkillWindow {
             client,
             runtime,
             skills: vec![],
+            visible_indices: vec![],
             selected: None,
             list_width: 240,
             session: None,

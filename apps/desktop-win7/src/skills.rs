@@ -31,6 +31,20 @@ impl Skill {
     }
 }
 
+pub fn matches_skill_query(skill: &Skill, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.is_empty()
+        || skill.meta.name.to_lowercase().contains(&query)
+        || skill
+            .meta
+            .display_name
+            .as_deref()
+            .unwrap_or("")
+            .to_lowercase()
+            .contains(&query)
+        || skill.meta.description.to_lowercase().contains(&query)
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Saved {
     pub name: String,
@@ -83,6 +97,21 @@ pub fn editable(content: &str) -> Result<String, String> {
         .replace("\r\n", "\n")
         .replace('\r', "\n")
         .replace('\n', "\r\n"))
+}
+
+/// Change the human-facing label while keeping the stable skill name and
+/// directory unchanged. This preserves existing invocations and sidecar files.
+pub fn rename_display_name(content: &str, display_name: &str) -> Result<String, String> {
+    let display_name = display_name.trim();
+    if display_name.is_empty() {
+        return Err("技能显示名称不能为空".into());
+    }
+    if display_name.contains('\0') || display_name.contains(['\r', '\n']) {
+        return Err("技能显示名称不能包含换行或 NUL 字符".into());
+    }
+    let (mut meta, body) = parse_skill_md(content).map_err(|error| error.to_string())?;
+    meta.display_name = Some(display_name.to_owned());
+    editable(&render_skill_md(&meta, &body))
 }
 
 /// Import the complete directory even when the user selects its SKILL.md.

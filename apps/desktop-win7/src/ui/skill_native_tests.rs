@@ -326,3 +326,39 @@ fn skill_native_selection_keeps_the_scrolled_list_viewport() {
         top_index
     );
 }
+
+#[test]
+fn skill_native_search_filters_the_list_and_preserves_selection_mapping() {
+    let mut f = fixture_with_extra_skills(false, 2);
+    let search = f.window.state.control(SEARCH);
+    unsafe {
+        SetWindowTextW(search, wide("extra-skill-01").as_ptr());
+        SendMessageW(
+            f.window.hwnd,
+            WM_COMMAND,
+            SEARCH | ((EN_CHANGE as usize) << 16),
+            0,
+        );
+    }
+    let list = f.window.state.control(LIST);
+    assert_eq!(unsafe { SendMessageW(list, LB_GETCOUNT, 0, 0) }, 1);
+    assert_eq!(f.window.state.visible_indices.len(), 1);
+    assert_eq!(
+        f.window.state.skills[f.window.state.visible_indices[0]]
+            .meta
+            .name,
+        "extra-skill-01"
+    );
+
+    unsafe {
+        SendMessageW(list, LB_SETCURSEL, 0, 0);
+        SendMessageW(
+            f.window.hwnd,
+            WM_COMMAND,
+            LIST | ((LBN_SELCHANGE as usize) << 16),
+            0,
+        );
+    }
+    wait(&mut f.window);
+    assert_eq!(f.window.state.selected.as_deref(), Some("extra-skill-01"));
+}

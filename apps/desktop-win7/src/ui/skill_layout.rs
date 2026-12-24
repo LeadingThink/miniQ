@@ -13,6 +13,8 @@ pub(super) const ENABLE: usize = 4110;
 pub(super) const IMPORT_FILE: usize = 4111;
 pub(super) const DISABLE: usize = 4112;
 pub(super) const SPLITTER: usize = 4113;
+pub(super) const SEARCH: usize = 4114;
+pub(super) const RENAME: usize = 4115;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ControlState {
@@ -22,6 +24,7 @@ pub(super) struct ControlState {
     pub can_use: bool,
     pub can_enable: bool,
     pub can_disable: bool,
+    pub can_rename: bool,
 }
 
 pub(super) fn controls_changed(previous: Option<ControlState>, current: ControlState) -> bool {
@@ -38,13 +41,15 @@ pub(super) fn bounds(width: i32, height: i32, list_width: i32) -> Vec<Bounds> {
         (REFRESH, 12, 12, list_width, 32),
         (IMPORT, 12, 52, list_width, 32),
         (IMPORT_FILE, 12, 92, list_width, 32),
-        (LIST, 12, 136, list_width, h - 148),
+        (SEARCH, 12, 132, list_width, 32),
+        (LIST, 12, 176, list_width, h - 188),
         (SPLITTER, list_width + 14, 12, 8, h - 24),
-        (DISTILL, content_x, 12, 126, 32),
-        (SAVE, content_x + 134, 12, 88, 32),
-        (USE, content_x + 230, 12, 120, 32),
-        (ENABLE, content_x + 358, 12, 88, 32),
-        (DISABLE, content_x + 454, 12, 88, 32),
+        (DISTILL, content_x, 12, 112, 32),
+        (SAVE, content_x + 118, 12, 80, 32),
+        (USE, content_x + 204, 12, 100, 32),
+        (ENABLE, content_x + 310, 12, 76, 32),
+        (DISABLE, content_x + 392, 12, 76, 32),
+        (RENAME, content_x + 474, 12, 80, 32),
         (INFO, content_x, 56, content_width, 100),
         (EDIT, content_x, 168, content_width, h - 272),
         (STATUS, content_x, h - 92, content_width, 80),
@@ -107,6 +112,7 @@ mod tests {
             can_use: true,
             can_enable: false,
             can_disable: true,
+            can_rename: true,
         };
         assert!(controls_changed(None, idle));
         assert!(!controls_changed(Some(idle), idle));

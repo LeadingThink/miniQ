@@ -16,6 +16,18 @@ fn skill_editor_preserves_all_text_and_rejects_nul_instead_of_truncating() {
     assert_eq!(editable(&display).unwrap(), display);
     assert!(editable("开始\0后续内容").is_err());
 }
+
+#[test]
+fn skill_display_rename_keeps_stable_name_and_body() {
+    let content = markdown("stable-skill");
+    let renamed = rename_display_name(&content, "新的技能名称").unwrap();
+    let (meta, body) = parse_skill_md(&renamed).unwrap();
+    assert_eq!(meta.name, "stable-skill");
+    assert_eq!(meta.display_name.as_deref(), Some("新的技能名称"));
+    assert!(body.contains("最后一行🦀"));
+    assert!(rename_display_name(&content, "  ").is_err());
+    assert!(rename_display_name(&content, "换行\n名称").is_err());
+}
 #[test]
 fn skill_invocation_uses_the_stable_name_and_respects_disabled_state() {
     let (meta, _) = parse_skill_md(&markdown("document-skill")).unwrap();
@@ -30,6 +42,21 @@ fn skill_invocation_uses_the_stable_name_and_respects_disabled_state() {
     skill.enabled = false;
     assert!(skill.label().starts_with("[停用]"));
     assert!(skill.invocation().is_err());
+}
+
+#[test]
+fn skill_search_matches_name_display_name_and_description_case_insensitively() {
+    let (meta, _) = parse_skill_md(&markdown("weekly-report")).unwrap();
+    let skill = Skill {
+        meta,
+        enabled: true,
+        source: "user".into(),
+    };
+    assert!(matches_skill_query(&skill, "weekly"));
+    assert!(matches_skill_query(&skill, "复用文档"));
+    assert!(matches_skill_query(&skill, "生成完整文档"));
+    assert!(matches_skill_query(&skill, " WEEKLY "));
+    assert!(!matches_skill_query(&skill, "不存在的技能"));
 }
 #[test]
 fn skill_import_keeps_sidecars_and_remains_available_after_moving_projects() {
