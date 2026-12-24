@@ -77,10 +77,12 @@ impl Store {
              ON CONFLICT(session_id) DO UPDATE SET tasks_json = excluded.tasks_json",
             params![session_id, tasks_json],
         )?;
+        // A live turn follows append order. RFC 3339 fractions vary in width,
+        // so sorting their text can put an earlier user message last.
         let anchor: Option<String> = transaction
             .query_row(
                 "SELECT id FROM messages WHERE session_id = ?1 AND role = 'user'
-                 ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                 ORDER BY rowid DESC LIMIT 1",
                 params![session_id],
                 |row| row.get(0),
             )
@@ -105,7 +107,7 @@ impl Store {
         let mut statement = conn.prepare(
             "SELECT p.anchor_message_id, p.tasks_json, p.updated_at FROM turn_plans p
              JOIN messages m ON m.id = p.anchor_message_id AND m.session_id = p.session_id
-             WHERE p.session_id = ?1 ORDER BY m.created_at, m.rowid",
+             WHERE p.session_id = ?1 ORDER BY m.rowid",
         )?;
         let rows = statement
             .query_map(params![session_id], |row| {
@@ -261,6 +263,40 @@ mod tests {
             );
         }
         assert_eq!(store.session_approval_mode(&legacy.id).unwrap(), None);
+    }
+
+    #[test]
+    fn turn_plans_follow_append_order_when_timestamp_precision_varies() {
+        use miniq_protocol::Role;
+        let store = Store::open_in_memory().unwrap();
+        let workspace = store.create_workspace("/fixture", "fixture").unwrap();
+        let session = store.create_session(&workspace.id, "s").unwrap();
+        let mut anchors = Vec::new();
+        for at in ["2026-12-24T08:36:34.835Z", "2026-12-24T08:36:34.8351Z"] {
+            let message = store.append_message(&session.id, Role::User, at).unwrap();
+            store
+                .conn
+                .lock()
+                .unwrap()
+                .execute(
+                    "UPDATE messages SET created_at = ?1 WHERE id = ?2",
+                    [at, &message.id],
+                )
+                .unwrap();
+            assert_eq!(
+                store.set_session_plan(&session.id, &[]).unwrap().as_ref(),
+                Some(&message.id)
+            );
+            anchors.push(message.id);
+        }
+        let turns = store.session_turn_plans(&session.id).unwrap();
+        assert_eq!(
+            turns
+                .into_iter()
+                .map(|turn| turn.anchor_message_id)
+                .collect::<Vec<_>>(),
+            anchors
+        );
     }
 
     #[test]
