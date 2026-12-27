@@ -127,7 +127,7 @@ export function MobileEntry(props: { onRemote: () => void; initialMode?: MobileE
         <Suspense fallback={<AppLoadingScreen label="正在加载移动问答…">
           <button type="button" className="secondary" onClick={() => setSection("home")}><ArrowLeft size={15} />返回</button>
           <button type="button" className="secondary" onClick={openSettings}>设置</button>
-        </AppLoadingScreen>}><MobileChat apiKey={configured ? activeKey : ""} onBack={() => setSection("home")} onSettings={openSettings} onAccount={isIosIapAvailable() ? () => setAccountOpen(true) : undefined} /></Suspense>
+        </AppLoadingScreen>}><MobileChat visible={section === "chat" && !accountOpen} apiKey={configured ? activeKey : ""} onBack={() => setSection("home")} onSettings={openSettings} onAccount={isIosIapAvailable() ? () => setAccountOpen(true) : undefined} /></Suspense>
       </div>}
       {section !== "chat" && !accountOpen && (
         <main className="mobile-entry">

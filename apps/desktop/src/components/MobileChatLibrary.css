@@ -1,0 +1,61 @@
+.chat-library {
+  width: min(100%, 500px);
+  max-width: 100%;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  padding: 0 16px max(24px, var(--safe-bottom));
+  border: none;
+  border-radius: 22px 22px 0 0;
+  background: var(--bg);
+  color: var(--text);
+  overscroll-behavior: contain;
+  text-align: left;
+}
+.chat-library::backdrop { background: rgb(0 0 0 / 32%); }
+.chat-library > header, .library-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.chat-library > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  margin-bottom: 12px;
+}
+.chat-library > header button:last-child { margin-left: auto; }
+dialog.chat-library button:not(.mobile-reminders button) {
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  color: var(--text-mid);
+  font-size: 15px;
+}
+.chat-library button:disabled { opacity: .5; }
+dialog.chat-library button:not(.mobile-reminders button):is([aria-pressed=true], [aria-current=true], .library-primary) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  font-weight: 600;
+}
+.library-row > :first-child { flex: 1; min-width: 0; justify-content: start; }
+.library-row button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chat-library textarea, .library-row input {
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-size: 16px;
+}
+.chat-library textarea { margin-bottom: 12px; }
+.chat-library p { color: var(--text-mid); font-size: 14px; line-height: 1.6; }

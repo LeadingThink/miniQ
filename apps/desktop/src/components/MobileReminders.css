@@ -1,0 +1,23 @@
+.mobile-reminders {
+  display: grid;
+  gap: 12px;
+  color: var(--text);
+}
+
+.mobile-reminders h3,
+.mobile-reminders p { margin: 0; }
+.mobile-reminders__description,
+.mobile-reminders__empty,
+.mobile-reminders time { color: var(--text-dim); font-size: var(--font-footnote); }
+.mobile-reminders__form { display: grid; gap: 10px; }
+.mobile-reminders label { display: grid; gap: 5px; font-size: var(--font-footnote); font-weight: 600; }
+.mobile-reminders textarea,
+.mobile-reminders input { width: 100%; box-sizing: border-box; }
+.mobile-reminders button { min-height: 44px; padding: 6px 12px; }
+.mobile-reminders__permission,
+.mobile-reminders__cancel { justify-self: start; }
+.mobile-reminders__feedback--error { color: var(--danger); }
+.mobile-reminders__list { display: grid; gap: 8px; }
+.mobile-reminders__item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-subtle); }
+.mobile-reminders__item div { min-width: 0; display: grid; gap: 4px; }
+.mobile-reminders__item p { overflow-wrap: anywhere; }

@@ -7,8 +7,8 @@ import {
 import { readSse } from "../mobileChatStream";
 import { MOBILE_MODEL_API_BASE_URL } from "../mobileApiConfig";
 
-export function useMobileChat(apiKey: string, model: string) {
-  const [messages, setMessages] = useState<MobileChatMessage[]>(readMobileChat);
+export function useMobileChat(apiKey: string, model: string, storageKey?: string, memory = "") {
+  const [messages, setMessages] = useState<MobileChatMessage[]>(() => readMobileChat(storageKey));
   const messagesRef = useRef(messages);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,10 +20,10 @@ export function useMobileChat(apiKey: string, model: string) {
     messagesRef.current = next;
     if (mounted.current) setMessages(next);
     if (persist) {
-      const saved = persistMobileChat(next);
+      const saved = persistMobileChat(next, storageKey);
       if (mounted.current) setStorageWarning(!saved);
     }
-  }, []);
+  }, [storageKey]);
 
   useEffect(() => {
     mounted.current = true;
@@ -71,7 +71,7 @@ export function useMobileChat(apiKey: string, model: string) {
       // A backgrounded page can resume streaming. Save a recoverable checkpoint
       // without presenting the live request as already stopped.
       persistMobileChat(messagesRef.current.map((message) => message.id === messageId
-        ? { ...message, content: output, reasoning, status: "interrupted", ...(completed ?? elapsed()) } : message));
+        ? { ...message, content: output, reasoning, status: "interrupted", ...(completed ?? elapsed()) } : message), storageKey);
     } };
     publish([...history, { id: messageId, role: "assistant", content: "", replyTo, createdAt }], false);
     setBusy(true);
@@ -84,10 +84,13 @@ export function useMobileChat(apiKey: string, model: string) {
           headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
           // Preserve received partial answers so a follow-up such as “continue”
           // can resume them. Only empty assistant placeholders are omitted.
-          body: JSON.stringify({ model, messages: history.filter((message) => message.role === "user"
+          body: JSON.stringify({ model, messages: [
+            ...(memory ? [{ role: "user", content: `这是我保存的个人偏好，若与当前要求冲突，以当前要求为准：\n${memory}` }] : []),
+            ...history.filter((message) => message.role === "user"
             || (typeof message.content === "string" ? Boolean(message.content.trim()) : message.content.length > 0))
             .map(({ role, content, reasoning }) => ({ role, content,
-              ...(role === "assistant" && reasoning ? { reasoning_content: reasoning } : {}) })), stream: true }),
+              ...(role === "assistant" && reasoning ? { reasoning_content: reasoning } : {}) })),
+          ], stream: true }),
         });
         if (!response.ok || !response.body) throw new Error(await mobileResponseError(response));
         await readSse(response.body, (delta) => {

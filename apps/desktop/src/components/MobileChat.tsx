@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowLeft, ArrowUp, FileText, Film, ImagePlus, ListTodo, RefreshCw, Settings, Sparkles, Square, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { handleComposerKeyDown } from "../composerInput";
 import { readDraft, storeDraft } from "../composerDraft";
 import { useTouchComposerInput } from "../hooks/useTouchComposerInput";
@@ -18,7 +18,10 @@ import { MobileChatRow } from "./MobileChatRow";
 import { MobileModelPicker } from "./MobileModelPicker";
 import { MobileAttachmentPicker } from "./MobileAttachmentPicker";
 import { BillingDialog } from "./BillingDialog";
-import { MobilePlatformTitle } from "./MobilePlatformTitle";
+import { MobilePlatformContext, MobilePlatformTitle } from "./MobilePlatformTitle";
+import { draftKey, messageKey, useMobileThreads } from "../mobileThreads";
+import { MobileChatLibrary } from "./MobileChatLibrary";
+import { MobileVoiceChat } from "./MobileVoiceChat";
 import "./MobileChat.css";
 
 const starters = [
@@ -35,7 +38,19 @@ const attachmentPrompts = {
   text: documentPrompts,
 };
 
-export function MobileChat(props: { apiKey: string; onBack: () => void; onSettings?: () => void; onAccount?: () => void }) {
+type ChatProps = { apiKey: string; visible?: boolean; onBack: () => void; onSettings?: () => void; onAccount?: () => void };
+
+export function MobileChat(props: ChatProps) {
+  const library = useMobileThreads();
+  return <ThreadChat key={library.current.id} {...props} library={library} />;
+}
+
+function ThreadChat(props: ChatProps & { library: ReturnType<typeof useMobileThreads> }) {
+  const { library } = props;
+  const platform = useContext(MobilePlatformContext);
+  const visible = props.visible !== false && platform?.platform !== "zaiwen";
+  const draftId = draftKey(library.current.id);
+  const [talking, setTalking] = useState(false);
   const catalog = useMobileChatModels(props.apiKey);
   const [localSpeech, setLocalSpeech] = useState(false);
   useEffect(() => {
@@ -50,9 +65,10 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
   const [voicePreview, setVoicePreview] = useState<VoicePreview | null>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const voiceDraft = useRef({ text: "", start: 0, end: 0 });
-  const chat = useMobileChat(props.apiKey, catalog.models.includes(catalog.model) ? catalog.model : "");
-  const [draft, setDraftValue] = useState(() => readDraft("mobile-chat"));
-  const setDraft = (value: string) => { setDraftValue(value); storeDraft("mobile-chat", value); };
+  const chat = useMobileChat(props.apiKey, catalog.models.includes(catalog.model) ? catalog.model : "",
+    messageKey(library.current.id), library.memory);
+  const [draft, setDraftValue] = useState(() => readDraft(draftId));
+  const setDraft = (value: string) => { setDraftValue(value); storeDraft(draftId, value); };
   const inputMode = useTouchComposerInput();
   const keyboardHintId = useId();
   const [pendingAttachment, setPendingAttachment] = useState<PendingMobileAttachment | null>(null);
@@ -70,7 +86,7 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
     [chat.messages, chat.error, catalog.error, attachmentError]);
   const { scrollRef: feedRef, historyTopRef, onScroll,
     jumpToBottom: jumpToLatest, showJump: showLatest } = useConversationScroll({
-    viewKey: "mobile-chat",
+    viewKey: draftId,
     cursorKey: startIndex > 0 ? chat.messages[startIndex]?.id ?? null : null,
     autoLoadOlder: true,
     hasOlder: startIndex > 0,
@@ -84,7 +100,11 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
 
   useEffect(() => () => { attachmentRead.current += 1; }, []);
 
+  const blocked = chat.busy || voicePreview || talking || readingAttachment ? "请先结束当前输入或回答，再切换对话。"
+    : pendingAttachment ? "请先发送或移除附件。"
+    : chat.storageWarning || readDraft(draftId) !== draft ? "内容尚未保存，暂时无法切换对话。" : "";
   const send = () => {
+    if (talking) return;
     const content = draft.trim();
     if ((!content && !pendingAttachment) || !ready || readingAttachment || voicePreview) return;
     const userContent = mobileAttachmentContent(content, pendingAttachment);
@@ -95,7 +115,7 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
     }
   };
   const last = chat.messages.at(-1);
-  const canSuggest = !draft && !voicePreview && !chat.busy && !readingAttachment;
+  const canSuggest = !talking && !draft && !voicePreview && !chat.busy && !readingAttachment;
   const suggestions = pendingAttachment
     ? attachmentPrompts[pendingAttachment.kind]
     : last?.role === "assistant" && !last.status && !chat.error ? followUps : [];
@@ -123,6 +143,7 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
     <main className="mobile-chat">
       <header className="mobile-chat-header">
         <button type="button" className="icon-button" aria-label="返回" title="返回" onClick={props.onBack}><ArrowLeft size={18} /></button>
+        <MobileChatLibrary library={library} blocked={blocked} disabled={talking || !!voicePreview} />
         <strong><MobilePlatformTitle fallback="移动问答" /></strong>
         {props.onSettings && <button type="button" className="icon-button" aria-label="设置" title="设置" onClick={props.onSettings}><Settings size={18} /></button>}
       </header>
@@ -158,11 +179,15 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
           {suggestions.map((text) => <button key={text} type="button" onClick={() => fillPrompt(text)}>{text}</button>)}
         </div>}
         {voicePreview && <VoiceTranscript preview={voicePreview} />}
-        <textarea ref={textarea} value={draft} rows={2} aria-label="输入问题或任务" aria-describedby={keyboardHintId} enterKeyHint={inputMode.enterSends ? "send" : "enter"} placeholder="有什么想问的…" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => handleComposerKeyDown(event, setDraft, send, inputMode)} />
+        {visible && !draft && !pendingAttachment && !voicePreview && !readingAttachment && <MobileVoiceChat
+          key={props.apiKey} transcriber={transcriber} preferLocal={localSpeech} messages={chat.messages} busy={chat.busy}
+          send={text => { if (!chat.send(text)) return false; jumpToLatest(); return true; }} stop={chat.stop}
+          disabled={!ready} onActiveChange={setTalking} />}
+        <textarea disabled={talking} ref={textarea} value={draft} rows={2} aria-label="输入问题或任务" aria-describedby={keyboardHintId} enterKeyHint={inputMode.enterSends ? "send" : "enter"} placeholder="有什么想问的…" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => handleComposerKeyDown(event, setDraft, send, inputMode)} />
         <div className="mobile-chat-composer-toolbar">
-          <MobileModelPicker catalog={catalog} disabled={chat.busy} />
-          <MobileAttachmentPicker disabled={readingAttachment} onAttachment={attachFile} onError={setAttachmentError} />
-          {canTranscribe && <VoiceInput key={props.apiKey} transcriber={transcriber} preferLocal={localSpeech} disabled={readingAttachment}
+          <MobileModelPicker catalog={catalog} disabled={talking || chat.busy} />
+          <MobileAttachmentPicker disabled={talking || readingAttachment} onAttachment={attachFile} onError={setAttachmentError} />
+          {visible && canTranscribe && <VoiceInput key={props.apiKey} transcriber={transcriber} preferLocal={localSpeech} disabled={talking || readingAttachment}
             onStart={() => { voiceDraft.current = { text: draft, start: textarea.current?.selectionStart ?? draft.length, end: textarea.current?.selectionEnd ?? draft.length }; }}
             onPreview={setVoicePreview} onError={setAttachmentError} onTranscribed={(text) => {
               const input = textarea.current;
@@ -170,7 +195,7 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
                 const saved = voiceDraft.current;
                 const range = saved.text === current ? saved : { start: input?.selectionStart ?? current.length, end: input?.selectionEnd ?? current.length };
                 const result = insertTranscript(current, text, range);
-                storeDraft("mobile-chat", result.value);
+                storeDraft(draftId, result.value);
                 requestAnimationFrame(() => { input?.focus(); input?.setSelectionRange(result.cursor, result.cursor); });
                 return result.value;
               });

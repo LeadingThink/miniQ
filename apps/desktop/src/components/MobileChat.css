@@ -6,12 +6,13 @@
 }
 .mobile-chat-header {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-columns: 44px 44px minmax(0, 1fr) 44px;
   align-items: center;
   gap: 8px;
   padding: max(8px, var(--safe-top)) max(12px, var(--safe-right)) 8px max(12px, var(--safe-left));
 }
 .mobile-chat-header > strong {
+  padding-right: min(52px, 10vw);
   text-align: center;
   font-size: 16px;
   font-weight: 600;

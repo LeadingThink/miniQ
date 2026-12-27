@@ -412,3 +412,53 @@ it("keeps expanded rows when sending new messages and deleting the first visible
   expect(screen.getByText("旧消息 79")).toBeTruthy();
   expect(screen.getByRole("region", { name: "问答记录" }).querySelectorAll("article")).toHaveLength(61);
 });
+
+it("keeps original history and drafts separate and sends only explicitly saved memory across chats", async () => {
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (url: unknown, init?: RequestInit) => {
+    if (modelRequest(url)) return json({ data: catalog });
+    if (String(url).endsWith("/chat/completions")) {
+      requests.push(String(init?.body));
+      return doneResponse(`完成第${requests.length}次`);
+    }
+    return json({});
+  });
+  localStorage.setItem(MOBILE_CHAT_STORAGE_KEY, JSON.stringify([{ role: "user", content: "旧话题" }]));
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const input = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "输入问题或任务" });
+  const view = render(<MobileChat apiKey="test-key" onBack={() => {}} />);
+  await screen.findByText("custom-chat");
+  fireEvent.change(input(), { target: { value: "没写完" } });
+  click("对话与助手");
+  click("记忆");
+  fireEvent.change(screen.getByLabelText("个人记忆"), { target: { value: "偏好简短回答" } });
+  click("保存记忆");
+  click("对话");
+  click("新建对话");
+  expect(input().value).toBe("");
+  await enterQuestion("新话题");
+  await screen.findByText("完成第1次");
+  expect(requests[0]).toContain("偏好简短回答");
+  expect(requests[0]).not.toContain("旧话题");
+  view.unmount();
+  render(<MobileChat apiKey="test-key" onBack={() => {}} />);
+  expect(screen.getByText("完成第1次")).toBeTruthy();
+  click("对话与助手");
+  click("重命名：新话题");
+  fireEvent.change(screen.getByLabelText("对话名称"), { target: { value: "我的计划" } });
+  click("保存");
+  click("记忆");
+  click("清除记忆");
+  click("对话");
+  click("旧话题");
+  expect(input().value).toBe("没写完");
+  await enterQuestion("继续");
+  await screen.findByText("完成第2次");
+  expect(requests[1]).toContain("旧话题");
+  expect(requests[1]).not.toMatch(/偏好简短回答|新话题/);
+  click("对话与助手");
+  click("删除对话：我的计划");
+  click("确认删除");
+  expect(screen.queryByText("我的计划")).toBeNull();
+  expect(JSON.stringify(localStorage)).not.toMatch(/偏好简短回答|新话题/);
+});

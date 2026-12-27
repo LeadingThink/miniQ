@@ -30,9 +30,9 @@ export function textChatModels(result: unknown): string[] {
   }))].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
-export function readMobileChat(): MobileChatMessage[] {
+export function readMobileChat(key = MOBILE_CHAT_STORAGE_KEY): MobileChatMessage[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(MOBILE_CHAT_STORAGE_KEY) ?? "[]");
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     if (!Array.isArray(value)) return [];
     const messages: MobileChatMessage[] = [];
     const ids = new Set<string>();
@@ -88,9 +88,9 @@ export function mobileMessageText(content: ChatContent): string {
   return typeof content === "string" ? content : content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n");
 }
 
-export function persistMobileChat(messages: MobileChatMessage[]): boolean {
+export function persistMobileChat(messages: MobileChatMessage[], key = MOBILE_CHAT_STORAGE_KEY): boolean {
   try {
-    localStorage.setItem(MOBILE_CHAT_STORAGE_KEY, JSON.stringify(messages));
+    localStorage.setItem(key, JSON.stringify(messages));
     return true;
   } catch {
     return false;

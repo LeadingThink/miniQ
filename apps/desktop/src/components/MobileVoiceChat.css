@@ -1,0 +1,30 @@
+.mobile-voice-chat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.mobile-voice-chat span {
+  flex: 1;
+  padding-inline: 4px;
+  overflow-wrap: anywhere;
+}
+.mobile-voice-chat button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  flex: none;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-size: inherit;
+}
+.mobile-voice-chat button:not(:disabled) svg {
+  color: var(--accent);
+}
+.mobile-voice-chat button:disabled {
+  opacity: 0.55;
+}
