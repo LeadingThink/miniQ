@@ -51,7 +51,7 @@ it.each([false, true])("defers remote model requests until their controls are vi
   if (!touch) {
     expect(call.mock.calls.some(([method]) => method === "model.list")).toBe(false);
     expect(call.mock.calls.some(([method]) => method === "model.describe")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
+    fireEvent.click(screen.getByRole("button", { name: "主 Agent 模型" }));
   }
   const option = await screen.findByRole("option", { name: "gpt-test" });
   if (touch) {

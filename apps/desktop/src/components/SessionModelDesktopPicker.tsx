@@ -1,13 +1,12 @@
 import {
   Check,
-  ChevronRight,
   RefreshCw,
   Search,
   Star,
   X,
 } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { filterModelIds } from "../modelSelection";
+import { filterModelIds, type AgentRole } from "../modelSelection";
 import {
   groupModelIds,
   modelProvider,
@@ -26,11 +25,16 @@ import { ModelProviderIcon } from "./ModelProviderIcon";
 import { ModelProviderTabs } from "./ModelProviderTabs";
 import "./SessionModelDesktopPicker.css";
 
+import { AGENT_LABELS } from "./AgentModelRows";
+
 interface Props {
-  kind: "agent" | MediaModelKind | null;
-  onKind: (kind: "agent" | MediaModelKind | null) => void;
+  kind: AgentRole | MediaModelKind | null;
+  onKind: (kind: AgentRole | MediaModelKind | null) => void;
   models: string[];
   selectedModel: string;
+  agentRows: ReactNode;
+  action: ReactNode;
+  role: AgentRole;
   query: string;
   onQuery: (query: string) => void;
   disabled: boolean;
@@ -39,7 +43,6 @@ interface Props {
   error: string | null;
   onRetry: () => void;
   onSelect: (id: string) => void;
-  onDone: () => void;
   performance: ModelPerformanceResult | null;
   intelligence: ReturnType<typeof useModelIntelligence>;
   effort: ReactNode;
@@ -55,30 +58,12 @@ function PrimaryPicker(props: Props) {
       className="session-model-popover model-picker-primary"
       aria-busy={props.pending}
     >
-      <button
-        type="button"
-        className="model-picker-agent"
-        aria-label="Agent 模型"
-        aria-expanded={props.kind === "agent"}
-        aria-haspopup="dialog"
-        disabled={props.disabled}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowRight") props.onKind("agent");
-        }}
-        onClick={() => props.onKind("agent")}
-      >
-        <span>Agent</span>
-        <ModelProviderIcon provider={modelProvider(props.selectedModel)} />
-        <span className="model-picker-media-name" title={props.selectedModel}>
-          {props.selectedModel}
-        </span>
-        <ChevronRight size={16} aria-hidden="true" />
-      </button>
+      {props.agentRows}
       <div className="model-picker-section-title">多模态模型</div>
       <SessionMediaModels
         {...props.media}
-        activeKind={props.kind === "agent" ? null : props.kind}
-        onKind={props.onKind}
+        activeKind={(props.kind === "main" || props.kind === "subagent") ? null : props.kind}
+        onKind={(kind) => props.onKind(kind)}
       />
       {props.modelError}
       <footer>
@@ -104,7 +89,7 @@ function DesktopModelList(
 ) {
   const { displayed, category, favorites, toggleFavorite } = props;
   return (
-    <div className="model-picker-list" role="listbox" aria-label="会话模型列表">
+    <div className="model-picker-list" role="listbox" aria-label={AGENT_LABELS[props.role] + " 模型列表"}>
       {displayed.map((id) => (
         <div key={id} className={`model-picker-row${id === props.selectedModel ? " selected" : ""}`}>
           <div
@@ -166,6 +151,8 @@ function DesktopCatalog(
     onCategory: (value: ModelPickerCategory | "all") => void;
   },
 ) {
+  const { kind } = props;
+  const isAgent = kind === "main" || kind === "subagent";
   const search = (
     <div className="model-picker-search">
       <Search size={16} aria-hidden="true" />
@@ -183,12 +170,12 @@ function DesktopCatalog(
     <section
       className="session-model-popover model-picker-catalog"
       aria-label={
-        props.kind === "agent"
-          ? "Agent 模型选择"
+        isAgent
+          ? AGENT_LABELS[props.role] + " 模型选择"
           : `${MEDIA_MODEL_CATEGORIES.find((item) => item.kind === props.kind)!.label}模型选择`
       }
     >
-      {props.kind === "agent" && (
+      {isAgent && (
         <ModelProviderTabs
           showFavorites
           groups={groupModelIds(props.models)}
@@ -197,8 +184,8 @@ function DesktopCatalog(
           onCategory={props.onCategory}
         />
       )}
-      {props.kind === "agent" && search}
-      {props.kind === "agent" ? (
+      {isAgent && search}
+      {isAgent ? (
         <>
           {props.loading && (
             <p role="status" className="model-picker-status">
@@ -213,16 +200,10 @@ function DesktopCatalog(
               </button>
             </div>
           )}
-          <DesktopModelList
-            {...props}
-            displayed={props.displayed}
-            category={props.category}
-            favorites={props.favorites}
-            toggleFavorite={props.toggleFavorite}
-          />
+          <DesktopModelList {...props} />
           <div className="model-picker-reasoning" role="group" aria-label="模型设置">
             <div className="model-picker-section-title" title={props.selectedModel}>
-              思考强度 · {props.selectedModel}
+              {AGENT_LABELS[props.role]} · {props.selectedModel} · 思考强度
             </div>
             {props.effort}
           </div>
@@ -231,7 +212,7 @@ function DesktopCatalog(
         <SessionMediaModelCatalog
           key={props.kind}
           {...props.media}
-          kind={props.kind!}
+          kind={kind!}
           query={props.query}
           onQuery={props.onQuery}
         >
@@ -240,23 +221,15 @@ function DesktopCatalog(
       )}
       <footer>
         <ModelRankingLink />
-        {props.kind === "agent" && (
-          <button
-            type="button"
-            disabled={props.disabled || props.loading || !!props.error || !props.models.includes(props.selectedModel)}
-            onClick={props.onDone}
-          >
-            <Check size={14} />
-            完成
-          </button>
-        )}
+        {isAgent && props.action}
       </footer>
     </section>
   );
 }
 
 export function SessionModelDesktopPicker(props: Props) {
-  const [category, setCategory] = useState<ModelPickerCategory | "all">(() => modelProvider(props.selectedModel));
+  const [categories, setCategories] = useState<Partial<Record<AgentRole, ModelPickerCategory | "all">>>({});
+  const category = categories[props.role] ?? modelProvider(props.selectedModel);
   const [favorites, setFavorites] = useState(() => readFavoriteModelIds(window.localStorage));
   const root = useRef<HTMLDivElement>(null);
   const groups = groupModelIds(props.models);
@@ -312,7 +285,7 @@ export function SessionModelDesktopPicker(props: Props) {
           favorites={favorites}
           toggleFavorite={toggleFavorite}
           onCategory={(value) => {
-            setCategory(value);
+            setCategories({ ...categories, [props.role]: value });
             props.onQuery("");
           }}
         />

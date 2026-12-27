@@ -54,6 +54,7 @@ export function buildModelSlashCommands(
           onSelect: async () => {
             assertReady();
             await model.update({
+              ...model.settings,
               model: id,
               apiProtocol: "auto",
               reasoningEffort: null,

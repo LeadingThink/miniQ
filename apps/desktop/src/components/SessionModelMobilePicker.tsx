@@ -1,15 +1,21 @@
-import { Check, RefreshCw, Search, X } from "lucide-react";
-import type { ReactNode, RefObject } from "react";
+import { RefreshCw, Search, X } from "lucide-react";
+import { type ReactNode, type RefObject } from "react";
 import type { ModelPerformanceResult } from "../modelPerformance";
 import type { useModelIntelligence } from "../hooks/useModelIntelligence";
 import { ModelIntelligenceBadge } from "./ModelIntelligenceBadge";
 import { ModelPerformanceIndicator } from "./ModelPerformanceIndicator";
 import { ModelRankingLink } from "./ModelRankingLink";
 
+import { AGENT_LABELS } from "./AgentModelRows";
+import type { AgentRole } from "../modelSelection";
+
 interface Props {
   ref?: RefObject<HTMLDivElement | null>;
   models: string[];
   selectedModel: string;
+  agentRows: ReactNode;
+  action: ReactNode;
+  role: AgentRole;
   expandedModel: string;
   query: string;
   disabled: boolean;
@@ -27,7 +33,6 @@ interface Props {
   onSelect: (id: string) => void;
   onRetry: () => void;
   onRestore: () => void;
-  onDone: () => void;
 }
 
 function MobileModelRow({ id, ...props }: Props & { id: string }) {
@@ -61,8 +66,12 @@ function MobileModelRow({ id, ...props }: Props & { id: string }) {
         <div className="model-picker-inline-effort" aria-label="思考强度">
           <span className="model-picker-effort-title">思考强度</span>
           {props.effort}
-          <span className="model-picker-effort-title">多模态模型</span>
-          {props.media}
+          {props.role === "main" && (
+            <>
+              <span className="model-picker-effort-title">多模态模型</span>
+              {props.media}
+            </>
+          )}
         </div>
       )}
     </div>
@@ -90,6 +99,7 @@ export function SessionModelMobilePicker(props: Props) {
           <X size={15} />
         </button>
       </header>
+      {props.agentRows}
       <div className="model-picker-search">
         <Search size={14} aria-hidden="true" />
         <input
@@ -114,7 +124,7 @@ export function SessionModelMobilePicker(props: Props) {
           </button>
         </div>
       )}
-      <div className="model-picker-list" role="listbox" aria-label="会话模型列表">
+      <div className="model-picker-list" role="listbox" aria-label={AGENT_LABELS[props.role] + " 模型列表"}>
         {props.models.map((id) => (
           <MobileModelRow key={id} {...props} id={id} />
         ))}
@@ -127,14 +137,7 @@ export function SessionModelMobilePicker(props: Props) {
           恢复默认
         </button>
         <ModelRankingLink />
-        <button
-          type="button"
-          disabled={props.disabled || props.loading || !!props.error || !props.models.includes(props.selectedModel)}
-          onClick={props.onDone}
-        >
-          <Check size={14} />
-          完成
-        </button>
+        {props.action}
       </footer>
     </div>
   );

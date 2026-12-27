@@ -436,12 +436,7 @@ function useTurnActions(
         const session = await client.call<Session>("session.create", {
           workspaceId: catalog.selectedWorkspace.id,
           approvalMode,
-          modelSettings: {
-            // Inherited defaults stay null so the daemon resolves the latest default.
-            model: sessionModel.settings.model ?? null,
-            apiProtocol: sessionModel.settings.apiProtocol,
-            reasoningEffort: sessionModel.settings.reasoningEffort,
-          },
+          modelSettings: sessionModel.settings,
         });
         if (epoch === catalog.navigationEpoch.current) {
           window.dispatchEvent(new CustomEvent<BrowserDraftCreatedDetail>(BROWSER_DRAFT_CREATED_EVENT, {

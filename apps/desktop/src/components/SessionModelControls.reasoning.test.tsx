@@ -21,7 +21,7 @@ function setup(describe: (id: string) => Promise<unknown> = async () => ({ reaso
     return Promise.resolve({ models: {} });
   });
   const model = {
-    settings: { ...DEFAULT_MODEL_SETTINGS },
+    settings: { ...DEFAULT_MODEL_SETTINGS, subagentModel: "minimax-m3" },
     effective: { ...DEFAULT_MODEL_SETTINGS, model: "minimax-m3" },
     ready: true,
     pending: false,
@@ -35,17 +35,17 @@ function setup(describe: (id: string) => Promise<unknown> = async () => ({ reaso
 }
 
 function openAgent() {
-  fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
+  fireEvent.click(screen.getByRole("button", { name: "主 Agent 模型" }));
 }
 
 it("opens only the first level until the Agent entry is activated", async () => {
   setup();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("listbox")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
+  fireEvent.click(screen.getByRole("button", { name: "主 Agent 模型" }));
   expect(await screen.findByRole("option", { name: "minimax-m3" })).toBeTruthy();
   const root = document.querySelector(".model-picker-primary")!;
-  const catalog = screen.getByRole("region", { name: "Agent 模型选择" });
+  const catalog = screen.getByRole("region", { name: "主 Agent 模型选择" });
   expect(root.nextElementSibling).toBe(catalog);
   expect(root.contains(catalog)).toBe(false);
   expect(screen.getByRole("group", { name: "模型设置" }).closest(".model-picker-catalog")).toBe(catalog);
@@ -75,10 +75,11 @@ it("selects a model and effort without saving until Done", async () => {
   fireEvent.click(high);
   expect(high.getAttribute("aria-pressed")).toBe("true");
   expect(model.update).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
-      ...DEFAULT_MODEL_SETTINGS,
+      ...DEFAULT_MODEL_SETTINGS, subagentModel: "minimax-m3", subagentReasoningEffort: null,
       model: "gpt-5.6-sol",
       reasoningEffort: "high",
     }),
@@ -108,8 +109,8 @@ it("retries reasoning failures and returns keyboard focus one level on Escape", 
   fail = false;
   fireEvent.click(within(alert).getByRole("button", { name: "重试" }));
   fireEvent.keyDown(await screen.findByRole("button", { name: "高" }), { key: "Escape" });
-  expect(screen.queryByRole("region", { name: "Agent 模型选择" })).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Agent 模型" }));
+  expect(screen.queryByRole("region", { name: "主 Agent 模型选择" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "主 Agent 模型" }));
   expect(screen.getByRole("dialog")).toBeTruthy();
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -122,7 +123,7 @@ it("keeps search inside the second level and closes both levels on outside click
   fireEvent.change(screen.getByRole("textbox", { name: "模型 ID" }), { target: { value: "gpt" } });
   expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy();
   expect(screen.queryByRole("option", { name: "minimax-m3" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Agent 模型" }).getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByRole("button", { name: "主 Agent 模型" }).getAttribute("aria-expanded")).toBe("true");
   fireEvent.mouseDown(document.body);
   expect(screen.queryByRole("dialog")).toBeNull();
 });
@@ -137,7 +138,7 @@ it("distinguishes loading from unavailable reasoning levels", async () => {
 
 it("opens the catalog with the keyboard and searches all providers", async () => {
   setup();
-  const agent = screen.getByRole("button", { name: "Agent 模型" });
+  const agent = screen.getByRole("button", { name: "主 Agent 模型" });
   fireEvent.keyDown(agent, { key: "ArrowRight" });
   await screen.findByRole("option", { name: "minimax-m3" });
   fireEvent.keyDown(agent, { key: "ArrowRight" });
@@ -164,9 +165,10 @@ it("keeps effort attached to the selected model across hover, focus and filterin
   expect(high.getAttribute("aria-pressed")).toBe("true");
   expect(call).not.toHaveBeenCalled();
   expect(model.update).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({
-    ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol", reasoningEffort: "high",
+    ...DEFAULT_MODEL_SETTINGS, subagentModel: "minimax-m3", subagentReasoningEffort: null, model: "gpt-5.6-sol", reasoningEffort: "high",
   }));
 });
 
@@ -214,8 +216,9 @@ it("ignores a late reasoning response for a previously selected model", async ()
   await act(async () => resolvePrevious({ reasoningEfforts: ["low"] }));
   expect(screen.queryByRole("button", { name: "低" })).toBeNull();
   expect(screen.getByRole("button", { name: "高" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({
-    ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol", reasoningEffort: "high",
+    ...DEFAULT_MODEL_SETTINGS, subagentModel: "minimax-m3", subagentReasoningEffort: null, model: "gpt-5.6-sol", reasoningEffort: "high",
   }));
 });

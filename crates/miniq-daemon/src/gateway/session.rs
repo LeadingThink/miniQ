@@ -44,7 +44,8 @@ pub(super) async fn create(
         .store
         .get_workspace(&input.workspace_id)
         .map_err(store_err)?;
-    let baseline = state.settings.lock().unwrap().provider.clone();
+    let defaults = state.settings.lock().unwrap().clone();
+    let baseline = defaults.provider.clone();
     let selection = match input.model_settings {
         Some(mut settings) => {
             super::session_model::validate_settings(&baseline, &mut settings).await?;
@@ -55,6 +56,7 @@ pub(super) async fn create(
             .workspace_model_settings(&input.workspace_id)
             .map_err(store_err)?,
     };
+    let selection = crate::session_models::draft_selection(&defaults, selection);
     let selection = crate::session_models::snapshot_selection(baseline, selection);
     let automatic_title = input.title.is_none();
     let title = input.title.unwrap_or_else(|| "New session".to_string());

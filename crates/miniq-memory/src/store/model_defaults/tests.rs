@@ -11,6 +11,7 @@ fn settings(
         model: Some(model.into()),
         api_protocol: protocol,
         reasoning_effort: effort,
+        ..Default::default()
     }
 }
 
@@ -189,6 +190,7 @@ fn legacy_selections_freeze_with_daemon_protocol_and_effort_semantics() {
                     model: previous.model.clone(),
                     api_protocol: expected_protocols[index],
                     reasoning_effort: expected_efforts[index],
+                    ..Default::default()
                 },
             );
         }

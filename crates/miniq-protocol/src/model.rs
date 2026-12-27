@@ -42,6 +42,18 @@ pub struct SessionModelSettings {
     pub api_protocol: ApiProtocol,
     #[serde(default)]
     pub reasoning_effort: Option<ReasoningEffort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_reasoning_effort: Option<ReasoningEffort>,
+}
+
+impl SessionModelSettings {
+    pub fn overrides_main_model(&self) -> bool {
+        self.model.is_some()
+            || self.api_protocol != ApiProtocol::Auto
+            || self.reasoning_effort.is_some()
+    }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -89,6 +101,7 @@ mod tests {
             update.settings.reasoning_effort,
             Some(ReasoningEffort::High)
         );
+        assert_eq!(update.settings.subagent_model, None);
         assert!(serde_json::from_value::<GlobalModelUpdate>(json!({
             "sessionId":42,"settings":{}
         }))

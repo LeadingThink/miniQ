@@ -207,6 +207,7 @@ mod tests {
             model: Some("gpt-5.6-sol".into()),
             api_protocol: ApiProtocol::Responses,
             reasoning_effort: Some(ReasoningEffort::High),
+            ..Default::default()
         };
         store.set_session_model_settings(&a.id, &settings).unwrap();
         store
@@ -378,11 +379,13 @@ mod tests {
             model: Some("gpt-5.6-sol".into()),
             api_protocol: ApiProtocol::Responses,
             reasoning_effort: Some(ReasoningEffort::High),
+            ..Default::default()
         };
         let explicit = SessionModelSettings {
             model: Some("claude-sonnet-4.6".into()),
             api_protocol: ApiProtocol::AnthropicMessages,
             reasoning_effort: None,
+            ..Default::default()
         };
         store
             .set_session_model_settings(&first.id, &explicit)
@@ -421,6 +424,7 @@ mod tests {
             model: Some("new-session-model".into()),
             api_protocol: ApiProtocol::Responses,
             reasoning_effort: Some(ReasoningEffort::High),
+            ..Default::default()
         };
 
         let second = store

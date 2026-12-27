@@ -52,6 +52,87 @@ fn model_catalog_url_adds_v1_only_for_a_bare_domain() {
 }
 
 #[tokio::test]
+async fn drafts_upgrade_the_old_preset_without_rewriting_history() {
+    use miniq_protocol::ReasoningEffort;
+    let (state, old, _) = state();
+    let workspace = state.store.get_session(&old).unwrap().workspace_id;
+    {
+        let mut settings = state.settings.lock().unwrap();
+        let provider = settings.provider.as_mut().unwrap();
+        provider.model = "gpt-6.2-sol".into();
+        provider.api_protocol = ApiProtocol::Auto;
+    }
+    let draft = workspace_get(&state, Some(json!({"workspaceId": workspace}))).unwrap();
+    assert_eq!(draft["effective"]["model"], "gpt-6.3-astra");
+    assert_eq!(draft["effective"]["reasoningEffort"], "high");
+    let session =
+        super::super::session::create(&state, Some(json!({"workspaceId": workspace})), None)
+            .await
+            .unwrap();
+    let id = session["id"].as_str().unwrap();
+    let main = state
+        .provider_config_for_session(id, None)
+        .unwrap()
+        .unwrap();
+    let child = state.provider_config_for_agent(id, None).unwrap().unwrap();
+    assert_eq!(main.model, "gpt-6.3-astra");
+    assert_eq!(main.reasoning_effort, Some(ReasoningEffort::High));
+    assert_eq!(child.model, "gpt-6.3-astra");
+    assert_eq!(child.reasoning_effort, Some(ReasoningEffort::Medium));
+    assert_eq!(
+        state
+            .provider_config_for_session(&old, None)
+            .unwrap()
+            .unwrap()
+            .model,
+        "gpt-6.2-sol"
+    );
+}
+
+#[tokio::test]
+async fn same_model_uses_independent_efforts_for_children_and_new_workspaces() {
+    use miniq_protocol::ReasoningEffort;
+    let (state, session_id, _) = state();
+    let response = global_update(
+        &state,
+        Some(json!({
+            "sessionId":session_id,
+            "settings":{
+                "model":"gpt-6.3-astra", "reasoningEffort":"high",
+                "subagentModel":" gpt-6.3-astra ", "subagentReasoningEffort":"low"
+            }
+        })),
+    )
+    .await
+    .unwrap();
+    assert_eq!(response["settings"]["subagentModel"], "gpt-6.3-astra");
+    assert_eq!(response["settings"]["subagentReasoningEffort"], "low");
+    let workspace = state.store.create_workspace("/later", "later").unwrap();
+    let session =
+        super::super::session::create(&state, Some(json!({"workspaceId": workspace.id})), None)
+            .await
+            .unwrap();
+    for id in [session_id.as_str(), session["id"].as_str().unwrap()] {
+        let main = state
+            .provider_config_for_session(id, None)
+            .unwrap()
+            .unwrap();
+        let child = state
+            .provider_config_for_agent(id, Some("gpt-6.3-astra"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(main.reasoning_effort, Some(ReasoningEffort::High));
+        assert_eq!(child.reasoning_effort, Some(ReasoningEffort::Low));
+        let other = state
+            .provider_config_for_agent(id, Some("another"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(other.model, "another");
+        assert_eq!(other.reasoning_effort, None);
+    }
+}
+
+#[tokio::test]
 async fn global_update_failures_preserve_file_runtime_database_and_events() {
     for database_failure in [true, false] {
         let dir = tempfile::tempdir().unwrap();
@@ -168,6 +249,9 @@ async fn new_projects_and_sessions_inherit_global_effort_but_explicit_models_can
 async fn invalid_choices_are_rejected_and_global_updates_keep_active_turns_running() {
     let (state, a, _) = state();
     for settings in [
+        json!({"subagentModel":" "}),
+        json!({"subagentReasoningEffort":"medium"}),
+        json!({"subagentModel":"gpt-6.2-sol","subagentReasoningEffort":"extreme"}),
         json!({"model":" "}),
         json!({"model":"bad\nmodel"}),
         json!({"apiProtocol":"unknown"}),
@@ -265,6 +349,14 @@ async fn authenticated_metadata_controls_custom_model_effort_choices() {
     assert_eq!(described["apiProtocol"], "responses");
     assert_eq!(described["reasoningEfforts"], json!(["low", "high"]));
     assert_eq!(described["maxOutputTokens"], 128000);
+    assert!(update(
+        &state,
+        Some(json!({"sessionId":a,"settings":{
+            "subagentModel":"custom/model","subagentReasoningEffort":"medium"
+        }}))
+    )
+    .await
+    .is_err());
     let changed = update(
         &state,
         Some(json!({"sessionId":a,"settings":{"model":"custom/model","reasoningEffort":"high"}})),

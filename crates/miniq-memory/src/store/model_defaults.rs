@@ -56,9 +56,11 @@ impl Store {
             if selection.api_protocol != ApiProtocol::Auto {
                 frozen.api_protocol = selection.api_protocol;
             }
-            if selection != SessionModelSettings::default() {
+            if selection.overrides_main_model() {
                 frozen.reasoning_effort = selection.reasoning_effort;
             }
+            frozen.subagent_model = selection.subagent_model;
+            frozen.subagent_reasoning_effort = selection.subagent_reasoning_effort;
             transaction.execute(
                 UPSERT_SESSION_SETTINGS,
                 params![id, serde_json::to_string(&frozen)?],

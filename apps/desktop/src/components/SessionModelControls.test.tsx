@@ -19,7 +19,7 @@ function modelCall(handler: (method: string) => Promise<unknown>) {
 
 function openPicker() {
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
-  fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
+  fireEvent.click(screen.getByRole("button", { name: "主 Agent 模型" }));
 }
 
 it("opens at the current model and saves explicit choices on Done", async () => {
@@ -42,6 +42,7 @@ it("opens at the current model and saves explicit choices on Done", async () => 
   } as unknown as RpcClient;
   const model = {
     settings: {
+      subagentModel: "gpt-5.6-sol",
       model: null,
       apiProtocol: "auto" as const,
       reasoningEffort: null,
@@ -65,7 +66,7 @@ it("opens at the current model and saves explicit choices on Done", async () => 
   const select = await screen.findByRole("textbox", { name: "模型 ID" });
   expect((select as HTMLInputElement).value).toBe("");
 
-  const list = screen.getByRole("listbox", { name: "会话模型列表" });
+  const list = screen.getByRole("listbox", { name: "主 Agent 模型列表" });
   const panel = document.querySelector(".session-model-popover");
   expect(panel?.closest(".session-model-surface-portal")).toBeTruthy();
   expect(panel?.closest(".session-model-controls")).toBeNull();
@@ -85,9 +86,12 @@ it("opens at the current model and saves explicit choices on Done", async () => 
 
   fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(screen.getByRole("option", { name: "claude-sonnet" }));
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
+      subagentModel: "gpt-5.6-sol",
+      subagentReasoningEffort: null,
       model: "claude-sonnet",
       apiProtocol: "auto",
       reasoningEffort: null,
@@ -144,13 +148,13 @@ it("shows multimodal entries at the first level and persists a selection in the 
   const image = await screen.findByRole("button", { name: "图片" });
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(screen.getByText("多模态模型")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Agent 模型" }).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByRole("button", { name: "主 Agent 模型" }).getAttribute("aria-expanded")).toBe("false");
   expect(screen.getByRole("button", { name: "视频" }).textContent).toContain("video-a");
   expect(screen.getByRole("button", { name: "语音" }).textContent).toContain("speech-a");
   expect(screen.getByRole("button", { name: "音乐" }).textContent).toContain("music-a");
   fireEvent.click(image);
   expect(screen.getByRole("region", { name: "图片模型选择" })).toBeTruthy();
-  expect(screen.queryByRole("listbox", { name: "会话模型列表" })).toBeNull();
+  expect(screen.queryByRole("listbox", { name: "主 Agent 模型列表" })).toBeNull();
   fireEvent.click(await screen.findByRole("option", { name: "image-new" }));
 
   await waitFor(() => expect(call).toHaveBeenCalledWith("media.capabilities", { sessionId: "session-1" }, { signal: expect.any(AbortSignal) }));
@@ -191,7 +195,7 @@ it("filters the model catalog as the user types and closes on Escape", async () 
   expect(screen.queryByRole("option", { name: "gpt-image-2" })).toBeNull();
   fireEvent.keyDown(input, { key: "Escape" });
   expect(screen.queryByRole("listbox")).toBeNull();
-  fireEvent.keyDown(screen.getByRole("button", { name: "Agent 模型" }), { key: "Escape" });
+  fireEvent.keyDown(screen.getByRole("button", { name: "主 Agent 模型" }), { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
   openPicker();
   expect(screen.getAllByRole("option")).toHaveLength(2);
@@ -302,7 +306,7 @@ it("keeps model selection available when performance statistics fail", async () 
   } as unknown as RpcClient;
   const update = vi.fn().mockResolvedValue(undefined);
   const model = {
-    settings: { ...DEFAULT_MODEL_SETTINGS },
+    settings: { ...DEFAULT_MODEL_SETTINGS, subagentModel: "gpt-5.6-sol" },
     effective: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol" },
     ready: true,
     pending: false,
@@ -316,6 +320,7 @@ it("keeps model selection available when performance statistics fail", async () 
   const option = await screen.findByRole("option", { name: "gpt-6-luna" });
   expect(screen.getByLabelText("gpt-6-luna 暂无可用性统计")).toBeTruthy();
   fireEvent.click(option);
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-6-luna" })));
 });
@@ -337,7 +342,7 @@ it("keeps the desktop panel during a pending save and supports retry after failu
     )
     .mockResolvedValue(undefined);
   const model = {
-    settings: { ...DEFAULT_MODEL_SETTINGS },
+    settings: { ...DEFAULT_MODEL_SETTINGS, subagentModel: "claude-test" },
     effective: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-test" },
     ready: true,
     pending: false,
@@ -350,6 +355,7 @@ it("keeps the desktop panel during a pending save and supports retry after failu
   await screen.findByRole("button", { name: "Anthropic" });
   fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(await screen.findByRole("option", { name: "claude-test" }));
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   view.rerender(<SessionModelControls client={client} model={{ ...model, pending: true }} busy={false} />);
   const panel = document.querySelector(".session-model-popover");
@@ -372,7 +378,7 @@ it("never turns search text into a selectable model or submits it", async () => 
     ),
   } as unknown as RpcClient;
   const model = {
-    settings: { ...DEFAULT_MODEL_SETTINGS },
+    settings: { ...DEFAULT_MODEL_SETTINGS, subagentModel: "gpt-5.6-sol" },
     effective: { model: "gpt-5.6-sol", apiProtocol: "responses", reasoningEffort: null },
     ready: true,
     pending: false,
@@ -389,9 +395,12 @@ it("never turns search text into a selectable model or submits it", async () => 
   fireEvent.keyDown(input, { key: "Enter" });
   expect(model.update).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
+      subagentModel: "gpt-5.6-sol",
+      subagentReasoningEffort: null,
       model: "gpt-5.6-sol",
       apiProtocol: "auto",
       reasoningEffort: null,
@@ -437,12 +446,47 @@ it.each([[[]], [["other-model"]]])("never applies a model the catalog does not l
   openPicker();
   await waitFor(() => expect(screen.queryByText("正在读取模型列表")).toBeNull());
   expect(screen.queryByRole("option", { name: "missing-model" })).toBeNull();
-  const done = screen.getByRole<HTMLButtonElement>("button", { name: "完成" });
+  const done = screen.getByRole<HTMLButtonElement>("button", { name: "下一步" });
   expect(done.disabled).toBe(true);
   fireEvent.click(done);
   expect(update).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+  expect(screen.getByRole("button", { name: "主 Agent 模型" }).textContent).toContain(DEFAULT_MODEL_ID);
+  expect(screen.getByText(/主 Agent 的 gpt-6.3-astra 不在模型列表中/)).toBeTruthy();
+  expect(update).not.toHaveBeenCalled();
+});
+
+it("keeps the main model and assigns a separate child-agent model in orchestration mode", async () => {
+  const call = modelCall((method: string) => {
+    if (method === "model.list") return Promise.resolve({ models: ["gpt-main", "cheap-child"] });
+    return Promise.resolve({ model: "gpt-main", apiProtocol: "responses", reasoningEfforts: [] });
+  });
+  const update = vi.fn().mockResolvedValue(undefined);
+  const client = { call } as unknown as RpcClient;
+  const model = {
+    settings: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-main" },
+    effective: { model: "gpt-main", apiProtocol: "responses" as const, reasoningEffort: null },
+    ready: true,
+    pending: false,
+    error: null,
+    update,
+    reload: vi.fn(),
+  } as unknown as ReturnType<typeof useSessionModel>;
+
+  render(<SessionModelControls client={client} model={model} busy={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
+  fireEvent.click(screen.getByRole("button", { name: "子 Agent 模型" }));
+  fireEvent.click(screen.getByRole("button", { name: "全部模型" }));
+  fireEvent.click(await screen.findByRole("option", { name: "cheap-child" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+
   await waitFor(() =>
-    expect(update).toHaveBeenCalledWith({ model: DEFAULT_MODEL_ID, apiProtocol: "auto", reasoningEffort: null }),
+    expect(update).toHaveBeenCalledWith({
+      model: "gpt-main",
+      apiProtocol: "auto",
+      reasoningEffort: null,
+      subagentModel: "cheap-child",
+      subagentReasoningEffort: null,
+    }),
   );
 });

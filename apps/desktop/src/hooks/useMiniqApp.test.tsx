@@ -201,7 +201,7 @@ it("preserves each existing session while model changes set future conversation 
     }
     if (method === "session.sendMessage") {
       expect(params.sessionId).toBe("new");
-      expect(selections.get("new")).toEqual({ model: "new-model", apiProtocol: "responses", reasoningEffort: "low" });
+      expect(selections.get("new")).toEqual({ model: "new-model", apiProtocol: "responses", reasoningEffort: "low", subagentModel: "child", subagentReasoningEffort: "medium" });
       return {};
     }
     if (method === "session.open" && params.sessionId === "new") {
@@ -214,12 +214,12 @@ it("preserves each existing session while model changes set future conversation 
   await waitFor(() => expect(hook.result.current.catalog.selectedWorkspace?.id).toBe("w"));
   await waitFor(() => expect(hook.result.current.sessionModel.ready).toBe(true));
   expect(hook.result.current.sessionModel.effective?.model).toBe("gemini");
-  await act(async () => hook.result.current.sessionModel.update({ model: "new-model", apiProtocol: "responses", reasoningEffort: "low" }));
+  await act(async () => hook.result.current.sessionModel.update({ model: "new-model", apiProtocol: "responses", reasoningEffort: "low", subagentModel: "child", subagentReasoningEffort: "medium" }));
   await act(async () => expect(await hook.result.current.actions.startTask("test task")).toBe(true));
   expect(fake.call).toHaveBeenCalledWith("session.create", {
     workspaceId: "w",
     approvalMode: "fullAccess",
-    modelSettings: { model: "new-model", apiProtocol: "responses", reasoningEffort: "low" },
+    modelSettings: { model: "new-model", apiProtocol: "responses", reasoningEffort: "low", subagentModel: "child", subagentReasoningEffort: "medium" },
   });
   for (const [id, expected] of [["a", "gpt"], ["b", "claude"], ["new", "new-model"]]) {
     await act(async () => hook.result.current.actions.openSession(id));
@@ -237,7 +237,7 @@ it("preserves each existing session while model changes set future conversation 
   act(() => hook.result.current.actions.newChat());
   await waitFor(() => expect(hook.result.current.sessionModel.effective?.model).toBe("gpt-b"));
   expect(fake.call).toHaveBeenCalledWith("model.update", {
-    settings: { model: "new-model", apiProtocol: "responses", reasoningEffort: "low" },
+    settings: { model: "new-model", apiProtocol: "responses", reasoningEffort: "low", subagentModel: "child", subagentReasoningEffort: "medium" },
   });
 });
 

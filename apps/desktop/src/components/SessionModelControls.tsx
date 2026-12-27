@@ -1,19 +1,20 @@
-import { ChevronDown, Cpu, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Cpu, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_MODEL_SETTINGS,
-  DEFAULT_MODEL_ID,
+  DEFAULT_AGENT_MODELS,
   EFFORT_LABELS,
   filterModelIds,
-  modelControlLabel,
+  agentChoices,
+  type AgentRole,
   type ModelDescription,
-  type ReasoningEffort,
+  type SessionModelSettings,
 } from "../modelSelection";
 import type { RpcClient } from "../rpc";
 import type { ModelPerformanceResult } from "../modelPerformance";
 import type { useSessionModel } from "../hooks/useSessionModel";
 import { useModelIntelligence } from "../hooks/useModelIntelligence";
 import { sortModelsByIntelligence } from "../modelIntelligence";
+import { AgentModelRows, AGENT_LABELS } from "./AgentModelRows";
 import { SessionModelSurface } from "./SessionModelSurface";
 import { SessionModelDesktopPicker } from "./SessionModelDesktopPicker";
 import { SessionModelMobilePicker } from "./SessionModelMobilePicker";
@@ -27,6 +28,7 @@ import {
 } from "../mediaModelCatalog";
 
 const MODEL_DIALOG_QUERY = "(max-width: 720px), (pointer: coarse)";
+const DEFAULT_CHOICES = agentChoices(DEFAULT_AGENT_MODELS, null);
 
 function needsModelDialog() {
   return window.matchMedia?.(MODEL_DIALOG_QUERY).matches ?? window.innerWidth <= 720;
@@ -47,8 +49,9 @@ export function SessionModelControls({
 }) {
   const [open, setOpen] = useState(false);
   const [mobile, setMobile] = useState(needsModelDialog);
-  const [desktopKind, setDesktopKind] = useState<"agent" | MediaModelKind | null>(null);
-  const catalogOpen = open && (mobile || desktopKind === "agent");
+  const [kind, setKind] = useState<AgentRole | MediaModelKind | null>(null);
+  const role: AgentRole = kind === "subagent" ? "subagent" : "main";
+  const catalogOpen = open && (mobile || kind === role);
   const intelligence = useModelIntelligence(catalogOpen, client);
   const [models, setModels] = useState<string[]>([]);
   const [performance, setPerformance] = useState<ModelPerformanceResult | null>(null);
@@ -61,9 +64,10 @@ export function SessionModelControls({
   const [mediaPending, setMediaPending] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [editingMediaKind, setEditingMediaKind] = useState<MediaModelKind | null>(null);
-  const [selectedModel, setSelectedModel] = useState("");
+  const current = agentChoices(model.settings, model.effective);
+  const [draft, setDraft] = useState(current);
+  const { model: selectedModel, effort: selectedEffort } = draft[role];
   const [expandedModel, setExpandedModel] = useState("");
-  const [selectedEffort, setSelectedEffort] = useState<ReasoningEffort | null>(null);
   const [description, setDescription] = useState<ModelDescription | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [descriptionFor, setDescriptionFor] = useState("");
@@ -78,7 +82,7 @@ export function SessionModelControls({
   const closeSubmenu = () => {
     setExpandedModel("");
     setEditingMediaKind(null);
-    setDesktopKind(null);
+    setKind(null);
   };
 
   useEffect(() => {
@@ -105,11 +109,6 @@ export function SessionModelControls({
     document.addEventListener("mousedown", handleOutsideMouseDown);
     return () => document.removeEventListener("mousedown", handleOutsideMouseDown);
   }, [open]);
-
-  useEffect(() => {
-    setSelectedModel(model.settings.model ?? model.effective?.model ?? "");
-    setSelectedEffort(model.settings.reasoningEffort ?? model.effective?.reasoningEffort ?? null);
-  }, [model.settings.model, model.settings.reasoningEffort, model.effective?.model, model.effective?.reasoningEffort]);
 
   useEffect(() => {
     if (!catalogOpen) return;
@@ -220,44 +219,17 @@ export function SessionModelControls({
     };
   }, [client, describeTarget, attempt]);
 
-  const applySelection = async (id: string | null, effort: ReasoningEffort | null) => {
-    if (disabled || (id !== null && (loading || catalogError || !models.includes(id)))) return;
-    try {
-      await model.update({ ...model.settings, model: id, apiProtocol: "auto", reasoningEffort: effort });
-      setSelectedModel(id ?? "");
-      setSelectedEffort(effort);
-      setQuery("");
-      setOpen(false);
-    } catch {
-      /* The model hook exposes the save error. */
-    }
-  };
-  const restoreDefault = async () => {
+  const save = async (settings: SessionModelSettings) => {
     if (disabled) return;
     try {
-      await model.update({
-        ...DEFAULT_MODEL_SETTINGS,
-        model: DEFAULT_MODEL_ID,
-      });
-      setSelectedModel(DEFAULT_MODEL_ID);
-      setSelectedEffort(null);
-      setQuery("");
+      await model.update(settings);
       setOpen(false);
     } catch {
       /* The model hook exposes the save error. */
     }
   };
-  const currentModel = model.settings.model ?? model.effective?.model ?? "";
-  const currentEffort = model.settings.reasoningEffort ?? model.effective?.reasoningEffort ?? null;
-  const currentLabel = modelControlLabel(model.settings, model.effective);
-  const displayModel = open ? selectedModel : currentLabel.model;
-  const displayEffort = open
-    ? selectedEffort
-      ? EFFORT_LABELS[selectedEffort]
-      : selectedModel === DEFAULT_MODEL_ID
-        ? "默认"
-        : null
-    : currentLabel.effort;
+  const display = open ? draft.main : current.main;
+  const displayEffort = display.effort && EFFORT_LABELS[display.effort];
   const orderedModels = sortModelsByIntelligence(models, intelligence.models);
   const visibleModels = filterModelIds(orderedModels, query);
   const applyMediaSelection = async (kind: MediaModelKind, id: string) => {
@@ -277,14 +249,58 @@ export function SessionModelControls({
   };
   const effortOptions = description?.reasoningEfforts ?? [];
   const selectModel = (id: string) => {
-    const effort = id === currentModel ? currentEffort : null;
-    setSelectedEffort(id === selectedModel ? selectedEffort : effort);
-    setSelectedModel(id);
+    if (id !== selectedModel) {
+      const defaults = DEFAULT_CHOICES[role];
+      const effort = id === current[role].model ? current[role].effort : id === defaults.model ? defaults.effort : null;
+      setDraft({ ...draft, [role]: { model: id, effort } });
+    }
     if (mobile) {
       setEditingMediaKind(null);
       setExpandedModel(id);
     }
   };
+  const selectKind = (next: typeof kind, choices = draft) => {
+    setKind(next);
+    setQuery("");
+    setEditingMediaKind(null);
+    const agent = next === "main" || next === "subagent";
+    setExpandedModel(mobile && agent ? choices[next].model : "");
+    if (mobile) panelRef.current?.closest("dialog")?.scrollTo?.(0, 0);
+  };
+  const missingRole = (choices: typeof draft): AgentRole | null => {
+    if (!models.includes(choices.main.model)) return "main";
+    if (!models.includes(choices.subagent.model)) return "subagent";
+    return null;
+  };
+  const unavailable = missingRole(draft);
+  const missing = role === "main" && unavailable === "subagent" ? null : unavailable;
+  const restoreDefaults = () => {
+    const missingDefault = missingRole(DEFAULT_CHOICES);
+    if (catalogOpen && !loading && !catalogError && !missingDefault) {
+      void save(DEFAULT_AGENT_MODELS);
+      return;
+    }
+    setDraft(DEFAULT_CHOICES);
+    selectKind(missingDefault ?? "main", DEFAULT_CHOICES);
+  };
+  const action = (
+    <button
+      type="button"
+      disabled={disabled || loading || !!catalogError || !!missing}
+      onClick={() => {
+        if (role === "main") selectKind("subagent");
+        else void save({
+          model: draft.main.model,
+          reasoningEffort: draft.main.effort,
+          apiProtocol: "auto",
+          subagentModel: draft.subagent.model,
+          subagentReasoningEffort: draft.subagent.effort,
+        });
+      }}
+    >
+      {role === "main" ? <>下一步<ChevronRight size={14} /></> : <><Check size={14} />完成</>}
+    </button>
+  );
 
   const effortState =
     descriptionLoading || descriptionFor !== describeTarget ? (
@@ -303,7 +319,7 @@ export function SessionModelControls({
         options={effortOptions}
         value={selectedEffort}
         disabled={disabled}
-        onChange={setSelectedEffort}
+        onChange={(effort) => setDraft({ ...draft, [role]: { model: selectedModel, effort } })}
       />
     ) : (
       <p className="model-picker-status">该模型不支持调整</p>
@@ -337,6 +353,28 @@ export function SessionModelControls({
     </span>
   );
 
+  const picker = {
+    role, selectedModel, query, disabled, loading, intelligence, performance, action,
+    agentRows: (
+      <AgentModelRows
+        choices={draft}
+        active={mobile || kind === role ? role : null}
+        onSelect={selectKind}
+        disabled={disabled}
+      />
+    ),
+    error: catalogError,
+    pending: model.pending,
+    effort: effortState,
+    modelError: modelError || (catalogOpen && !loading && !catalogError && missing && (
+      <span role="status" className="model-error">{AGENT_LABELS[missing]} 的 {draft[missing].model} 不在模型列表中，请重新选择。</span>
+    )),
+    onSelect: selectModel,
+    onRetry: () => setAttempt((value) => value + 1),
+    onClose: () => setOpen(false),
+    onRestore: restoreDefaults,
+  };
+
   return (
     <div ref={rootRef} className={`session-model-controls ${placement === "below" ? "popover-below" : ""}`}>
       <button
@@ -353,13 +391,11 @@ export function SessionModelControls({
           setOpen(next);
           setQuery("");
           closeSubmenu();
-          const startingModel = model.settings.model ?? model.effective?.model ?? "";
-          setSelectedModel(startingModel);
-          setSelectedEffort(model.settings.reasoningEffort ?? model.effective?.reasoningEffort ?? null);
+          setDraft(current);
         }}
       >
         <Cpu size={14} />
-        <span className="model-trigger-name">{displayModel}</span>
+        <span className="model-trigger-name">{display.model}</span>
         {displayEffort && (
           <>
             <span className="model-trigger-separator" aria-hidden="true">
@@ -374,7 +410,7 @@ export function SessionModelControls({
       {open && (
         <SessionModelSurface
           mobile={mobile}
-          desktopWidth={desktopKind ? 973 : 320}
+          desktopWidth={kind ? 973 : 320}
           trigger={triggerRef}
           placement={placement}
           onClose={() => setOpen(false)}
@@ -382,59 +418,27 @@ export function SessionModelControls({
           {!mobile ? (
             <div ref={panelRef}>
               <SessionModelDesktopPicker
-                kind={desktopKind}
-                onKind={(kind) => {
-                  if (kind !== desktopKind) {
-                    setDesktopKind(kind);
-                    setQuery("");
-                  }
-                }}
+                {...picker}
+                kind={kind}
+                onKind={selectKind}
                 models={orderedModels}
-                selectedModel={selectedModel}
-                query={query}
                 onQuery={setQuery}
-                disabled={disabled}
-                pending={model.pending}
-                loading={loading}
-                error={catalogError}
-                onRetry={() => setAttempt((value) => value + 1)}
-                onSelect={selectModel}
-                onDone={() => void applySelection(selectedModel, selectedEffort)}
-                performance={performance}
-                intelligence={intelligence}
-                effort={effortState}
                 media={mediaProps}
-                onClose={() => setOpen(false)}
-                onRestore={() => void restoreDefault()}
-                modelError={modelError}
               />
             </div>
           ) : (
             <SessionModelMobilePicker
+              {...picker}
               ref={panelRef}
               models={visibleModels}
-              selectedModel={selectedModel}
               expandedModel={expandedModel}
-              query={query}
               onQuery={(value) => {
                 setQuery(value);
-                closeSubmenu();
+                setExpandedModel("");
+                setEditingMediaKind(null);
               }}
-              disabled={disabled}
-              pending={model.pending}
-              loading={loading}
-              error={catalogError}
-              intelligence={intelligence}
-              performance={performance}
-              effort={effortState}
               media={mediaState}
-              modelError={modelError}
-              onClose={() => setOpen(false)}
-              onCollapse={closeSubmenu}
-              onSelect={selectModel}
-              onRetry={() => setAttempt((value) => value + 1)}
-              onRestore={() => void restoreDefault()}
-              onDone={() => void applySelection(selectedModel, selectedEffort)}
+              onCollapse={() => setExpandedModel("")}
             />
           )}
         </SessionModelSurface>

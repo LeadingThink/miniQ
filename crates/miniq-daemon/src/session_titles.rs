@@ -185,6 +185,7 @@ mod tests {
                     model: Some("gpt-6-sol".into()),
                     api_protocol: ApiProtocol::ChatCompletions,
                     reasoning_effort: Some(ReasoningEffort::High),
+                    ..Default::default()
                 },
                 "gpt-6-sol",
                 json!("high"),

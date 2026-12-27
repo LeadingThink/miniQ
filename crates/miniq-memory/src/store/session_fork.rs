@@ -577,6 +577,7 @@ mod tests {
                     model: Some("gpt-5.6-sol".into()),
                     api_protocol: ApiProtocol::Responses,
                     reasoning_effort: None,
+                    ..Default::default()
                 },
             )
             .unwrap();

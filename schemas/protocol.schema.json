@@ -1170,6 +1170,22 @@
               }
             ],
             "default": null
+          },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subagentReasoningEffort": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ReasoningEffort"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -3315,6 +3331,22 @@
               }
             ],
             "default": null
+          },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subagentReasoningEffort": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ReasoningEffort"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -5487,6 +5519,22 @@
               }
             ],
             "default": null
+          },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subagentReasoningEffort": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ReasoningEffort"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -5580,6 +5628,22 @@
               }
             ],
             "default": null
+          },
+          "subagentModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subagentReasoningEffort": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/ReasoningEffort"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"

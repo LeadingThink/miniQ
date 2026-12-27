@@ -135,7 +135,7 @@ impl Tool for AgentRunTool {
                 "prompt": {"type": "string"},
                 "description": {"type": "string"},
                 "subagentType": {"type": "string"},
-                "model": {"type": "string", "description": "Model for this sub-agent. Use the exact catalog ID when known; a spoken name such as \"gpt 6.1 sol\" is resolved against the provider catalog before start, and an unknown or ambiguous name fails with the closest IDs."},
+                "model": {"type": "string", "description": "Omit to use the configured child-agent model and reasoning effort. For an explicit override use the exact catalog ID when known; a spoken name such as \"gpt 6.1 sol\" is resolved against the provider catalog before start, and an unknown or ambiguous name fails with the closest IDs."},
                 "resume": {"type": "string"},
                 "runInBackground": {"type": "boolean", "default": false, "description": "Return the agent ID immediately so independent work can overlap. Decide whether to delegate using the same Occam's razor criteria at every level. Nesting is limited to 3. Wait with agent_wait, then read results with agent_result."},
                 "name": {"type": "string"},

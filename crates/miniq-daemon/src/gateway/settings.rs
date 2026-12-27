@@ -26,6 +26,9 @@ pub(super) fn get(state: &AppState) -> Result<Value, RpcError> {
         json!({
             "baseUrl": provider.base_url,
             "model": provider.model,
+            "reasoningEffort": provider.reasoning_effort,
+            "subagentModel": settings.subagent_model,
+            "subagentReasoningEffort": settings.subagent_reasoning_effort,
             "apiProtocol": provider.api_protocol,
             "hasApiKey": !provider.api_key.is_empty(),
         })
@@ -133,6 +136,14 @@ pub(super) fn update(state: &AppState, raw: Option<Value>) -> Result<Value, RpcE
                     == provider.base_url.trim().trim_end_matches('/')
             })
             .map(|existing| existing.api_key.clone());
+        let model = provider.model.trim();
+        let reasoning_effort = match settings.provider.as_ref() {
+            Some(previous) if previous.model == model => previous.reasoning_effort,
+            _ if model == crate::session_models::DEFAULT_MAIN_MODEL => {
+                Some(miniq_protocol::ReasoningEffort::High)
+            }
+            _ => None,
+        };
         settings.provider = Some(miniq_models::ProviderConfig {
             base_url: provider.base_url.trim().to_string(),
             api_key: if provider.clear_api_key {
@@ -140,9 +151,9 @@ pub(super) fn update(state: &AppState, raw: Option<Value>) -> Result<Value, RpcE
             } else {
                 merged_key(provider.api_key, existing_key)
             },
-            model: provider.model.trim().to_string(),
+            model: model.to_string(),
             api_protocol: provider.api_protocol,
-            reasoning_effort: None,
+            reasoning_effort,
         });
     }
     if let Some(mode) = input.approval_mode {
@@ -233,7 +244,9 @@ pub(super) fn update(state: &AppState, raw: Option<Value>) -> Result<Value, RpcE
         .map(|provider| SessionModelSettings {
             model: Some(provider.model.clone()),
             api_protocol: provider.api_protocol,
-            reasoning_effort: None,
+            reasoning_effort: provider.reasoning_effort,
+            subagent_model: settings.subagent_model.clone(),
+            subagent_reasoning_effort: settings.subagent_reasoning_effort,
         });
     state
         .update_settings(settings)

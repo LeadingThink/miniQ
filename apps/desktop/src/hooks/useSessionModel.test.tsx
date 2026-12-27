@@ -8,6 +8,7 @@ import {
 } from "../modelSelection";
 import type { DaemonEvent } from "../types";
 import type { RpcClient } from "../rpc";
+import { RpcResponseError } from "../rpcError";
 
 afterEach(cleanup);
 const result = (model: string): SessionModelResult => ({
@@ -115,6 +116,27 @@ it("keeps existing sessions unchanged on global default broadcasts", async () =>
 
   expect(call).toHaveBeenCalledTimes(1);
   expect(hook.result.current.effective?.model).toBe("one");
+});
+
+it("reports an outdated daemon without retrying a partial model update", async () => {
+  const error = new RpcResponseError("model.update", {
+    code: -32602,
+    message: "invalid params: unknown field `subagentReasoningEffort`",
+  });
+  const call = vi.fn().mockResolvedValueOnce(result("old")).mockRejectedValue(error);
+  const { client } = fakeClient(call);
+  const hook = renderHook(() => useSessionModel(client, "a"));
+  await waitFor(() => expect(hook.result.current.ready).toBe(true));
+  await act(async () => {
+    await expect(hook.result.current.update({
+      model: "gpt-6.3-astra", apiProtocol: "auto", reasoningEffort: "high",
+      subagentModel: "gpt-6.2-sol", subagentReasoningEffort: "medium",
+    })).rejects.toBe(error);
+  });
+  expect(hook.result.current.error).toContain("更新并重启后台");
+  expect(hook.result.current.effective?.model).toBe("old");
+  expect(hook.result.current.pending).toBe(false);
+  expect(call).toHaveBeenCalledTimes(2);
 });
 
 it("updates the global model from a project draft", async () => {

@@ -23,7 +23,7 @@ function setup() {
         ? { windowHours: 72, models: { "gpt-5.6-sol": { availability: 100, throughput: 12.5, samples: 20, series: [] } } }
         : { reasoningEfforts: ["low", "high"] }));
   const client = { call } as unknown as RpcClient;
-  const model = { settings: { ...DEFAULT_MODEL_SETTINGS }, effective: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol" },
+  const model = { settings: { ...DEFAULT_MODEL_SETTINGS, subagentModel: "gpt-5.6-sol" }, effective: { ...DEFAULT_MODEL_SETTINGS, model: "gpt-5.6-sol" },
     ready: true, pending: false, error: null, update: vi.fn().mockResolvedValue(undefined), reload: vi.fn(),
   } as unknown as ReturnType<typeof useSessionModel>;
   const view = render(<SessionModelControls client={client} model={model} busy={false} />);
@@ -88,8 +88,9 @@ it("keeps model and effort choices local in the phone dialog until done", async 
   fireEvent.click(high);
   expect(high.getAttribute("aria-pressed")).toBe("true");
   expect(model.update).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
-  await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({ model: "claude-opus-very-long-model-name", apiProtocol: "auto", reasoningEffort: "high" }));
+  await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({ subagentModel: "gpt-5.6-sol", subagentReasoningEffort: null, model: "claude-opus-very-long-model-name", apiProtocol: "auto", reasoningEffort: "high" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(document.activeElement).toBe(trigger);
 });
@@ -152,7 +153,7 @@ it.each([
   }));
   setup();
   fireEvent.click(screen.getByRole("button", { name: "选择模型和思考强度" }));
-  if (!dialog) fireEvent.click(screen.getByRole("button", { name: "Agent 模型" }));
+  if (!dialog) fireEvent.click(screen.getByRole("button", { name: "主 Agent 模型" }));
   await screen.findByRole("textbox", { name: "模型 ID" });
   expect(document.querySelector("dialog.session-model-dialog") !== null).toBe(dialog);
   const panel = document.querySelector(".session-model-popover");

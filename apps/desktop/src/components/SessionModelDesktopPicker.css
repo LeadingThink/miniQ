@@ -19,11 +19,16 @@
 .model-picker-primary:only-child {
   flex-basis: 100%;
 }
+.model-picker-agents {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
 .model-picker-agent {
   display: grid;
-  grid-template-columns: auto 18px minmax(0, 1fr) 16px;
+  grid-template-columns: auto 18px minmax(0, 1fr) auto 16px;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-height: 46px;
   padding: 8px;
@@ -37,6 +42,19 @@
 .model-picker-agent:hover,
 .model-picker-agent[aria-expanded="true"] {
   background: var(--bg-hover);
+}
+.model-picker-agent-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+}
+.model-picker-agent-effort {
+  font-size: var(--font-caption);
+  color: var(--ok);
+}
+.model-picker-agents .model-picker-agent {
+  min-width: 0;
+  white-space: normal;
 }
 .model-picker-primary .model-picker-media-current {
   min-height: 44px;

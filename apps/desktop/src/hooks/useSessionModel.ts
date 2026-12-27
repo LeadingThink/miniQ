@@ -5,6 +5,7 @@ import {
   type SessionModelSettings,
 } from "../modelSelection";
 import type { RpcClient } from "../rpc";
+import { RpcResponseError } from "../rpcError";
 import { useSessionError } from "./useSessionError";
 
 const MODEL_READ_TIMEOUT_MS = 10_000;
@@ -58,11 +59,15 @@ export function useSessionModel(
         );
       else {
         const defaults = await client.call<{
-          provider: SessionModelResult["effective"];
+          provider: SessionModelSettings | null;
         }>("settings.get", undefined, options);
         next = {
-          settings: DEFAULT_MODEL_SETTINGS,
-          effective: defaults.provider
+          settings: {
+            ...DEFAULT_MODEL_SETTINGS,
+            subagentModel: defaults.provider?.subagentModel,
+            subagentReasoningEffort: defaults.provider?.subagentReasoningEffort,
+          },
+          effective: defaults.provider?.model
             ? {
                 model: defaults.provider.model,
                 apiProtocol: defaults.provider.apiProtocol,
@@ -132,7 +137,17 @@ export function useSessionModel(
       if (request === generation.current) setResult(next);
       if (currentContext.current === modelContext) setError(null);
     } catch (cause) {
-      if (currentContext.current === modelContext) setError(String(cause));
+      if (currentContext.current === modelContext) {
+        const outdated =
+          cause instanceof RpcResponseError &&
+          cause.code === -32602 &&
+          /unknown field `subagent(Model|ReasoningEffort)`/.test(cause.message);
+        setError(
+          outdated
+            ? "当前 miniQ 后台不支持子 Agent 模型设置。请更新并重启后台后重试。"
+            : String(cause),
+        );
+      }
       throw cause;
     } finally {
       updatePending.current = false;

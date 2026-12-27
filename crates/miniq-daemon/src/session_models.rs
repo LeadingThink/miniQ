@@ -1,10 +1,14 @@
 use std::sync::Arc;
 
 use miniq_models::{ModelProvider, ProviderConfig};
-use miniq_protocol::{ApiProtocol, SessionModelSettings};
+use miniq_protocol::{ApiProtocol, ReasoningEffort, SessionModelSettings};
 use sha2::{Digest, Sha256};
 
 use crate::state::AppState;
+
+pub(crate) const DEFAULT_MAIN_MODEL: &str = "gpt-6.3-astra";
+const DEFAULT_SUBAGENT_MODEL: &str = DEFAULT_MAIN_MODEL;
+pub(crate) const DEFAULT_SUBAGENT_REASONING_EFFORT: ReasoningEffort = ReasoningEffort::Medium;
 
 pub(crate) fn apply_selection(config: &mut ProviderConfig, selection: &SessionModelSettings) {
     if let Some(model) = &selection.model {
@@ -15,8 +19,51 @@ pub(crate) fn apply_selection(config: &mut ProviderConfig, selection: &SessionMo
     }
     // An empty selection inherits the global configuration. Once a model or
     // protocol is selected, None explicitly means that provider's default.
-    if *selection != SessionModelSettings::default() {
+    if selection.overrides_main_model() {
         config.reasoning_effort = selection.reasoning_effort;
+    }
+}
+
+/// Only upgrade the former automatic preset for drafts. Existing sessions
+/// continue to use their snapshots, as do explicitly saved pairs.
+pub(crate) fn draft_selection(
+    defaults: &crate::state::DaemonSettings,
+    mut selection: SessionModelSettings,
+) -> SessionModelSettings {
+    if selection.subagent_model.is_some() {
+        return selection;
+    }
+    let provider = defaults.provider.as_ref();
+    let inherited = selection.model.is_none();
+    let model = selection
+        .model
+        .as_deref()
+        .or_else(|| provider.map(|p| p.model.as_str()));
+    let automatic = selection.api_protocol == ApiProtocol::Auto
+        && selection.reasoning_effort.is_none()
+        && (!inherited
+            || provider.is_some_and(|p| {
+                p.api_protocol == ApiProtocol::Auto && p.reasoning_effort.is_none()
+            }));
+    if automatic
+        && matches!(model, Some("gpt-6.2-sol" | DEFAULT_MAIN_MODEL))
+        && defaults.subagent_model.is_none()
+    {
+        selection.model = Some(DEFAULT_MAIN_MODEL.into());
+        selection.reasoning_effort = Some(ReasoningEffort::High);
+    }
+    selection.subagent_model = defaults.subagent_model.clone();
+    selection.subagent_reasoning_effort = defaults.subagent_reasoning_effort;
+    selection
+}
+
+pub(crate) fn child_model(selection: &SessionModelSettings) -> (&str, Option<ReasoningEffort>) {
+    match selection.subagent_model.as_deref() {
+        Some(id) => (id, selection.subagent_reasoning_effort),
+        None => (
+            DEFAULT_SUBAGENT_MODEL,
+            Some(DEFAULT_SUBAGENT_REASONING_EFFORT),
+        ),
     }
 }
 
@@ -54,6 +101,24 @@ impl AppState {
                 config.reasoning_effort = None;
             }
         }
+        Ok(Some(config))
+    }
+
+    pub(crate) fn provider_config_for_agent(
+        &self,
+        session_id: &str,
+        requested: Option<&str>,
+    ) -> Result<Option<ProviderConfig>, miniq_memory::MemoryError> {
+        let settings = self.settings.lock().unwrap();
+        let selection = self.store.session_model_settings(session_id)?;
+        let Some(mut config) = settings.provider.clone() else {
+            return Ok(None);
+        };
+        let (child, effort) = child_model(&selection);
+        let model = requested.unwrap_or(child);
+        config.model = model.to_owned();
+        config.api_protocol = ApiProtocol::Auto;
+        config.reasoning_effort = if model == child { effort } else { None };
         Ok(Some(config))
     }
 
@@ -128,6 +193,21 @@ mod tests {
         assert_eq!(config.reasoning_effort, None);
         assert_eq!(config.api_key, "secret");
         assert!(!model_identity(Some(&config)).unwrap().contains("secret"));
+    }
+
+    #[test]
+    fn child_defaults_are_independent_of_the_main_model() {
+        let mut selection = SessionModelSettings {
+            model: Some("custom-main".into()),
+            reasoning_effort: Some(ReasoningEffort::High),
+            ..Default::default()
+        };
+        assert_eq!(
+            child_model(&selection),
+            ("gpt-6.3-astra", Some(ReasoningEffort::Medium))
+        );
+        selection.subagent_model = Some("custom-child".into());
+        assert_eq!(child_model(&selection), ("custom-child", None));
     }
 
     #[test]

@@ -74,16 +74,12 @@ pub(super) fn workspace_get(state: &AppState, raw: Option<Value>) -> Result<Valu
         .store
         .workspace_model_settings(&input.workspace_id)
         .map_err(store_err)?;
-    let effective = state
-        .settings
-        .lock()
-        .unwrap()
-        .provider
-        .clone()
-        .map(|mut config| {
-            crate::session_models::apply_selection(&mut config, &settings);
-            config
-        });
+    let defaults = state.settings.lock().unwrap();
+    let settings = crate::session_models::draft_selection(&defaults, settings);
+    let effective = defaults.provider.clone().map(|mut config| {
+        crate::session_models::apply_selection(&mut config, &settings);
+        config
+    });
     to_value(
         json!({ "settings": settings, "effective": effective.map(|config| json!({
         "model": config.model, "apiProtocol": config.api_protocol, "reasoningEffort": config.reasoning_effort,
@@ -179,6 +175,8 @@ pub(super) async fn global_update(state: &AppState, raw: Option<Value>) -> Resul
     );
     let settings = crate::session_models::snapshot_selection(baseline, settings);
     let mut daemon_settings = previous_settings.clone();
+    daemon_settings.subagent_model = settings.subagent_model.clone();
+    daemon_settings.subagent_reasoning_effort = settings.subagent_reasoning_effort;
     if let Some(provider) = &mut daemon_settings.provider {
         crate::session_models::apply_selection(provider, &settings);
     }
@@ -225,20 +223,51 @@ pub(super) async fn validate_settings(
     baseline: &Option<miniq_models::ProviderConfig>,
     settings: &mut SessionModelSettings,
 ) -> Result<(), RpcError> {
-    if let Some(model) = &mut settings.model {
-        *model = model.trim().to_string();
-        if model.is_empty() || model.chars().any(char::is_control) {
-            return Err(RpcError::new(
-                ErrorCode::InvalidParams,
-                "model must be a nonempty model ID",
-            ));
+    for (field, value) in [
+        ("model", &mut settings.model),
+        ("subagentModel", &mut settings.subagent_model),
+    ] {
+        if let Some(model) = value {
+            *model = model.trim().to_owned();
+            if model.is_empty() || model.chars().any(char::is_control) {
+                return Err(RpcError::new(
+                    ErrorCode::InvalidParams,
+                    format!("{field} must be a nonempty model ID"),
+                ));
+            }
         }
     }
-    if let Some(effort) = settings.reasoning_effort {
+    if settings.subagent_reasoning_effort.is_some() && settings.subagent_model.is_none() {
+        return Err(RpcError::new(
+            ErrorCode::InvalidParams,
+            "subagentModel is required when subagentReasoningEffort is set",
+        ));
+    }
+    for (field, model, effort, protocol) in [
+        (
+            "model",
+            &settings.model,
+            settings.reasoning_effort,
+            settings.api_protocol,
+        ),
+        (
+            "subagentModel",
+            &settings.subagent_model,
+            settings.subagent_reasoning_effort,
+            ApiProtocol::Auto,
+        ),
+    ] {
+        let Some(effort) = effort else { continue };
         let mut config = baseline.clone().ok_or_else(|| {
             RpcError::new(ErrorCode::InvalidParams, "configure a model provider first")
         })?;
-        crate::session_models::apply_selection(&mut config, settings);
+        if let Some(model) = model {
+            config.model.clone_from(model);
+            config.api_protocol = protocol;
+        } else if protocol != ApiProtocol::Auto {
+            config.api_protocol = protocol;
+        }
+        config.reasoning_effort = Some(effort);
         let provider = ConfiguredProvider::new(config.clone());
         let protocol = provider.protocol().await.map_err(provider_err)?;
         let choices = provider
@@ -249,7 +278,7 @@ pub(super) async fn validate_settings(
         if !choices.contains(&effort) {
             return Err(RpcError::new(
                 ErrorCode::InvalidParams,
-                "this model does not advertise the requested reasoning effort",
+                format!("{field} does not advertise the requested reasoning effort"),
             ));
         }
     }

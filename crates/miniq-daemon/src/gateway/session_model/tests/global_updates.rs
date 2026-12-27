@@ -6,6 +6,7 @@ fn selected(model: &str) -> SessionModelSettings {
         model: Some(model.into()),
         api_protocol: ApiProtocol::Responses,
         reasoning_effort: Some(ReasoningEffort::High),
+        ..Default::default()
     }
 }
 
@@ -16,6 +17,50 @@ async fn create(state: &AppState, workspace: &str) -> String {
         .as_str()
         .unwrap()
         .into()
+}
+
+#[tokio::test]
+async fn picker_rpc_round_trips_both_models_and_efforts() {
+    let (state, id, _) = state();
+    let workspace = state.store.get_session(&id).unwrap().workspace_id;
+    let settings = json!({
+        "model": "gpt-6.3-astra",
+        "apiProtocol": "auto",
+        "reasoningEffort": "high",
+        "subagentModel": "gpt-6.2-sol",
+        "subagentReasoningEffort": "medium"
+    });
+    for (method, params) in [
+        (
+            "model.update",
+            json!({"sessionId": id, "settings": settings}),
+        ),
+        ("session.modelGet", json!({"sessionId": id})),
+        ("workspace.modelGet", json!({"workspaceId": workspace})),
+    ] {
+        let response = crate::gateway::dispatch(
+            &state,
+            miniq_protocol::RpcRequest::new("picker", method, Some(params)),
+        )
+        .await;
+        assert!(response.error.is_none(), "{method}: {:?}", response.error);
+        assert_eq!(response.result.unwrap()["settings"], settings, "{method}");
+    }
+    let next = create(&state, &workspace).await;
+    for session in [id, next] {
+        let main = state
+            .provider_config_for_session(&session, None)
+            .unwrap()
+            .unwrap();
+        let child = state
+            .provider_config_for_agent(&session, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(main.model, "gpt-6.3-astra");
+        assert_eq!(main.reasoning_effort, Some(ReasoningEffort::High));
+        assert_eq!(child.model, "gpt-6.2-sol");
+        assert_eq!(child.reasoning_effort, Some(ReasoningEffort::Medium));
+    }
 }
 
 #[tokio::test]

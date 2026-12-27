@@ -41,6 +41,34 @@ fn request(prompt: &str) -> AgentRunRequest {
 }
 
 #[tokio::test]
+async fn child_runs_use_the_session_child_model_unless_overridden() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(MockProvider::new(vec![
+        vec![ChatDelta::Text("implicit".into())],
+        vec![ChatDelta::Text("explicit".into())],
+    ]));
+    let bridge = bridge_with_provider(&directory, provider);
+    bridge
+        .state
+        .store
+        .set_session_model_settings(
+            &bridge.session_id,
+            &miniq_protocol::SessionModelSettings {
+                model: Some("gpt-6.3-astra".into()),
+                subagent_model: Some("gpt-6.2-sol".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let implicit = bridge.run(request("implicit")).await.unwrap();
+    assert_eq!(implicit["model"], "gpt-6.2-sol");
+    let mut explicit = request("explicit");
+    explicit.name = Some("second".into());
+    explicit.model = Some("custom".into());
+    assert_eq!(bridge.run(explicit).await.unwrap()["model"], "custom");
+}
+
+#[tokio::test]
 async fn same_name_agents_are_session_scoped_for_every_operation() {
     let directory = tempfile::tempdir().unwrap();
     let provider = Arc::new(MockProvider::new(vec![

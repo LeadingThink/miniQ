@@ -73,7 +73,7 @@ impl DaemonAgentBridge {
         let cancel = self.state.agent_tasks.cancel_token(&record).await;
         let config = self
             .state
-            .provider_config_for_session(&self.session_id, request.model.as_deref())
+            .provider_config_for_agent(&self.session_id, request.model.as_deref())
             .map_err(|error| ToolError::ExecutionFailed(error.to_string()))?;
         let memory_generation = self
             .state
@@ -395,14 +395,16 @@ impl DaemonAgentBridge {
         }
         request.validate()?;
         if request.resume.is_none() {
-            self.resolve_requested_model(&mut request).await?;
-        }
-        if request.resume.is_none() && request.model.is_none() {
-            request.model = self
-                .state
-                .provider_config_for_session(&self.session_id, None)
-                .map_err(|error| ToolError::ExecutionFailed(error.to_string()))?
-                .map(|config| config.model);
+            if request.model.is_some() {
+                self.resolve_requested_model(&mut request).await?;
+            } else {
+                let selection = self
+                    .state
+                    .store
+                    .session_model_settings(&self.session_id)
+                    .map_err(|error| ToolError::ExecutionFailed(error.to_string()))?;
+                request.model = Some(crate::session_models::child_model(&selection).0.to_owned());
+            }
         }
         let cancel = self.cancel.child_token();
         let max_subagents = self

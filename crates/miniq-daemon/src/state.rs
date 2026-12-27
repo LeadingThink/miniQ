@@ -73,6 +73,10 @@ const fn default_question_timeout_minutes() -> u64 {
 pub struct DaemonSettings {
     #[serde(default)]
     pub provider: Option<ProviderConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_reasoning_effort: Option<miniq_protocol::ReasoningEffort>,
     #[serde(default)]
     pub mcp_servers: Vec<crate::mcp::McpServerConfig>,
     #[serde(default)]
