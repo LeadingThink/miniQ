@@ -76,6 +76,44 @@ it("offers camera and photo-library actions from the image button", async () => 
   expect(screen.queryByRole("dialog", { name: "添加附件" })).toBeNull();
 });
 
+it("focuses an editable starter and protects the restored draft without sending", async () => {
+  const fetcher = vi.fn(async (_url: unknown) => json({ data: catalog }));
+  vi.stubGlobal("fetch", fetcher);
+  const view = render(<MobileChat apiKey="test-key" onBack={() => {}} />);
+  await screen.findByText("custom-chat");
+  fireEvent.click(screen.getByRole("button", { name: "帮我做个计划" }));
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox");
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toContain("目标是：");
+  const draft = input.value + "周末去杭州";
+  fireEvent.change(input, { target: { value: draft } });
+  view.unmount();
+  render(<MobileChat apiKey="test-key" onBack={() => {}} />);
+  await screen.findByText("custom-chat");
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toBe(draft);
+  expect(screen.queryByRole("group", { name: "常用任务" })).toBeNull();
+  expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/chat/completions"))).toBe(false);
+});
+
+it("switches from follow-ups to image questions and retains the selected image", async () => {
+  const fetcher = vi.fn(async (url: unknown) => modelRequest(url) ? json({ data: catalog }) : doneResponse("回答内容"));
+  vi.stubGlobal("fetch", fetcher);
+  render(<MobileChat apiKey="test-key" onBack={() => {}} />);
+  await enterQuestion();
+  fireEvent.click(await screen.findByRole("button", { name: "举个例子" }));
+  const input = screen.getByRole<HTMLTextAreaElement>("textbox");
+  expect(input.value).toBe("举个例子");
+  fireEvent.change(input, { target: { value: "" } });
+  const image = new File(["photo"], "photo.png", { type: "image/png" });
+  fireEvent.change(screen.getByLabelText("附加照片或视频"), { target: { files: [image] } });
+  const explain = await screen.findByRole("button", { name: "解释这张图" });
+  expect(screen.queryByRole("group", { name: "继续追问" })).toBeNull();
+  fireEvent.click(explain);
+  expect(input.value).toBe("解释这张图");
+  expect(screen.getByRole("button", { name: "移除图片" })).toBeTruthy();
+  expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith("/chat/completions"))).toHaveLength(1);
+});
+
 it("does not send an unavailable fallback model and reloads a failed catalog without losing input", async () => {
   const fetcher = vi.fn().mockResolvedValueOnce(new Response("", { status: 503 })).mockResolvedValueOnce(json({ data: catalog }));
   vi.stubGlobal("fetch", fetcher);

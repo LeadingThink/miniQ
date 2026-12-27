@@ -37,13 +37,12 @@
   flex-direction: column;
 }
 .mobile-chat-empty {
-  flex: 1;
-  min-height: 200px;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px 8px 64px;
+  padding: 12px 8px 24px;
   text-align: center;
 }
 .mobile-chat-empty-mark {
@@ -60,6 +59,9 @@
   font-weight: 700;
   line-height: 1;
 }
+@media (max-height: 600px) {
+  .mobile-chat-empty-mark { display: none; }
+}
 .mobile-chat-empty h1 {
   margin: 0;
   color: var(--text);
@@ -74,6 +76,63 @@
   color: var(--text-mid);
   font-size: 13px;
   line-height: 1.7;
+}
+.mobile-chat-quick-prompts {
+  display: grid;
+  gap: 8px;
+  width: min(100%, 360px);
+  margin-top: 24px;
+  text-align: left;
+}
+.mobile-chat-quick-prompt {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+}
+.mobile-chat-quick-prompt:hover:not(:disabled),
+.mobile-chat-quick-prompt:focus-visible:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: var(--bg-hover);
+}
+.mobile-chat-quick-prompt > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-subtle));
+  color: var(--accent);
+}
+.mobile-chat-quick-prompt strong {
+  font-size: var(--font-body);
+  font-weight: 500;
+}
+.mobile-chat-quick-prompt > svg {
+  color: var(--text-dim);
+  transform: rotate(45deg);
+}
+.mobile-chat-suggestions {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mobile-chat-suggestions button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-size: 13px;
 }
 .mobile-chat-message {
   width: fit-content;

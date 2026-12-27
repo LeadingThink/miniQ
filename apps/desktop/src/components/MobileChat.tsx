@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, ArrowUp, FileText, Film, ImagePlus, RefreshCw, Settings, Square, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, FileText, Film, ImagePlus, ListTodo, RefreshCw, Settings, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { handleComposerKeyDown } from "../composerInput";
 import { readDraft, storeDraft } from "../composerDraft";
@@ -20,6 +20,20 @@ import { MobileAttachmentPicker } from "./MobileAttachmentPicker";
 import { BillingDialog } from "./BillingDialog";
 import { MobilePlatformTitle } from "./MobilePlatformTitle";
 import "./MobileChat.css";
+
+const starters = [
+  { label: "排一下今天的事", prompt: "请按轻重缓急安排这些事：", Icon: ListTodo },
+  { label: "帮我做个计划", prompt: "请帮我做一个分步计划，目标是：", Icon: Sparkles },
+  { label: "帮我改写一段话", prompt: "请保留原意，把这段话改得自然、简洁：", Icon: FileText },
+];
+const followUps = ["说得再简单些", "举个例子", "列出下一步"];
+const documentPrompts = ["总结这份文件", "提取待办事项"];
+const attachmentPrompts = {
+  image: ["解释这张图", "提取图中文字", "翻译图片"],
+  video: ["总结这段视频", "列出关键时间点"],
+  pdf: documentPrompts,
+  text: documentPrompts,
+};
 
 export function MobileChat(props: { apiKey: string; onBack: () => void; onSettings?: () => void; onAccount?: () => void }) {
   const catalog = useMobileChatModels(props.apiKey);
@@ -80,6 +94,17 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
       jumpToLatest();
     }
   };
+  const last = chat.messages.at(-1);
+  const canSuggest = !draft && !voicePreview && !chat.busy && !readingAttachment;
+  const suggestions = pendingAttachment
+    ? attachmentPrompts[pendingAttachment.kind]
+    : last?.role === "assistant" && !last.status && !chat.error ? followUps : [];
+  const fillPrompt = (prompt: string) => {
+    if (!canSuggest) return;
+    setDraft(prompt);
+    textarea.current?.focus();
+  };
+
   const attachFile = async (file: File) => {
     const attempt = ++attachmentRead.current;
     setReadingAttachment(true);
@@ -104,9 +129,15 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
       <section className="mobile-chat-feed" ref={feedRef} tabIndex={0} aria-label="问答记录" onScroll={onScroll}>
         <div ref={historyTopRef} aria-hidden="true" />
         {chat.messages.length === 0 && <div className="mobile-chat-empty">
-          <span className="mobile-chat-empty-mark" aria-hidden="true">Q</span>
+          <span className="mobile-chat-empty-mark" aria-hidden="true"><Sparkles size={25} /></span>
           <h1>今天想聊点什么？</h1>
-          <p>有问题就问，也可以附加照片、视频或微信已保存的文件。</p>
+          <p>直接提问，或添加照片和文件一起问。</p>
+          {canSuggest && !pendingAttachment && <div className="mobile-chat-quick-prompts" role="group" aria-label="常用任务">
+            {starters.map(({ label, prompt, Icon }) => <button key={label} type="button" className="mobile-chat-quick-prompt"
+              onClick={() => fillPrompt(prompt)}>
+              <span><Icon size={17} aria-hidden="true" /></span><strong>{label}</strong><ArrowUp size={14} aria-hidden="true" />
+            </button>)}
+          </div>}
         </div>}
         {chat.messages.slice(startIndex).map((message) => (
           <MobileChatRow key={message.id} message={message} active={chat.busy && message.id === chat.activeMessageId} onDelete={chat.deleteMessage} />
@@ -123,6 +154,9 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
         {pendingAttachment && <div className="mobile-chat-media-chip">{pendingAttachment.kind === "video" ? <Film size={14} /> : pendingAttachment.kind === "image" ? <ImagePlus size={14} /> : <FileText size={14} />}<span title={pendingAttachment.name}>{pendingAttachment.name}</span><button type="button" aria-label={pendingAttachment.kind === "video" ? "移除视频" : pendingAttachment.kind === "image" ? "移除图片" : "移除文件"} title="移除附件" onClick={() => setPendingAttachment(null)}><X size={13} /></button></div>}
         {pendingAttachment?.kind === "video" && <p className="mobile-chat-media-hint">请使用支持视频理解的模型。</p>}
         {pendingAttachment?.kind === "pdf" && <p className="mobile-chat-media-hint">请使用支持 PDF 文件输入的模型。</p>}
+        {canSuggest && suggestions.length > 0 && <div className="mobile-chat-suggestions" role="group" aria-label={pendingAttachment ? "询问附件" : "继续追问"}>
+          {suggestions.map((text) => <button key={text} type="button" onClick={() => fillPrompt(text)}>{text}</button>)}
+        </div>}
         {voicePreview && <VoiceTranscript preview={voicePreview} />}
         <textarea ref={textarea} value={draft} rows={2} aria-label="输入问题或任务" aria-describedby={keyboardHintId} enterKeyHint={inputMode.enterSends ? "send" : "enter"} placeholder="有什么想问的…" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => handleComposerKeyDown(event, setDraft, send, inputMode)} />
         <div className="mobile-chat-composer-toolbar">
