@@ -143,7 +143,7 @@ function ThreadChat(props: ChatProps & { library: ReturnType<typeof useMobileThr
     <main className="mobile-chat">
       <header className="mobile-chat-header">
         <button type="button" className="icon-button" aria-label="返回" title="返回" onClick={props.onBack}><ArrowLeft size={18} /></button>
-        <MobileChatLibrary library={library} blocked={blocked} disabled={talking || !!voicePreview} />
+        <MobileChatLibrary library={library} blocked={blocked} disabled={talking || !!voicePreview} apiKey={props.apiKey} model={catalog.model} draft={draft} />
         <strong><MobilePlatformTitle fallback="移动问答" /></strong>
         {props.onSettings && <button type="button" className="icon-button" aria-label="设置" title="设置" onClick={props.onSettings}><Settings size={18} /></button>}
       </header>

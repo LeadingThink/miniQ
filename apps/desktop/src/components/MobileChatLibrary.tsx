@@ -2,11 +2,12 @@ import { History, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { threadLabel, type useMobileThreads } from "../mobileThreads";
 import { MobileReminders } from "./MobileReminders";
+import { MobileCloudTasks, mobileCloudTasksEnabled } from "./MobileCloudTasks";
 import "./MobileChatLibrary.css";
 
 type Library = ReturnType<typeof useMobileThreads>;
 
-export function MobileChatLibrary({ library, blocked, disabled }: { library: Library; blocked: string; disabled: boolean }) {
+export function MobileChatLibrary({ library, blocked, disabled, apiKey, model, draft }: { library: Library; blocked: string; disabled: boolean; apiKey: string; model: string; draft: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [page, setPage] = useState("");
   return <>
@@ -14,7 +15,7 @@ export function MobileChatLibrary({ library, blocked, disabled }: { library: Lib
       onClick={() => { setPage("对话"); dialog.current?.showModal(); }}><History size={19} /></button>
     <dialog ref={dialog} className="chat-library" aria-label="对话与助手" onClose={() => setPage("")}>
       <header>
-        {["对话", "记忆", "提醒"].map(label => <button type="button" key={label} aria-pressed={page === label}
+        {["对话", "记忆", "提醒", ...(mobileCloudTasksEnabled ? ["任务"] : [])].map(label => <button type="button" key={label} aria-pressed={page === label}
           onClick={() => setPage(label)}>{label}</button>)}
         <button type="button" aria-label="关闭助手" onClick={() => dialog.current?.close()}><X size={18} /></button>
       </header>
@@ -22,6 +23,7 @@ export function MobileChatLibrary({ library, blocked, disabled }: { library: Lib
       {page === "对话" && <ThreadList library={library} blocked={blocked} close={() => dialog.current?.close()} />}
       {page === "记忆" && <MemoryEditor library={library} />}
       {page === "提醒" && <MobileReminders />}
+      {page === "任务" && <MobileCloudTasks key={apiKey || "no-api-key"} apiKey={apiKey} model={model} draft={draft} />}
     </dialog>
   </>;
 }

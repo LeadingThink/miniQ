@@ -1,0 +1,15 @@
+.mobile-cloud-tasks { padding: 0 0 20px; overflow-wrap: anywhere; }
+.mobile-cloud-tasks h3 { margin: 8px 0; }
+.mobile-cloud-tasks p { color: var(--text-mid); font-size: 14px; line-height: 1.6; }
+.mobile-cloud-tasks textarea, .mobile-cloud-tasks input, .mobile-cloud-tasks select { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; }
+.mobile-cloud-tasks textarea { margin: 8px 0; }
+.mobile-cloud-tasks label { display: block; font-size: 14px; color: var(--text-mid); }
+.mobile-cloud-tasks select { display: block; margin: 6px 0 10px; }
+.mobile-cloud-tasks button { min-height: 44px; border: 0; border-radius: 10px; padding: 0 12px; display: inline-flex; gap: 6px; align-items: center; color: var(--text); background: var(--bg-subtle); }
+.mobile-cloud-tasks .library-primary { color: var(--accent); font-weight: 600; }
+.mobile-cloud-tasks-refresh { margin: 12px 0 4px; }
+.mobile-cloud-task { margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; }
+.mobile-cloud-task header { display: flex; justify-content: space-between; gap: 8px; }
+.mobile-cloud-task header span { color: var(--text-mid); }
+.mobile-cloud-task pre { max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 10px; border-radius: 10px; background: var(--bg-subtle); font: inherit; }
+.mobile-cloud-task button + button { margin-left: 8px; }

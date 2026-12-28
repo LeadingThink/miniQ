@@ -1,0 +1,26 @@
+[Unit]
+Description=miniQ scheduled text jobs
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=miniq-tasks
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/miniq-tasks
+LoadCredential=task-key:/etc/miniq-tasks/key
+EnvironmentFile=/etc/miniq-tasks/models.env
+ExecStart=/usr/bin/node /opt/miniq-tasks/main.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LimitCORE=0
+MemoryMax=384M
+CPUQuota=100%
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
