@@ -10,6 +10,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: "0.1.297",
+    date: "2026-12-29",
+    items: [
+      "继续优化模型选择面板，查找和切换模型更紧凑顺手",
+      "完善节日装饰资源和元旦小羊元素的显示效果",
+      "同步更新界面检查，提升版本发布稳定性",
+    ],
+  },
+  {
     version: "0.1.296",
     date: "2026-12-29",
     items: [

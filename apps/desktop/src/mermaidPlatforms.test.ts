@@ -114,7 +114,7 @@ it("ships the shared frontend through the Tauri and Capacitor WebView entry poin
   );
   const pickerCss = readFileSync(new URL("./components/SessionModelDesktopPicker.css", import.meta.url), "utf8");
   expect(pickerCss).toMatch(
-    /\.model-picker-catalog\s*\{[^}]*height:\s*min\(520px, var\(--model-picker-max-height, calc\(100dvh - 32px\)\)\);/,
+    /\.model-picker-catalog\s*\{[^}]*height:\s*min\(416px, var\(--model-picker-max-height, calc\(100dvh - 32px\)\)\);/,
   );
   expect(experienceCss).toMatch(
     /\.model-picker-list\s*\{[^}]*flex:\s*1;[^}]*min-height:\s*0;/,
