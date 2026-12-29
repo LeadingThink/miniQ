@@ -349,7 +349,7 @@ async fn close_is_per_id_and_reload_releases_only_that_pages_listeners() {
 
 async fn assert_listener_closed(url: &str) {
     let port = tauri::Url::parse(url).unwrap().port().unwrap();
-    // Windows may retry a refused loopback connect for longer than two seconds.
+    // OSes report a closed loopback listener as either refused or reset.
     // Keep the shutdown deadline separate from the OS reporting the refusal.
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
     loop {
@@ -360,7 +360,11 @@ async fn assert_listener_closed(url: &str) {
         .await
         .expect("loopback connection probe timed out");
         match result {
-            Err(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => return,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::ConnectionReset
+                ) => return,
             Err(error) => panic!("could not verify listener shutdown: {error}"),
             Ok(_) => assert!(
                 tokio::time::Instant::now() < deadline,

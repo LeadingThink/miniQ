@@ -10,6 +10,14 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: "0.1.298",
+    date: "2026-12-29",
+    items: [
+      "修复部分系统关闭预览页面后，发布检查偶发失败的问题",
+      "继续提升桌面版发布稳定性",
+    ],
+  },
+  {
     version: "0.1.297",
     date: "2026-12-29",
     items: [
