@@ -33,7 +33,7 @@ export function AgentModelRows(props: {
             <ModelProviderIcon provider={modelProvider(model)} />
             <span className="model-picker-agent-name" title={model}>{model}</span>
             <span className="model-picker-agent-effort">{effort ? EFFORT_LABELS[effort] : "默认"}</span>
-            <ChevronRight size={16} aria-hidden="true" />
+            <ChevronRight size={14} aria-hidden="true" />
           </button>
         );
       })}

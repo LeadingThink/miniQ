@@ -143,14 +143,14 @@ export function SessionMediaModels({
               }}
               onClick={() => onKind(inline && expanded ? null : item.kind)}
             >
-              <Icon size={17} aria-hidden="true" />
+              <Icon size={14} aria-hidden="true" />
               <span className="model-picker-media-label">{item.label}</span>
               <ModelProviderIcon provider={modelProvider(props.preferences![item.kind])} />
               <span className="model-picker-media-name" title={props.preferences![item.kind]}>
                 {props.preferences![item.kind]}
               </span>
               <span className="model-picker-media-default">默认</span>
-              <ChevronRight size={15} aria-hidden="true" />
+              <ChevronRight size={14} aria-hidden="true" />
             </button>
             {inline && expanded && <SessionMediaModelCatalog {...props} kind={item.kind} />}
           </div>

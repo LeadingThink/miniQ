@@ -119,7 +119,7 @@ function DesktopModelList(
               <ModelIntelligenceBadge metric={props.intelligence.models?.[id]} status={props.intelligence.status} />
               <ModelPerformanceIndicator modelId={id} metric={props.performance?.models?.[id]} />
             </span>
-            {id === props.selectedModel && <Check size={15} aria-hidden="true" />}
+            {id === props.selectedModel && <Check size={13} aria-hidden="true" />}
           </div>
           <button
             type="button"
@@ -129,7 +129,7 @@ function DesktopModelList(
             title="收藏模型"
             onClick={() => toggleFavorite(id)}
           >
-            <Star size={15} fill={favorites.includes(id) ? "currentColor" : "none"} />
+            <Star size={13} fill={favorites.includes(id) ? "currentColor" : "none"} />
           </button>
         </div>
       ))}
@@ -155,7 +155,7 @@ function DesktopCatalog(
   const isAgent = kind === "main" || kind === "subagent";
   const search = (
     <div className="model-picker-search">
-      <Search size={16} aria-hidden="true" />
+      <Search size={14} aria-hidden="true" />
       <input
         aria-label="模型 ID"
         value={props.query}

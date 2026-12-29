@@ -34,8 +34,9 @@ interface Spark {
   twinkle: boolean;
 }
 
-const DARK_PALETTE = ["#ffd98e", "#ff7a70", "#7dd3fc", "#f9a8d4", "#fde68a"];
-const LIGHT_PALETTE = ["#d97706", "#dc2626", "#0284c7", "#db2777", "#b45309"];
+// Palette harmonized with the hand-drawn 2027 lamb artwork (vermilion, gold, teal, cream).
+const DARK_PALETTE = ["#fbbf24", "#ff6b6b", "#2dd4bf", "#fde68a", "#fb923c"];
+const LIGHT_PALETTE = ["#d97706", "#dc2626", "#0d9488", "#ea580c", "#b45309"];
 
 function isLightSurface(): boolean {
   if (typeof document === "undefined") return false;
@@ -88,7 +89,7 @@ function spawnBurst(sparks: Spark[], x: number, y: number, color: string, count 
   }
 }
 
-/** Miniature New Year's Day diorama perched on the top rim of the composer. */
+/** Miniature 2027 New Year's Day diorama perched on the top rim of the composer. */
 export function NewYearComposerScene() {
   const enabled = useSyncExternalStore(
     subscribeSeasonalTouches,
@@ -161,7 +162,6 @@ export function NewYearComposerScene() {
 
       ctx.clearRect(0, 0, width, height);
 
-      // Gentle drifting winter snow and golden stardust.
       for (const flake of flakes) {
         flake.phase += dt * 1.4;
         flake.y += flake.vy * dt;
@@ -181,7 +181,6 @@ export function NewYearComposerScene() {
         ctx.fill();
       }
 
-      // Periodic miniature firework launches.
       nextLaunch -= dt;
       if (nextLaunch <= 0 && rockets.length < 3 && sparks.length < 90) {
         launch();
@@ -253,42 +252,16 @@ export function NewYearComposerScene() {
       <canvas ref={canvasRef} className="new-year-canvas" aria-hidden="true" />
       <span className="new-year-rim-glow" aria-hidden="true" />
 
-      {/* Left corner: winter pine & two gently swaying red-gold lanterns */}
-      <svg className="new-year-lanterns" viewBox="0 0 88 46" aria-hidden="true">
-        <defs>
-          <radialGradient id="ny-lantern-glow" cx="50%" cy="48%" r="50%">
-            <stop offset="0%" stopColor="#ffcf70" stopOpacity="0.95" />
-            <stop offset="55%" stopColor="#ef4444" stopOpacity="0.88" />
-            <stop offset="100%" stopColor="#b91c1c" stopOpacity="0.95" />
-          </radialGradient>
-        </defs>
-        {/* Tiny snowy pine silhouettes perched on the rim */}
-        <path d="M8 45 L14 33 L20 45 Z" fill="currentColor" opacity="0.22" />
-        <path d="M16 45 L21 36 L26 45 Z" fill="currentColor" opacity="0.16" />
-        {/* Delicate arch branch */}
-        <path d="M10 45 C14 25, 32 14, 62 15" fill="none" stroke="currentColor" strokeOpacity="0.34" strokeWidth="1.2" strokeLinecap="round" />
-        {/* Larger warm lantern */}
-        <g className="ny-lantern-a">
-          <line x1="34" y1="16" x2="34" y2="21" stroke="#f59e0b" strokeWidth="1" />
-          <ellipse cx="34" cy="27" rx="7.5" ry="6.2" fill="#f59e0b" opacity="0.18" />
-          <rect x="31.5" y="20.5" width="5" height="1.6" rx="0.6" fill="#f59e0b" />
-          <ellipse cx="34" cy="27" rx="5.2" ry="5.5" fill="url(#ny-lantern-glow)" />
-          <path d="M31.5 22.5 C30 25, 30 29, 31.5 31.5 M36.5 22.5 C38 25, 38 29, 36.5 31.5" fill="none" stroke="#fde68a" strokeOpacity="0.45" strokeWidth="0.7" />
-          <rect x="31.8" y="32.2" width="4.4" height="1.4" rx="0.5" fill="#f59e0b" />
-          <line x1="34" y1="33.6" x2="34" y2="38.5" stroke="#f59e0b" strokeWidth="1" strokeLinecap="round" />
-        </g>
-        {/* Smaller companion lantern */}
-        <g className="ny-lantern-b">
-          <line x1="53" y1="15" x2="53" y2="20" stroke="#f59e0b" strokeWidth="0.9" />
-          <ellipse cx="53" cy="24.5" rx="5.8" ry="4.8" fill="#f59e0b" opacity="0.16" />
-          <rect x="51" y="19.6" width="4" height="1.3" rx="0.5" fill="#f59e0b" />
-          <ellipse cx="53" cy="24.5" rx="3.9" ry="4.2" fill="url(#ny-lantern-glow)" />
-          <rect x="51.2" y="28.4" width="3.6" height="1.2" rx="0.5" fill="#f59e0b" />
-          <line x1="53" y1="29.6" x2="53" y2="33.5" stroke="#f59e0b" strokeWidth="0.9" strokeLinecap="round" />
-        </g>
-      </svg>
+      {/* Left corner: hand-drawn 2027 firecrackers & lamb ornament gently swaying */}
+      <img
+        className="new-year-firecrackers"
+        src="./holiday/lamb-firecrackers-2027.png"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+      />
 
-      {/* Right corner: cozy stargazer cat with red scarf + clickable New Year badge */}
+      {/* Right corner: clickable New Year badge + joyful jumping 2027 lamb */}
       <div className="new-year-right">
         <button
           type="button"
@@ -300,19 +273,13 @@ export function NewYearComposerScene() {
           <span className="new-year-spark" aria-hidden="true">✦</span>
           <span>{holiday.label}</span>
         </button>
-        <svg className="new-year-cat" viewBox="0 0 38 30" aria-hidden="true">
-          {/* Swishing tail */}
-          <path className="ny-cat-tail" d="M27 27 C34 26, 35 19, 32 15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-          {/* Body */}
-          <path d="M13 29 C12 22, 15 16, 20 16 C25 16, 28 21, 27 29 Z" fill="currentColor" />
-          {/* Head & pointed ears looking up at fireworks */}
-          <circle cx="19.5" cy="12" r="5.4" fill="currentColor" />
-          <path d="M14.8 10 L14 4.6 L18.5 7.4 Z" fill="currentColor" />
-          <path d="M20.5 7.4 L25 4.6 L24.2 10 Z" fill="currentColor" />
-          {/* Cozy red festive scarf */}
-          <path d="M15.2 16.4 C18 17.8, 22 17.8, 24.4 16.3" fill="none" stroke="#ef4444" strokeWidth="2.3" strokeLinecap="round" />
-          <path d="M22.2 16.8 L24.6 21.8" stroke="#ef4444" strokeWidth="1.9" strokeLinecap="round" />
-        </svg>
+        <img
+          className="new-year-lamb"
+          src="./holiday/jumping-lamb-handdrawn.png"
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+        />
       </div>
     </div>
   );

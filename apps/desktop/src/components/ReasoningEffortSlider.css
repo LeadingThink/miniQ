@@ -1,11 +1,11 @@
 .reasoning-effort-slider {
-  padding: 2px 24px 12px;
+  padding: 0 20px 6px;
 }
 .reasoning-effort-slider input {
   display: block;
   appearance: none;
   width: 100%;
-  height: 32px;
+  height: 22px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -14,38 +14,38 @@
   accent-color: var(--accent);
 }
 .reasoning-effort-slider input::-webkit-slider-runnable-track {
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: linear-gradient(to right, var(--accent) var(--effort-progress), var(--hairline) var(--effort-progress));
 }
 .reasoning-effort-slider input::-webkit-slider-thumb {
   appearance: none;
-  width: 18px;
-  height: 18px;
-  margin-top: -7px;
-  border: 3px solid var(--bg);
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border: 2px solid var(--bg);
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 2px 5px rgb(0 0 0 / 12%);
+  box-shadow: 0 0 0 1px var(--accent), 0 1px 3px rgb(0 0 0 / 16%);
 }
 .reasoning-effort-slider input::-moz-range-track {
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: var(--hairline);
 }
 .reasoning-effort-slider input::-moz-range-progress {
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: var(--accent);
 }
 .reasoning-effort-slider input::-moz-range-thumb {
   box-sizing: border-box;
-  width: 18px;
-  height: 18px;
-  border: 3px solid var(--bg);
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--bg);
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 2px 5px rgb(0 0 0 / 12%);
+  box-shadow: 0 0 0 1px var(--accent), 0 1px 3px rgb(0 0 0 / 16%);
 }
 .reasoning-effort-slider input:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -58,23 +58,22 @@
 }
 .reasoning-effort-ticks {
   position: relative;
-  height: 28px;
-  margin: 0 9px;
+  height: 22px;
+  margin: 0 7px;
 }
 .reasoning-effort-ticks button {
   position: absolute;
   /* Keep centering independent of the global button:active scale transform. */
   translate: -50%;
-  min-height: 28px;
-  max-width: calc(100% / var(--effort-intervals));
-  padding: 2px 4px;
+  min-height: 22px;
+  padding: 2px 3px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-dim);
   font: inherit;
-  font-size: var(--font-caption);
-  overflow-wrap: anywhere;
+  font-size: 11px;
+  white-space: nowrap;
   text-align: center;
 }
 .reasoning-effort-ticks button:hover,

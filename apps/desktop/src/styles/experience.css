@@ -54,18 +54,20 @@
   bottom: calc(100% + 10px);
   left: 0;
   z-index: 1300;
-  width: min(645px, calc(100vw - 32px));
+  width: min(520px, calc(100vw - 32px));
   box-sizing: border-box;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
-  background: var(--bg);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  padding: 8px;
-  box-shadow: var(--shadow-lg);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 26%), 0 2px 6px rgb(0 0 0 / 12%);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 /* 触发器挪到了输入区最右侧，弹层跟着右对齐，避免溢出窗口。 */
 .composer-submit .session-model-popover {
@@ -134,18 +136,25 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 6px;
-  border-bottom: 1px solid var(--hairline);
+  margin: 2px 0 3px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
   color: var(--text-dim);
+}
+.model-picker-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
 }
 .model-picker-search input {
   flex: 1;
   min-width: 0;
-  padding: 6px 0;
+  padding: 5px 0;
   border: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
+  font-size: var(--font-footnote);
 }
 .model-picker-search input:focus {
   outline: none;
@@ -170,10 +179,10 @@
 .model-picker-row > button {
   flex: 1;
   min-width: 0;
-  min-height: 48px;
+  min-height: 34px;
   display: flex;
   align-items: center;
-  padding: 4px 8px;
+  padding: 4px 6px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -183,9 +192,9 @@
 }
 .model-picker-hover-target {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content 116px;
+  grid-template-columns: minmax(0, 1fr) max-content auto;
   align-items: center;
-  column-gap: 8px;
+  column-gap: 6px;
   width: 100%;
 }
 .model-picker-row > [role="option"][aria-selected="true"] {
@@ -199,8 +208,8 @@
 }
 .model-picker-favorite {
   flex: none !important;
-  width: 30px !important;
-  min-height: 30px !important;
+  width: 24px !important;
+  min-height: 24px !important;
   display: inline-grid !important;
   place-items: center;
   padding: 0 !important;
@@ -230,14 +239,15 @@
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--font-body);
-  line-height: 1.5;
+  font-size: var(--font-footnote);
+  font-weight: 500;
+  line-height: 1.4;
 }
 .model-performance {
   display: flex;
   align-items: center;
   min-width: 0;
-  padding-left: 10px;
+  padding-left: 6px;
   border-left: 1px solid var(--hairline);
   color: var(--text-dim);
   font-size: 10.5px;
@@ -247,7 +257,7 @@
 .model-performance-value {
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 4px;
 }
 .model-performance-value b {
   color: var(--ok);
@@ -257,7 +267,11 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  padding-left: 0;
+  border-left: 0;
+  font-size: 10px;
   color: var(--text-faint);
+  opacity: 0.55;
 }
 .model-picker-media-options {
   display: grid;
@@ -265,9 +279,9 @@
 }
 .model-picker-media-current {
   display: grid;
-  grid-template-columns: 18px 34px 18px minmax(0, 1fr) max-content 16px;
+  grid-template-columns: 15px 30px 15px minmax(0, 1fr) max-content 14px;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   width: 100%;
   min-height: 34px;
   padding: 4px 8px;

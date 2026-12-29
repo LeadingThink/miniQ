@@ -25,7 +25,7 @@ export function ModelProviderTabs({
         aria-pressed={category === "all" && !query}
         onClick={() => onCategory("all")}
       >
-        <LayoutGrid size={18} />
+        <LayoutGrid size={14} />
       </button>
       {showFavorites && (
         <button
@@ -35,7 +35,7 @@ export function ModelProviderTabs({
           aria-pressed={category === "favorites" && !query}
           onClick={() => onCategory("favorites")}
         >
-          <Star size={18} />
+          <Star size={14} />
         </button>
       )}
       {groups.map((group) => (

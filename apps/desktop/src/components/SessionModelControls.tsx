@@ -410,7 +410,7 @@ export function SessionModelControls({
       {open && (
         <SessionModelSurface
           mobile={mobile}
-          desktopWidth={kind ? 973 : 320}
+          desktopWidth={kind ? 672 : 264}
           trigger={triggerRef}
           placement={placement}
           onClose={() => setOpen(false)}

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resetSeasonalTouchesCache, setSeasonalTouchesEnabled } from "../seasonalTouches";
 import { NewYearComposerScene } from "./NewYearComposerScene";
+import { NewYearLogoHat } from "./NewYearLogoHat";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -30,4 +31,12 @@ it("renders nothing outside the New Year holiday window", () => {
   vi.setSystemTime(new Date(2027, 4, 15));
   const { container } = render(<NewYearComposerScene />);
   expect(container.querySelector(".new-year-scene")).toBeNull();
+});
+
+it("places the 2027 lamb hat on the miniQ logo during the holiday window and respects the toggle", () => {
+  const { container } = render(<NewYearLogoHat />);
+  const hat = container.querySelector<HTMLImageElement>(".new-year-logo-hat");
+  expect(hat?.getAttribute("src")).toBe("./holiday/lamb-hat-corner.png");
+  act(() => setSeasonalTouchesEnabled(false));
+  expect(container.querySelector(".new-year-logo-hat")).toBeNull();
 });

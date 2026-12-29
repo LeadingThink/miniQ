@@ -12,7 +12,8 @@ import { Boxes, BrainCircuit, Sailboat, Sparkles, TreePine } from "lucide-react"
 import type { ModelProvider } from "../modelPickerCatalog";
 
 export function ModelProviderIcon({ provider }: { provider: ModelProvider }) {
-  const brandProps = { size: 17, color: "default" as const, "aria-hidden": true };
+  const brandProps = { size: 14, color: "default" as const, "aria-hidden": true };
+  const monoProps = { size: 14, color: "currentColor" as const, "aria-hidden": true };
   switch (provider) {
     case "anthropic":
       return <SiClaude {...brandProps} />;
@@ -21,7 +22,7 @@ export function ModelProviderIcon({ provider }: { provider: ModelProvider }) {
     case "deepseek":
       return <SiDeepseek {...brandProps} />;
     case "xai":
-      return <SiX {...brandProps} />;
+      return <SiX {...monoProps} />;
     case "alibaba":
       return <SiQwen {...brandProps} />;
     case "meta":
@@ -33,16 +34,16 @@ export function ModelProviderIcon({ provider }: { provider: ModelProvider }) {
     case "minimax":
       return <SiMinimax {...brandProps} />;
     case "suno":
-      return <SiSuno {...brandProps} />;
+      return <SiSuno {...monoProps} />;
     case "blackforestlabs":
-      return <TreePine size={17} aria-hidden="true" />;
+      return <TreePine size={14} aria-hidden="true" />;
     case "midjourney":
-      return <Sailboat size={17} aria-hidden="true" />;
+      return <Sailboat size={14} aria-hidden="true" />;
     case "zhipu":
-      return <BrainCircuit size={17} aria-hidden="true" />;
+      return <BrainCircuit size={14} aria-hidden="true" />;
     case "other":
-      return <Boxes size={17} aria-hidden="true" />;
+      return <Boxes size={14} aria-hidden="true" />;
     case "openai":
-      return <Sparkles size={17} aria-hidden="true" />;
+      return <Sparkles size={14} aria-hidden="true" />;
   }
 }

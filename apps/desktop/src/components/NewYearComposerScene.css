@@ -1,10 +1,10 @@
-/* Miniature New Year's Day diorama perched seamlessly on the composer top border. */
+/* Miniature 2027 New Year's Day diorama perched seamlessly on the composer top border. */
 .new-year-scene {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(100% - 1px);
-  height: 52px;
+  height: 54px;
   pointer-events: none;
   z-index: 2;
   overflow: visible;
@@ -29,31 +29,23 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgb(245 158 11 / 38%) 16%,
-    rgb(253 224 71 / 42%) 50%,
-    rgb(239 68 68 / 32%) 84%,
+    rgb(245 158 11 / 42%) 16%,
+    rgb(45 212 191 / 34%) 50%,
+    rgb(239 68 68 / 38%) 84%,
     transparent 100%
   );
 }
 
-.new-year-lanterns {
+.new-year-firecrackers {
   position: absolute;
-  left: 14px;
-  bottom: 0;
-  width: 82px;
-  height: 44px;
-  color: var(--text-dim);
-  overflow: visible;
-}
-
-.ny-lantern-a {
-  transform-origin: 34px 16px;
-  animation: ny-lantern-sway 4.2s ease-in-out infinite;
-}
-
-.ny-lantern-b {
-  transform-origin: 53px 15px;
-  animation: ny-lantern-sway 3.5s ease-in-out -1.4s infinite;
+  left: 16px;
+  bottom: -2px;
+  height: 54px;
+  width: auto;
+  object-fit: contain;
+  transform-origin: 50% 0%;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 22%));
+  animation: ny-firecrackers-sway 4.4s ease-in-out infinite;
 }
 
 .new-year-right {
@@ -70,9 +62,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-bottom: 6px;
-  padding: 2px 9px;
-  border: 1px solid color-mix(in srgb, #f59e0b 32%, var(--border));
+  margin-bottom: 7px;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, #f59e0b 34%, var(--border));
   border-radius: 999px;
   background: color-mix(in srgb, var(--bg) 82%, #f59e0b 8%);
   color: color-mix(in srgb, #d97706 72%, var(--text));
@@ -92,7 +84,7 @@
 
 .new-year-badge:hover {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, #f59e0b 58%, var(--border));
+  border-color: color-mix(in srgb, #f59e0b 60%, var(--border));
   color: var(--text);
 }
 
@@ -106,36 +98,34 @@
   animation: ny-spark-twinkle 2.4s ease-in-out infinite;
 }
 
-.new-year-cat {
-  width: 34px;
-  height: 27px;
-  color: color-mix(in srgb, var(--text-mid) 78%, var(--text));
-  overflow: visible;
-  margin-bottom: -1px;
-}
-
-.ny-cat-tail {
-  transform-origin: 27px 27px;
-  animation: ny-tail-swish 3.8s ease-in-out infinite;
+.new-year-lamb {
+  height: 46px;
+  width: auto;
+  object-fit: contain;
+  margin-bottom: -2px;
+  filter: drop-shadow(0 2px 5px rgb(0 0 0 / 24%));
+  transform-origin: 50% 88%;
+  animation: ny-lamb-hop 3.4s ease-in-out infinite;
 }
 
 /* Give the diorama dedicated room above the composer without overlapping content. */
 .composer-outer:has(.new-year-scene) {
-  padding-top: 40px;
+  padding-top: 44px;
 }
 
 .hero-composer:has(.new-year-scene) {
-  margin-top: 26px;
+  margin-top: 28px;
 }
 
-@keyframes ny-lantern-sway {
-  0%, 100% { transform: rotate(-4.5deg); }
-  50% { transform: rotate(4.5deg); }
+@keyframes ny-firecrackers-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50% { transform: rotate(3.5deg); }
 }
 
-@keyframes ny-tail-swish {
-  0%, 100% { transform: rotate(-5deg); }
-  50% { transform: rotate(9deg); }
+@keyframes ny-lamb-hop {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  45% { transform: translateY(-5px) rotate(3deg); }
+  70% { transform: translateY(-1px) rotate(0deg); }
 }
 
 @keyframes ny-spark-twinkle {
@@ -144,18 +134,17 @@
 }
 
 @media (max-width: 720px) {
-  .new-year-scene { height: 42px; }
-  .new-year-lanterns { left: 10px; width: 68px; height: 36px; }
+  .new-year-scene { height: 44px; }
+  .new-year-firecrackers { left: 10px; height: 42px; }
   .new-year-right { right: 12px; gap: 6px; }
-  .new-year-cat { width: 28px; height: 22px; }
-  .composer-outer:has(.new-year-scene) { padding-top: 34px; }
-  .hero-composer:has(.new-year-scene) { margin-top: 18px; }
+  .new-year-lamb { height: 36px; }
+  .composer-outer:has(.new-year-scene) { padding-top: 36px; }
+  .hero-composer:has(.new-year-scene) { margin-top: 20px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ny-lantern-a,
-  .ny-lantern-b,
-  .ny-cat-tail,
+  .new-year-firecrackers,
+  .new-year-lamb,
   .new-year-spark {
     animation: none;
   }

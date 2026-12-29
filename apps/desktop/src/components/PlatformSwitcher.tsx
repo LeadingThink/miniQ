@@ -6,6 +6,7 @@ import { closePlatformOverlay, listenPlatformOverlayAction, openPlatformOverlay 
 import { errorMessage } from "../errorMessage";
 import { isTauriRuntime } from "../runtime";
 import type { AppPlatform } from "../platforms";
+import { NewYearLogoHat } from "./NewYearLogoHat";
 import "./PlatformSwitcher.css";
 
 export type { AppPlatform } from "../platforms";
@@ -63,7 +64,10 @@ export function PlatformSwitcher({ platform, onPlatformChange }: {
       onKeyDown={(event) => {
         if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); setError(null); setOpen(true); }
       }}>
-      <img src="./miniq-icon.png" alt="" draggable={false} />
+      <span className="platform-switcher-icon">
+        <img src="./miniq-icon.png" alt="" draggable={false} />
+        <NewYearLogoHat />
+      </span>
       <span>{platform === "zaiwen" ? "在问" : "miniQ"}</span>
       <ChevronDown size={15} aria-hidden="true" />
     </button>

@@ -1,0 +1,27 @@
+.new-year-logo-hat {
+  position: absolute;
+  top: -9px;
+  left: -7px;
+  width: 22px;
+  height: 25px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  transform: scaleX(-1);
+  transform-origin: 55% 65%;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 28%));
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.platform-switcher:hover .new-year-logo-hat {
+  transform: scaleX(-1) rotate(-6deg) translateY(-0.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-year-logo-hat {
+    transition: none;
+  }
+  .platform-switcher:hover .new-year-logo-hat {
+    transform: scaleX(-1);
+  }
+}
