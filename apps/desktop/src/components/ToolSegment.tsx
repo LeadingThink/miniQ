@@ -24,6 +24,7 @@ export function ToolSegment({ calls, expanded, client, onRollback }: {
     ? `${title?.verb ?? toolActionLabel(active.toolName, true, active.input)} ${title?.target ?? toolInputSummary(active)}`.trim()
     : toolSegmentSummary(calls);
   const waiting = active?.status === "waiting_approval";
+  const runs = open ? toolRuns(calls) : [];
   return <details className={`tool-segment${active ? " active" : ""}`} open={open}
     data-history-anchor={`tool:${calls[0].id}`}
     data-search-records={calls.map((call) => `tool:${call.id}`).join(" ")}
@@ -36,14 +37,20 @@ export function ToolSegment({ calls, expanded, client, onRollback }: {
       <ChevronDown className="tool-segment-chevron" size={13} aria-hidden="true" />
     </summary>
     {open && <div className="tool-segment-body" data-lazy-body="">
-      {toolRuns(calls).map((run, index) => <div key={run.calls[0].id}
-        data-history-anchor={index > 0 ? `tool:${run.calls[0].id}` : undefined}
-        data-search-records={run.calls.map((call) => `tool:${call.id}`).join(" ")}>
-        {run.calls.length === 1
-          ? <ToolStep call={run.calls[0]} onRollback={onRollback} defaultExpanded={expanded} client={client} />
-          : <ToolRunRow run={run} onRollback={onRollback} client={client}
-              expanded={expanded} focusId={null} stepExpanded={() => expanded} />}
-      </div>)}
+      {runs.length === 1
+        ? runs[0].calls.map((call, index) => <div key={call.id}
+            data-history-anchor={index > 0 ? `tool:${call.id}` : undefined}
+            data-search-records={`tool:${call.id}`}>
+            <ToolStep call={call} onRollback={onRollback} defaultExpanded={expanded} client={client} />
+          </div>)
+        : runs.map((run, index) => <div key={run.calls[0].id}
+            data-history-anchor={index > 0 ? `tool:${run.calls[0].id}` : undefined}
+            data-search-records={run.calls.map((call) => `tool:${call.id}`).join(" ")}>
+            {run.calls.length === 1
+              ? <ToolStep call={run.calls[0]} onRollback={onRollback} defaultExpanded={expanded} client={client} />
+              : <ToolRunRow run={run} onRollback={onRollback} client={client}
+                  expanded={expanded} focusId={null} stepExpanded={() => expanded} />}
+          </div>)}
     </div>}
   </details>;
 }

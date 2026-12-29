@@ -1,22 +1,22 @@
 .deep-thinking {
   min-width: 0;
   margin: 0;
-  color: var(--text-mid);
-  font-size: 13px;
+  color: var(--text-dim);
+  font-size: var(--font-footnote);
 }
 
-/* Thinking-only steps have no trailing spacer; answers retain separation. */
+/* Thinking-only steps have no trailing spacer; answers retain clear separation. */
 .deep-thinking + .md:not(:empty) {
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .deep-thinking-toggle {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   max-width: 100%;
-  min-height: 36px;
-  padding: 4px 0;
+  min-height: 28px;
+  padding: 2px 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -24,10 +24,10 @@
   cursor: pointer;
 }
 
-.deep-thinking-toggle:hover { color: var(--text); }
+.deep-thinking-toggle:hover { color: var(--text-mid); }
 .deep-thinking-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .deep-thinking-toggle .is-expanded { transform: rotate(180deg); }
-.deep-thinking-status { font-size: 12px; }
+.deep-thinking-status { font-size: var(--font-caption); }
 .deep-thinking.is-thinking .deep-thinking-toggle > svg:first-child { color: var(--accent); }
 
 .deep-thinking-content {
@@ -35,10 +35,25 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  margin-top: 5px;
-  padding: 2px 12px;
+  margin-top: 4px;
+  padding: 2px 0 2px 12px;
   border-left: 2px solid var(--border);
-  line-height: 1.8;
-  white-space: pre-wrap;
+  color: var(--text-mid);
+  line-height: 1.65;
   overflow-wrap: anywhere;
+}
+
+.deep-thinking-content .md {
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.deep-thinking-content .md > :first-child { margin-top: 0; }
+.deep-thinking-content .md > :last-child { margin-bottom: 0; }
+.deep-thinking-content .md p { margin: 6px 0; }
+.deep-thinking-content .md strong { color: var(--text); font-weight: 500; }
+
+@media (pointer: coarse) {
+  .deep-thinking-toggle { min-height: 44px; }
 }

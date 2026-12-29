@@ -134,6 +134,7 @@
 
 /* ============ Composer card ============ */
 .composer-card {
+  position: relative;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background: var(--composer-surface);
@@ -1019,8 +1020,9 @@ button.message-attachment-file:focus-visible {
 
 .bubble.assistant {
   align-self: flex-start;
-  padding: 2px 4px;
+  padding: 2px 0;
   width: 100%;
+  max-width: 100%;
   position: relative;
 }
 

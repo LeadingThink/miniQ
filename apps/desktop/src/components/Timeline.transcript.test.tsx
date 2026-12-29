@@ -34,7 +34,7 @@ it("keeps status, commentary and each tool in order and shows actions only after
   expect(order()).toEqual(["message:u", "status", "message:c1", "tool:t1", "message:c2", "tool:t2"]);
   const status = screen.getByLabelText("当前任务状态");
   expect(status.closest(".timeline-turn")).toBeTruthy();
-  expect(status.textContent).toContain("Working");
+  expect(status.textContent).toContain("正在运行命令");
   expect(view.container.querySelectorAll(".assistant .message-footer")).toHaveLength(0);
   expect(view.container.querySelector("[data-execution-fold]")).toBeNull();
   expect(view.container.querySelector(".tool-group-toggle")).toBeNull();
@@ -76,9 +76,9 @@ it("keeps a distinct animated tail after content until settlement", () => {
   expect(screen.getByLabelText("本轮尚未结束").previousElementSibling).toBe(screen.getByText("正在输出").closest(".message-entry"));
   view.rerender(<Timeline {...props} toolCalls={calls.map(call => ({ ...call, status: "succeeded" }))} />); check();
   view.rerender(<Timeline {...props} turnProgress={{ phase: "waiting_retry", startedAt: at(0), retry: { attempt: 1, maxAttempts: 10, delayMs: 1000 } }} />); check();
-  expect(screen.getByLabelText("本轮尚未结束").textContent).toContain("Retrying");
+  expect(screen.getByLabelText("本轮尚未结束").textContent).toContain("正在重试…");
   view.rerender(<Timeline {...props} turnProgress={{ phase: "finalizing", startedAt: at(5) }} />); check();
-  expect(screen.getByLabelText("本轮尚未结束").textContent).toContain("Finishing");
+  expect(screen.getByLabelText("本轮尚未结束").textContent).toContain("正在整理结果…");
   view.rerender(<Timeline {...props} questions={[{ id: "q", toolCallId: "ask", sessionId: "s", prompt: "继续吗？", options: [], createdAt: at(5) }]} />);
   expect(screen.queryByLabelText("本轮尚未结束")).toBeNull();
   for (const status of ["completed", "failed", "cancelled"] as const) {
@@ -90,7 +90,7 @@ it("keeps a distinct animated tail after content until settlement", () => {
 
 it("shows a tail before the first token and keeps it after the final message until the turn ends", () => {
   const view = render(<Timeline {...props} messages={[messages[0]]} toolCalls={[]} />);
-  expect(screen.getByLabelText("本轮尚未结束").textContent).toContain("Thinking");
+  expect(screen.getByLabelText("本轮尚未结束").textContent).toContain("思考中…");
   const final: Message = { id: "answer", sessionId: "s", role: "assistant", assistantKind: "final", content: "答案已输出", createdAt: at(5) };
   view.rerender(<Timeline {...props} messages={[messages[0], final]} toolCalls={[]} />);
   expect(screen.getByLabelText("本轮尚未结束").previousElementSibling).toBe(screen.getByText("答案已输出").closest(".message-entry"));
@@ -135,9 +135,8 @@ it("collapses each contiguous tool run into one closed segment, keeping commenta
   expect(screen.getByText("配置已确认，接着测试").closest(".tool-segment")).toBeNull();
   expect(segments[0].getAttribute("data-search-records")).toBe("tool:t1 tool:t-extra");
   fireEvent.click(segments[0].querySelector("summary")!);
-  await waitFor(() => expect(segments[0].querySelectorAll(".tool-run")).toHaveLength(1));
-  expect(view.container.querySelector('[data-history-anchor="tool:t-extra"]')).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /已探索/ }));
+  await waitFor(() => expect(segments[0].querySelectorAll(".tool-step")).toHaveLength(2));
+  expect(segments[0].querySelector(".tool-run")).toBeNull();
   expect(view.container.querySelector('[data-history-anchor="tool:t-extra"]')).toBeTruthy();
 });
 

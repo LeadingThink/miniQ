@@ -5,8 +5,22 @@
 .completed-process-chevron { flex: none; transition: transform 0.15s ease; }
 .completed-process[open] > summary .completed-process-chevron { transform: rotate(180deg); }
 .completed-process > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.completed-process-body { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; padding-left: 16px; border-left: 1px solid var(--border); }
+.completed-process-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+}
 .completed-process-body .message-entry { font-size: var(--font-body); }
+.completed-process-body .turn-timing-details {
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
 .completed-process-meta { color: var(--text-dim); }
 .completed-process-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--font-footnote); color: var(--text-mid); }
 .completed-process-status button { padding: 2px 8px; }

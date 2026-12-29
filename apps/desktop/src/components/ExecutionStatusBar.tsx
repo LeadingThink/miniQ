@@ -73,7 +73,7 @@ export function ExecutionStatusBar(props: ExecutionStatusBarProps) {
         <Icon size={15} aria-hidden="true" className={waiting ? "" : "activity-spinner"} />
         <strong role="status" aria-live="polite">{retry && props.progress
           ? <RetryNotice progress={props.progress} />
-          : <>{!waiting && "Working · "}{activityLabel(props, active)}</>}</strong>
+          : activityLabel(props, active)}</strong>
         {totalStartedAt && (
           <LiveElapsed startedAt={totalStartedAt} className="execution-status-time" prefix="用时" format={compactDuration} />
         )}

@@ -10,6 +10,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: "0.1.295",
+    date: "2026-12-29",
+    items: [
+      "新增节日装饰动画，可在设置中随时开启或关闭",
+      "优化输入框、深度思考和执行状态展示，操作过程更清晰",
+      "改进工具调用记录和主题选择体验",
+    ],
+  },
+  {
     version: "0.1.294",
     date: "2026-12-29",
     items: [

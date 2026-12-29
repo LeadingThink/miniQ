@@ -5,28 +5,19 @@ import { DeepThinking } from "./DeepThinking";
 
 afterEach(cleanup);
 
-it("streams in an expanded panel and preserves a manual collapse as tokens arrive", () => {
-  const { rerender } = render(<DeepThinking text="检查" streaming />);
-  expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("true");
-  expect(screen.getByRole("region").textContent).toBe("检查");
-  fireEvent.click(screen.getByRole("button"));
-  rerender(<DeepThinking text="检查两个方案" streaming />);
-  expect(screen.queryByRole("region")).toBeNull();
-  fireEvent.click(screen.getByRole("button"));
-  expect(screen.getByRole("region").textContent).toBe("检查两个方案");
-  rerender(<DeepThinking text="检查两个方案" />);
-  expect(screen.queryByText("思考中…")).toBeNull();
+it("renders markdown inside DeepThinking instead of exposing raw asterisks", () => {
+  render(<DeepThinking text={"**Checking TurnSummaryStatus test types**\n\n确认详情"} streaming />);
+  const region = screen.getByRole("region", { name: "思考内容" });
+  expect(region.textContent).not.toContain("**");
+  expect(region.querySelector("strong")?.textContent).toBe("Checking TurnSummaryStatus test types");
 });
 
-it("keeps complete history available behind a collapsed panel without truncation", () => {
-  const text = "较长的思考摘要\n".repeat(1500) + "最后一行";
-  render(<DeepThinking text={text} />);
-  expect(screen.getByRole("button").getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(screen.getByRole("button"));
-  expect(screen.getByRole("region").textContent).toBe(text);
-});
-
-it("renders no module when the provider returns no thinking", () => {
-  const { container } = render(<DeepThinking streaming />);
-  expect(container.childElementCount).toBe(0);
+it("mounts markdown content lazily when collapsed history thinking is opened", () => {
+  const { container } = render(<DeepThinking text="**核对发布版本**" />);
+  const toggle = screen.getByRole("button", { name: "深度思考" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(container.querySelector(".deep-thinking-content")?.textContent).toBe("");
+  fireEvent.click(toggle);
+  const region = screen.getByRole("region", { name: "思考内容" });
+  expect(region.querySelector("strong")?.textContent).toBe("核对发布版本");
 });

@@ -13,6 +13,12 @@ import {
 import { themeCategories, type ThemeDefinition } from "../themeCatalog";
 import { BackgroundPicker } from "./BackgroundPicker";
 import { FontScaleControl } from "./FontScaleControl";
+import { SettingsToggle } from "./SettingsToggle";
+import {
+  getSeasonalTouchesEnabled,
+  setSeasonalTouchesEnabled,
+  subscribeSeasonalTouches,
+} from "../seasonalTouches";
 
 const MODES: { id: AppearanceMode; label: string }[] = [
   { id: "system", label: "自动" },
@@ -185,6 +191,24 @@ function AppearanceModes() {
   );
 }
 
+function SeasonalTouchesControl() {
+  const enabled = useSyncExternalStore(
+    subscribeSeasonalTouches,
+    getSeasonalTouchesEnabled,
+    getSeasonalTouchesEnabled,
+  );
+  return (
+    <section className="appearance-mode-row" aria-label="节日装饰">
+      <SettingsToggle
+        label="节日装饰动画"
+        description="元旦等节日期间，在输入框上方展示轻盈的微缩烟花与灯笼动画。"
+        checked={enabled}
+        onChange={setSeasonalTouchesEnabled}
+      />
+    </section>
+  );
+}
+
 function ThemeLibrary(props: { theme: ThemeId; onThemeChange: (theme: ThemeId) => void }) {
   const appearance = useSyncExternalStore(subscribeAppearance, getAppearance, getAppearance);
   const [query, setQuery] = useState("");
@@ -194,6 +218,7 @@ function ThemeLibrary(props: { theme: ThemeId; onThemeChange: (theme: ThemeId) =
     <div className="theme-library">
       <AppearanceModes />
       <FontScaleControl />
+      <SeasonalTouchesControl />
       <section className="theme-library-controls" aria-label="配色主题库">
         <div className="appearance-section-heading">
           <h3>

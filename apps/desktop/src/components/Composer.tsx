@@ -9,6 +9,7 @@ import {
 import type { ComponentProps, ReactNode } from "react";
 import { ArrowUp, Folder, LoaderCircle, Square } from "lucide-react";
 import { ApprovalModeSelect } from "./ApprovalModeSelect";
+import { NewYearComposerScene } from "./NewYearComposerScene";
 import {
   COMPOSER_PLACEHOLDER,
   canSendComposer,
@@ -728,6 +729,7 @@ export function ComposerCard(props: {
 
   return (
     <div ref={card} className={`composer-card${browserDropActive ? " is-file-drop-target" : ""}`}>
+      <NewYearComposerScene />
       {props.queueSlot}
       {props.chipSlot && <div className="composer-context">{contextControls}</div>}
       {remoteHost && (props.client?.mode === "remote" && remoteUploadScope ?

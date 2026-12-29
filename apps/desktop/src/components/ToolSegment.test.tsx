@@ -34,3 +34,15 @@ it("names the active call and starts open when groups are expanded", () => {
   expect(segment.querySelector(".tool-segment-label")?.textContent).toBe("正在运行 npm test");
   expect(segment.querySelector("[data-lazy-body]")).toBeTruthy();
 });
+
+it("flattens a single homogeneous run directly into steps instead of nesting a duplicate summary", async () => {
+  const calls = [call("a", "shell_run", { command: "git status" }), call("b", "shell_run", { command: "git diff" })];
+  const { container } = render(<ToolSegment calls={calls} expanded={false} />);
+  const segment = container.querySelector<HTMLDetailsElement>(".tool-segment")!;
+  expect(segment.querySelector(".tool-segment-label")?.textContent).toBe("运行了 2 条命令");
+  fireEvent.click(segment.querySelector("summary")!);
+  await waitFor(() => expect(segment.querySelector("[data-lazy-body]")).toBeTruthy());
+  expect(segment.querySelector(".tool-run")).toBeNull();
+  expect(segment.querySelectorAll(".tool-step")).toHaveLength(2);
+  expect(segment.querySelector('[data-history-anchor="tool:b"]')).toBeTruthy();
+});

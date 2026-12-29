@@ -7,7 +7,7 @@ import "./TurnActivityTail.css";
 export function TurnActivityTail({ progress }: { progress?: TurnProgress | null }) {
   // Same clock as the former "current step" indicator, not the whole turn.
   const startedAt = progress?.startedAt;
-  const label = progress?.retry ? "Retrying…" : progress?.phase === "finalizing" ? "Finishing…" : "Thinking…";
+  const label = progress?.retry ? "正在重试…" : progress?.phase === "finalizing" ? "正在整理结果…" : "思考中…";
   return <div className="turn-activity-tail" role="status" aria-live="polite" aria-label="本轮尚未结束">
     <span className="turn-activity-dot" aria-hidden="true">●</span>
     <span>{label}{startedAt && Number.isFinite(Date.parse(startedAt)) && <>
