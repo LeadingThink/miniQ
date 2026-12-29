@@ -13,6 +13,20 @@ it("sends the full saved WeChat PDF with its original name as a file part", asyn
   ]);
 });
 
+it.each([
+  ["项目.zip", "application/zip"],
+  ["项目.7z", "application/x-7z-compressed"],
+  ["项目.rar", "application/vnd.rar"],
+])("sends a saved archive %s as an original file part", async (name, type) => {
+  const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x01, 0x02]);
+  const attachment = await readMobileAttachment(new File([bytes], name, { type }));
+  expect(attachment.kind).toBe("archive");
+  expect(mobileAttachmentContent("分析压缩包", attachment)).toEqual([
+    { type: "text", text: "分析压缩包" },
+    { type: "file", file: { filename: name, file_data: `data:${type};base64,${btoa(String.fromCharCode(...bytes))}` } },
+  ]);
+});
+
 it.each(["txt", "md", "csv", "json", "log"])("includes all UTF-8 text from saved %s files without truncation", async extension => {
   const text = "微信文件内容\n".repeat(10000);
   const attachment = await readMobileAttachment(new File([text], `记录.${extension}`, { type: "" }));
@@ -28,6 +42,7 @@ it("reads UTF-16 text with a BOM and rejects broken text encoding", async () => 
 it.each([
   ["合同.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", 10, "转为 PDF"],
   ["合同.pdf", "application/pdf", MAX_MOBILE_DOCUMENT_BYTES + 1, "20 MiB"],
+  ["项目.zip", "application/zip", MAX_MOBILE_DOCUMENT_BYTES + 1, "压缩包不能超过 20 MiB"],
   ["记录.txt", "text/plain", MAX_MOBILE_TEXT_BYTES + 1, "1 MiB"],
   ["合同.pdf", "application/pdf", 0, "文件为空"],
 ])("rejects unsupported or oversized %s before reading", async (name, type, size, error) => {

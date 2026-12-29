@@ -105,3 +105,12 @@ it("restores PDF filenames and originals while rejecting malformed file parts", 
   expect(readMobileChat()).toEqual(messages);
   expect(mobileMessageText(messages[0].content)).toBe("");
 });
+
+it("restores supported archive filenames and rejects unknown file MIME types", () => {
+  const archive = { filename: "项目.zip", file_data: "data:application/zip;base64,UEsDBA==" };
+  localStorage.setItem(MOBILE_CHAT_STORAGE_KEY, JSON.stringify([
+    { id: "archive", role: "user", content: [{ type: "file", file: archive }] },
+    { role: "user", content: [{ type: "file", file: { ...archive, file_data: "data:application/x-msdownload;base64,TVo=" } }] },
+  ]));
+  expect(readMobileChat()).toEqual([{ id: "archive", role: "user", content: [{ type: "file", file: archive }] }]);
+});

@@ -140,7 +140,7 @@ export function MobileAttachmentPicker(props: Props) {
               </button>
               <button type="button" className="mobile-chat-media-action" aria-label="上传微信文件" disabled={Boolean(busy)} onClick={() => void choose("files")}>
                 <span className="mobile-chat-media-action-icon"><FileText size={21} /></span>
-                <span><strong>{busy === "files" ? "正在读取文件…" : "上传微信文件"}</strong><small>选择已保存的 PDF（20 MiB 内）或文本文件（1 MiB 内）</small></span>
+                <span><strong>{busy === "files" ? "正在读取文件…" : "上传微信文件"}</strong><small>选择 PDF、压缩包（20 MiB 内）或文本文件（1 MiB 内）</small></span>
               </button>
             </div>
             <p className="mobile-chat-media-hint">{WECHAT_FILE_GUIDANCE}</p>

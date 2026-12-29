@@ -1,12 +1,34 @@
 export const MOBILE_CHAT_STORAGE_KEY = "miniq.mobile.chat.v1";
 export const MOBILE_MODEL_STORAGE_KEY = "miniq.mobile.chat.model.v1";
 
+/** File types that can safely travel as an inline mobile chat attachment. */
+export const MOBILE_FILE_MIME_TYPES = [
+  "application/pdf",
+  "application/zip",
+  "application/x-zip-compressed",
+  "application/x-7z-compressed",
+  "application/vnd.rar",
+  "application/x-rar-compressed",
+  "application/gzip",
+  "application/x-gzip",
+  "application/x-tar",
+  "application/x-bzip2",
+  "application/x-xz",
+  "application/zstd",
+] as const;
+
 export type ChatContent = string | Array<
   { type: "text"; text: string } |
   { type: "image_url"; image_url: { url: string; detail?: "auto" } } |
   { type: "video_url"; video_url: { url: string } } |
   { type: "file"; file: { filename: string; file_data: string } }
 >;
+
+export function isMobileFileDataUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^data:([^;,]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  return Boolean(match && MOBILE_FILE_MIME_TYPES.includes(match[1] as typeof MOBILE_FILE_MIME_TYPES[number]));
+}
 
 export interface MobileChatMessage {
   id: string;
@@ -73,7 +95,7 @@ function isChatMessage(value: unknown): value is Omit<MobileChatMessage, "id"> &
       const file = "file" in part ? part.file : null;
       return Boolean(file && typeof file === "object" && "filename" in file && typeof file.filename === "string"
         && file.filename.trim() && "file_data" in file && typeof file.file_data === "string"
-        && /^data:application\/pdf;base64,[A-Za-z0-9+/]+={0,2}$/.test(file.file_data));
+        && isMobileFileDataUrl(file.file_data));
     }
     const media = part.type === "image_url" && "image_url" in part ? part.image_url
       : part.type === "video_url" && "video_url" in part ? part.video_url : null;

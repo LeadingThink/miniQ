@@ -116,6 +116,23 @@ it("sends a saved WeChat PDF, restores its filename and preserves the original i
   await waitFor(() => expect(screen.getAllByText("视频回答")).toHaveLength(2));
 });
 
+it("sends a saved ZIP archive as an original file without a desktop connection", async () => {
+  const fetcher = installFetch();
+  render(<MobileChat apiKey="test-key" onBack={() => {}} />);
+  await screen.findByText("video-chat-model");
+  const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x01]);
+  const file = new File([bytes], "项目.zip", { type: "application/zip" });
+  fireEvent.change(screen.getByLabelText("选择微信已保存的文件"), { target: { files: [file] } });
+  await screen.findByText("项目.zip");
+  expect(screen.getByText("请使用支持文件输入的模型。")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  await screen.findByText("视频回答");
+  const request = fetcher.mock.calls.find(([url]) => !modelRequest(url));
+  expect(JSON.parse(request![1]?.body as string).messages[0].content).toEqual([{
+    type: "file", file: { filename: file.name, file_data: `data:application/zip;base64,${btoa(String.fromCharCode(...bytes))}` },
+  }]);
+});
+
 it("sends the complete text export without a desktop connection", async () => {
   const fetcher = installFetch();
   render(<MobileChat apiKey="test-key" onBack={() => {}} />);

@@ -1,13 +1,27 @@
 import { imageTooLarge, MAX_IMAGE_BYTES } from "./imageLimits";
-import type { ChatContent } from "./mobileChatData";
+import { MOBILE_FILE_MIME_TYPES, type ChatContent } from "./mobileChatData";
 
 export const MAX_MOBILE_VIDEO_BYTES = 64 * 1024 * 1024;
 export const MAX_MOBILE_DOCUMENT_BYTES = 20 * 1024 * 1024;
 export const MAX_MOBILE_TEXT_BYTES = 1024 * 1024;
 export const MOBILE_CHAT_MEDIA_ACCEPT = "image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm";
+const ARCHIVE_MIME_BY_EXTENSION: Record<string, (typeof MOBILE_FILE_MIME_TYPES)[number]> = {
+  zip: "application/zip",
+  "7z": "application/x-7z-compressed",
+  rar: "application/vnd.rar",
+  tar: "application/x-tar",
+  gz: "application/gzip",
+  tgz: "application/gzip",
+  bz2: "application/x-bzip2",
+  tbz: "application/x-bzip2",
+  tbz2: "application/x-bzip2",
+  xz: "application/x-xz",
+  txz: "application/x-xz",
+  zst: "application/zstd",
+};
 
 export type PendingMobileAttachment = { name: string } & (
-  { kind: "image" | "video" | "pdf"; dataUrl: string } | { kind: "text"; text: string }
+  { kind: "image" | "video" | "pdf" | "archive"; dataUrl: string } | { kind: "text"; text: string }
 );
 
 export async function readMobileAttachment(file: File): Promise<PendingMobileAttachment> {
@@ -29,12 +43,14 @@ export async function readMobileAttachment(file: File): Promise<PendingMobileAtt
 
 export function validateMobileAttachment(file: Pick<File, "type" | "name" | "size">): { type: string; kind: PendingMobileAttachment["kind"] } {
   const type = mobileAttachmentType(file);
-  if (!type) throw new Error("独立问答仅支持照片、视频、PDF 和文本文件；其他微信文件请转为 PDF 或连接桌面上传");
-  const kind = type.startsWith("video/") ? "video" : type.startsWith("image/") ? "image" : type === "application/pdf" ? "pdf" : "text";
+  if (!type) throw new Error("独立问答仅支持照片、视频、PDF、压缩包和文本文件；其他微信文件请转为 PDF 或连接桌面上传");
+  const kind = type.startsWith("video/") ? "video" : type.startsWith("image/") ? "image"
+    : type === "application/pdf" ? "pdf" : isArchiveMimeType(type) ? "archive" : "text";
   if (!Number.isSafeInteger(file.size) || file.size < 1) throw new Error("所选文件为空，请重新选择");
   if (kind === "image" && file.size > MAX_IMAGE_BYTES) throw imageTooLarge();
   if (kind === "video" && file.size > MAX_MOBILE_VIDEO_BYTES) throw new Error("视频不能超过 64 MiB");
-  if (kind === "pdf" && file.size > MAX_MOBILE_DOCUMENT_BYTES) throw new Error("PDF 文件不能超过 20 MiB");
+  if ((kind === "pdf" || kind === "archive") && file.size > MAX_MOBILE_DOCUMENT_BYTES)
+    throw new Error(`${kind === "archive" ? "压缩包" : "PDF 文件"}不能超过 20 MiB`);
   if (kind === "text" && file.size > MAX_MOBILE_TEXT_BYTES) throw new Error("文本文件不能超过 1 MiB");
   return { type, kind };
 }
@@ -45,6 +61,8 @@ function mobileAttachmentType(file: Pick<File, "type" | "name">): string | null 
   if (type === "video/x-m4v") return "video/mp4";
   const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
   if (extension === "pdf" && (type === "application/pdf" || !type || type === "application/octet-stream")) return "application/pdf";
+  if (isArchiveMimeType(type)) return type as (typeof MOBILE_FILE_MIME_TYPES)[number];
+  if (extension in ARCHIVE_MIME_BY_EXTENSION && (!type || type === "application/octet-stream")) return ARCHIVE_MIME_BY_EXTENSION[extension];
   if (/^(txt|md|markdown|csv|tsv|json|log|yaml|yml|xml)$/.test(extension)
     && (!type || type === "application/octet-stream" || type.startsWith("text/") || /^application\/(json|xml|yaml)$/.test(type))) return "text/plain";
   if (type && type !== "application/octet-stream") return null;
@@ -69,8 +87,12 @@ export function mobileAttachmentContent(text: string, attachment: PendingMobileA
   if (!attachment) return text;
   const parts: Exclude<ChatContent, string> = text ? [{ type: "text", text }] : [];
   if (attachment.kind === "text") parts.push({ type: "text", text: `附件：${attachment.name}\n${attachment.text}` });
-  else if (attachment.kind === "pdf") parts.push({ type: "file", file: { filename: attachment.name, file_data: attachment.dataUrl } });
+  else if (attachment.kind === "pdf" || attachment.kind === "archive") parts.push({ type: "file", file: { filename: attachment.name, file_data: attachment.dataUrl } });
   else if (attachment.kind === "video") parts.push({ type: "video_url", video_url: { url: attachment.dataUrl } });
   else parts.push({ type: "image_url", image_url: { url: attachment.dataUrl, detail: "auto" } });
   return parts;
+}
+
+function isArchiveMimeType(type: string): boolean {
+  return (MOBILE_FILE_MIME_TYPES as readonly string[]).includes(type) && type !== "application/pdf";
 }

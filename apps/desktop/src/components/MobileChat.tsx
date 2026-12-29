@@ -123,6 +123,7 @@ export function MobileChat(props: { apiKey: string; onBack: () => void; onSettin
         {pendingAttachment && <div className="mobile-chat-media-chip">{pendingAttachment.kind === "video" ? <Film size={14} /> : pendingAttachment.kind === "image" ? <ImagePlus size={14} /> : <FileText size={14} />}<span title={pendingAttachment.name}>{pendingAttachment.name}</span><button type="button" aria-label={pendingAttachment.kind === "video" ? "移除视频" : pendingAttachment.kind === "image" ? "移除图片" : "移除文件"} title="移除附件" onClick={() => setPendingAttachment(null)}><X size={13} /></button></div>}
         {pendingAttachment?.kind === "video" && <p className="mobile-chat-media-hint">请使用支持视频理解的模型。</p>}
         {pendingAttachment?.kind === "pdf" && <p className="mobile-chat-media-hint">请使用支持 PDF 文件输入的模型。</p>}
+        {pendingAttachment?.kind === "archive" && <p className="mobile-chat-media-hint">请使用支持文件输入的模型。</p>}
         {voicePreview && <VoiceTranscript preview={voicePreview} />}
         <textarea ref={textarea} value={draft} rows={2} aria-label="输入问题或任务" aria-describedby={keyboardHintId} enterKeyHint={inputMode.enterSends ? "send" : "enter"} placeholder="有什么想问的…" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => handleComposerKeyDown(event, setDraft, send, inputMode)} />
         <div className="mobile-chat-composer-toolbar">

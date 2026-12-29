@@ -76,6 +76,16 @@ it("opens documents for saved WeChat PDFs and verifies the complete original", a
   expect(selected.release).toHaveBeenCalledOnce();
 });
 
+it("opens saved ZIP archives with an empty Android MIME and preserves the original", async () => {
+  const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+  const selected = { ...source(bytes), name: "微信项目.zip" };
+  bridge.pick.mockResolvedValue([selected]);
+  bridge.read.mockResolvedValue(Buffer.from(bytes).toString("base64"));
+  const file = await pickMobileAttachmentFile("files");
+  expect(file).toMatchObject({ name: selected.name, type: "application/zip", size: bytes.length });
+  expect(selected.release).toHaveBeenCalledOnce();
+});
+
 it("rejects unsupported documents before bridge reads and releases their cache", async () => {
   const selected = { ...source(), name: "微信合同.docx" };
   bridge.pick.mockResolvedValue([selected]);
