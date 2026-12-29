@@ -8,7 +8,13 @@ import "./TimelineToolbar.css";
 const filters = [["all", "全部"], ["answers", "回答"], ["activity", "执行"], ["errors", "异常"]] as const;
 
 export const SESSION_TOOLBAR_ACTION_EVENT = "miniq:session-toolbar-action";
-export type SessionToolbarAction = "search" | "share" | "diagnostics" | "summary";
+export type SessionToolbarAction =
+  | "search"
+  | "share"
+  | "diagnostics"
+  | "summary"
+  | "export-md"
+  | "export-json";
 export interface SessionToolbarActionDetail {
   sessionId?: string;
   action: SessionToolbarAction;
@@ -76,6 +82,7 @@ export function TimelineToolbar(props: {
       className="timeline-toolbar conversation-tools"
       aria-label="会话记录工具栏"
       data-search-open={expanded ? "true" : "false"}
+      data-filter-active={props.filter !== "all" ? "true" : "false"}
       onBlur={(event) => {
         if (!filterOpen && !event.currentTarget.contains(event.relatedTarget as Node | null)) setSearching(false);
       }}

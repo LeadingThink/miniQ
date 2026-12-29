@@ -1,29 +1,34 @@
 :root {
-  --canvas: var(--theme-page, #f4f5f1);
+  --canvas: var(--theme-page, #f7f7f8);
   --bg: var(--theme-surface, #ffffff);
-  --text: var(--theme-text, #17191d);
-  --accent: var(--theme-accent, #14775f);
-  --bg-subtle: color-mix(in srgb, var(--text) 4%, var(--bg));
-  --bg-hover: color-mix(in srgb, var(--text) 6%, var(--bg));
-  --bg-active: color-mix(in srgb, var(--text) 10%, var(--bg));
-  --border: color-mix(in srgb, var(--text) 11%, var(--bg));
-  --border-strong: color-mix(in srgb, var(--text) 20%, var(--bg));
-  --hairline: color-mix(in srgb, var(--text) 8%, transparent);
-  --text-dim: color-mix(in srgb, var(--text) 68%, var(--bg));
-  --text-mid: color-mix(in srgb, var(--text) 82%, var(--bg));
+  --main-bg: var(--bg);
+  --chrome-bg: var(--canvas);
+  --text: var(--theme-text, #141417);
+  --accent: var(--theme-accent, #18181b);
+  --bg-subtle: color-mix(in srgb, var(--text) 3.5%, var(--bg));
+  --bg-hover: color-mix(in srgb, var(--text) 5%, var(--bg));
+  --bg-active: color-mix(in srgb, var(--text) 8.5%, var(--bg));
+  --border: color-mix(in srgb, var(--text) 10%, var(--bg));
+  --border-strong: color-mix(in srgb, var(--text) 16%, var(--bg));
+  --hairline: color-mix(in srgb, var(--text) 7%, transparent);
+  --text-faint: color-mix(in srgb, var(--text) 36%, var(--bg));
+  --text-dim: color-mix(in srgb, var(--text) 54%, var(--bg));
+  --text-mid: color-mix(in srgb, var(--text) 76%, var(--bg));
   --blue: var(--accent);
-  --glass: color-mix(in srgb, var(--bg) 84%, transparent);
-  --composer-surface: color-mix(in srgb, var(--bg) 94%, transparent);
-  --control-bg: color-mix(in srgb, var(--text) 4%, var(--bg));
+  --glass: color-mix(in srgb, var(--bg) 88%, transparent);
+  --composer-surface: var(--bg);
+  --control-bg: color-mix(in srgb, var(--text) 3.5%, var(--bg));
+  --send-bg: #18181b;
+  --send-fg: #ffffff;
   --danger-contrast: #ffffff;
-  --scrim: rgb(24 24 30 / 24%);
+  --scrim: rgb(16 18 24 / 28%);
   --glass-highlight: rgb(255 255 255 / 72%);
-  --inset-highlight: inset 0 1px 0 var(--glass-highlight);
+  --inset-highlight: inset 0 1px 0 transparent;
   --focus-ring: var(--accent);
-  --focus-shadow: color-mix(in srgb, var(--accent) 12%, transparent);
+  --focus-shadow: color-mix(in srgb, var(--text) 8%, transparent);
   --shadow-composer:
-    0 1px 2px color-mix(in srgb, var(--text) 5%, transparent),
-    0 24px 60px -28px color-mix(in srgb, var(--text) 32%, transparent);
+    0 1px 2px rgb(0 0 0 / 4%),
+    0 8px 24px -12px rgb(0 0 0 / 10%);
   --diff-hunk-bg: color-mix(in srgb, var(--accent) 8%, var(--bg));
   --diff-hunk-border: color-mix(in srgb, var(--accent) 20%, var(--bg));
   --diff-add-bg: color-mix(in srgb, var(--ok) 10%, var(--bg));
@@ -32,27 +37,48 @@
   --diff-number-border: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
+/* Dark mode depth model: deepest matte carbon on the main canvas, slightly
+   lifted charcoal for sidebar & composer, razor-thin white hairlines, and a
+   crisp monochrome primary send action. */
 :root[data-theme-mode="dark"] {
-  --danger: #ff7b86;
+  --main-bg: var(--canvas);
+  --chrome-bg: var(--bg);
+  --bg-subtle: color-mix(in srgb, #ffffff 4.5%, var(--canvas));
+  --bg-hover: rgb(255 255 255 / 5.5%);
+  --bg-active: rgb(255 255 255 / 9.5%);
+  --border: rgb(255 255 255 / 8.5%);
+  --border-strong: rgb(255 255 255 / 14%);
+  --hairline: rgb(255 255 255 / 6.5%);
+  --text-faint: rgb(255 255 255 / 32%);
+  --text-dim: rgb(255 255 255 / 54%);
+  --text-mid: rgb(255 255 255 / 76%);
+  --control-bg: rgb(255 255 255 / 4%);
+  --composer-surface: color-mix(in srgb, #ffffff 2.5%, var(--bg));
+  --send-bg: #f4f4f5;
+  --send-fg: #09090b;
+  --danger: #f87171;
   --danger-contrast: #101112;
-  --danger-bg: rgb(255 88 102 / 12%);
-  --ok: #5ed397;
-  --warn: #efb65c;
-  --warn-bg: rgb(239 182 92 / 12%);
-  --scrim: rgb(0 0 0 / 50%);
-  --glass: color-mix(in srgb, var(--bg) 86%, transparent);
-  --composer-surface: color-mix(in srgb, var(--text) 5%, var(--bg));
-  --glass-highlight: rgb(255 255 255 / 10%);
-  --shadow: 0 1px 2px rgb(0 0 0 / 20%), 0 12px 32px rgb(0 0 0 / 20%);
-  --shadow-sheet: 0 1px 2px rgb(0 0 0 / 22%), 0 24px 64px rgb(0 0 0 / 32%);
-  --shadow-lg: 0 2px 5px rgb(0 0 0 / 24%), 0 32px 90px rgb(0 0 0 / 48%);
-  --shadow-sm: 0 1px 3px rgb(0 0 0 / 30%);
-  --shadow-popover: 0 12px 36px rgb(0 0 0 / 42%);
-  --shadow-page: 0 12px 40px rgb(0 0 0 / 45%);
+  --danger-bg: rgb(248 113 113 / 12%);
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --warn-bg: rgb(251 191 36 / 12%);
+  --scrim: rgb(0 0 0 / 64%);
+  --glass: color-mix(in srgb, var(--bg) 92%, transparent);
+  --glass-highlight: rgb(255 255 255 / 5%);
+  --inset-highlight: inset 0 1px 0 rgb(255 255 255 / 4.5%);
+  --focus-shadow: rgb(255 255 255 / 6%);
+  --scrollbar-thumb: rgb(255 255 255 / 10%);
+  --scrollbar-thumb-hover: rgb(255 255 255 / 20%);
+  --shadow: 0 1px 2px rgb(0 0 0 / 32%), 0 12px 32px rgb(0 0 0 / 36%);
+  --shadow-sheet: 0 1px 2px rgb(0 0 0 / 34%), 0 24px 64px rgb(0 0 0 / 50%);
+  --shadow-lg: 0 2px 6px rgb(0 0 0 / 40%), 0 32px 84px rgb(0 0 0 / 64%);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 38%);
+  --shadow-popover: 0 14px 40px rgb(0 0 0 / 58%);
+  --shadow-page: 0 14px 44px rgb(0 0 0 / 58%);
   --shadow-knob: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-composer:
-    0 1px 2px rgb(0 0 0 / 24%),
-    0 24px 64px -24px rgb(0 0 0 / 56%);
+    0 1px 2px rgb(0 0 0 / 28%),
+    0 12px 32px -16px rgb(0 0 0 / 52%);
 }
 
 ::selection {

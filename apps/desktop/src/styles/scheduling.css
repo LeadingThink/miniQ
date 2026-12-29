@@ -399,42 +399,88 @@
 
 /* ---- project picker ---- */
 .project-menu {
-  width: 260px;
+  width: 240px;
+  padding: 5px;
 }
 
 .project-search {
   width: 100%;
   box-sizing: border-box;
   border: none;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--hairline);
   outline: none;
-  padding: 8px 10px;
-  font-size: var(--font-body);
+  padding: 6px 8px 8px;
+  font-size: var(--font-ui);
+  color: var(--text);
   margin-bottom: 4px;
   background: transparent;
 }
 
+.project-search::placeholder {
+  color: var(--text-faint, var(--text-dim));
+}
+
 .project-list {
-  max-height: 220px;
+  max-height: 240px;
   overflow-y: auto;
+}
+
+.project-menu .mode-item {
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+
+.project-menu .mode-item-label {
+  gap: 8px;
+  font-size: var(--font-ui);
+  font-weight: 400;
+  color: var(--text-mid);
+}
+
+.project-menu .mode-item:hover .mode-item-label,
+.project-menu .mode-item.active .mode-item-label,
+.project-menu .mode-item[aria-selected="true"] .mode-item-label {
+  color: var(--text);
+}
+
+.project-menu .mode-item[aria-selected="true"] .mode-item-label {
+  font-weight: 500;
+}
+
+.project-menu .mode-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-dim);
+  opacity: 0.72;
+}
+
+.project-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .project-menu-divider {
   height: 1px;
-  background: var(--border);
-  margin: 4px 0;
+  background: var(--hairline);
+  margin: 4px 2px;
 }
 
 .project-new-name {
   display: flex;
   gap: 6px;
-  padding: 6px;
+  padding: 4px;
 }
 
 .project-new-name input {
   flex: 1;
+  min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   padding: 5px 8px;
-  font-size: var(--font-body);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-ui);
 }

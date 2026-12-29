@@ -662,6 +662,7 @@ export function AppShell({
       <div className="main" data-app-active={String(active)}>
         <AppStatusBar
           app={app}
+          unifiedTopBar={active}
           sideConversationOpen={sideConversationOpen}
           onToggleSideConversation={toggleSideConversation}
           onNewSideChat={openSideConversation}

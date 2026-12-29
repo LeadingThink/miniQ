@@ -36,18 +36,18 @@ export function DesktopAccountLogin(props: { disabled: boolean; onKey: (key: str
     const key = await acquireDesktopAccountKey();
     if (!mounted.current) return;
     props.onKey(key);
-    setMessage("已填入账户 API Key，点击保存即可使用。");
+    setMessage("已创建并填入新的 API Key，点击保存即可保留在 miniQ 本地使用。");
   };
   return <section className="desktop-account-login" aria-label="在问账户登录" aria-busy={pending}>
-    <p>登录后自动获取可用 API Key；没有可用 Key 时会创建一个。也可以直接填写下方的 API Key。</p>
+    <p>登录后会使用当前账户创建一个新的 API Key 并填入下方；平台仅在创建时展示一次，保存后保留在 miniQ 本地，可随时在此查看。也可以直接填写已有 API Key。</p>
     {pending && <p role="status">正在处理账户请求…</p>}
     {error && <p role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
-    {!account ? <MobileAccountLogin embedded busy={busy} run={run} submitLabel="登录并获取 API Key"
+    {!account ? <MobileAccountLogin embedded busy={busy} run={run} submitLabel="登录并创建 API Key"
       onLogin={async (value) => { if (mounted.current) setAccount(value); await fillKey(); }} /> : <>
       <p>当前账户：{account.phone} · 余额 ¥{account.balance.toFixed(4)}</p>
       <div className="desktop-account-actions">
-        <button type="button" disabled={busy} onClick={() => run(fillKey)}>获取账户 API Key</button>
+        <button type="button" disabled={busy} onClick={() => run(fillKey)}>创建新 API Key</button>
         <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => {
           await logoutIapAccount();
           if (mounted.current) { setAccount(null); setMessage("已退出账户登录。已保存的 API Key 仍可使用。"); }

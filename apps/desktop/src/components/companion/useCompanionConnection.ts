@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { RpcClient, type LocalConnectionInfo } from "../../rpc";
 import type { Session, Workspace } from "../../types";
 import { isTauriRuntime } from "../../runtime";
+import { isCancelledTurnEvent } from "../../hooks/useSessionFeed";
 import { errorMessage } from "../../errorMessage";
 
 /** Dedicated local socket: no ConnectedApp, host catalog, notification or background hooks. */
@@ -55,8 +56,13 @@ export function useCompanionConnection(injected?: RpcClient) {
     const offEvent = client.onEvent((event) => {
       if (disposed) return;
       if (event.type === "turn_failed") {
-        setFailures((current) => ({ ...current, [event.sessionId]: event.error }));
-        setSessions((current) => current.map((s) => s.id === event.sessionId ? { ...s, status: "failed" } : s));
+        if (isCancelledTurnEvent(event)) {
+          setSessions((current) => current.map((s) => s.id === event.sessionId ? { ...s, status: "idle" } : s));
+          setFailures((current) => { const next = { ...current }; delete next[event.sessionId]; return next; });
+        } else {
+          setFailures((current) => ({ ...current, [event.sessionId]: event.error }));
+          setSessions((current) => current.map((s) => s.id === event.sessionId ? { ...s, status: "failed" } : s));
+        }
       } else if (event.type === "turn_completed") {
         setSessions((current) => current.map((s) => s.id === event.sessionId ? { ...s, status: "idle", turnCount: Math.max(1, s.turnCount ?? 0) } : s));
         setFailures((current) => { const next = { ...current }; delete next[event.sessionId]; return next; });

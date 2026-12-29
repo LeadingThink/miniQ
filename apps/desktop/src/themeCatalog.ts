@@ -58,12 +58,12 @@ export type ThemeDefinition = {
 };
 
 export const themeCatalog = [
-  {"id":"jade","name":"浅玉","description":"纸白与松石绿","mode":"light","pair":"night","preview":{"page":"#f4f5f1","surface":"#ffffff","accent":"#14775f","text":"#17191d"},"category":"classic"},
-  {"id":"snow","name":"素白","description":"中性灰白与系统蓝","mode":"light","pair":"slate","preview":{"page":"#f5f5f7","surface":"#ffffff","accent":"#0066cc","text":"#1d1d1f"},"category":"classic"},
+  {"id":"jade","name":"浅玉","description":"纯净纸白与石墨墨色","mode":"light","pair":"night","preview":{"page":"#f7f7f8","surface":"#ffffff","accent":"#18181b","text":"#141417"},"category":"classic"},
+  {"id":"snow","name":"素白","description":"中性灰白与澄蓝强调","mode":"light","pair":"slate","preview":{"page":"#f6f6f8","surface":"#ffffff","accent":"#2563eb","text":"#141417"},"category":"classic"},
   {"id":"amber","name":"琥珀","description":"暖纸色与琥珀强调","mode":"light","pair":"graphite","preview":{"page":"#f7f6f2","surface":"#fffefd","accent":"#a96012","text":"#28231d"},"category":"classic"},
-  {"id":"night","name":"夜墨","description":"安静的深绿灰","mode":"dark","pair":"jade","preview":{"page":"#181c1a","surface":"#252a27","accent":"#32a982","text":"#f2f5f3"},"category":"classic"},
-  {"id":"slate","name":"深空","description":"中性深灰与亮蓝","mode":"dark","pair":"snow","preview":{"page":"#1c1c1e","surface":"#2c2c2e","accent":"#4c9dff","text":"#f5f5f7"},"category":"classic"},
-  {"id":"graphite","name":"石墨","description":"深灰与橙色强调","mode":"dark","pair":"amber","preview":{"page":"#161819","surface":"#282c2f","accent":"#e17632","text":"#f4f3f1"},"category":"classic"},
+  {"id":"night","name":"夜墨","description":"深邃碳黑与澄蓝微光","mode":"dark","pair":"jade","preview":{"page":"#0b0b0d","surface":"#131316","accent":"#60a5fa","text":"#ececef"},"category":"classic"},
+  {"id":"slate","name":"深空","description":"纯黑画布与雾灰面板","mode":"dark","pair":"snow","preview":{"page":"#0e0e11","surface":"#17171b","accent":"#60a5fa","text":"#f1f1f4"},"category":"classic"},
+  {"id":"graphite","name":"石墨","description":"深炭黑与暖橙强调","mode":"dark","pair":"amber","preview":{"page":"#0d0d0f","surface":"#161619","accent":"#f59e42","text":"#f2f2f0"},"category":"classic"},
   {"id":"rose","name":"玫瑰","description":"克制的玫红与雾粉","category":"classic","mode":"light","preview":{"page":"#fbf4f6","surface":"#fffafb","accent":"#b13c62","text":"#291a20"},"pair":"graphite"},
   {"id":"grid","name":"线格","description":"清晰的蓝灰工作台","category":"classic","mode":"light","preview":{"page":"#f4f7fa","surface":"#ffffff","accent":"#356a96","text":"#17212b"},"pair":"slate"},
   {"id":"ocean","name":"海雾","description":"海蓝与冷调白","category":"classic","mode":"light","preview":{"page":"#f1f7f8","surface":"#fbfefe","accent":"#16758a","text":"#13272c"},"pair":"slate"},
@@ -159,7 +159,7 @@ export const themeCatalog = [
   {"id":"winter-solstice","name":"冬至","description":"深靛夜与温暖灯橙","category":"seasonal","mode":"dark","preview":{"page":"#111827","surface":"#232f46","accent":"#e59a46","text":"#fff7e9"},"pair":"amber"},
   {"id":"new-year-paper","name":"岁朝","description":"朱红、宣纸与细金线","category":"seasonal","mode":"light","preview":{"page":"#fbf3ea","surface":"#fffaf2","accent":"#a93232","text":"#33251f"},"pair":"graphite"},
   {"id":"starry","name":"星空","description":"午夜蓝与微光星点","category":"night","mode":"dark","preview":{"page":"#0c1220","surface":"#172237","accent":"#71a7ff","text":"#f3f7ff"},"pair":"snow"},
-  {"id":"obsidian","name":"黑曜","description":"近黑表面与冷银文字","category":"night","mode":"dark","preview":{"page":"#101112","surface":"#202328","accent":"#8ca5bd","text":"#f5f7fa"},"pair":"snow"},
+  {"id":"obsidian","name":"黑曜","description":"极致纯黑与冷银文字","category":"night","mode":"dark","preview":{"page":"#09090b","surface":"#121215","accent":"#94a3b8","text":"#f4f4f5"},"pair":"snow"},
   {"id":"midnight-rose","name":"夜玫瑰","description":"酒红暗面与柔粉高光","category":"night","mode":"dark","preview":{"page":"#1b1015","surface":"#321f27","accent":"#e06d98","text":"#fff1f6"},"pair":"amber"},
   {"id":"deep-forest","name":"深林","description":"深绿阴影与萤火黄绿","category":"night","mode":"dark","preview":{"page":"#0d1712","surface":"#1e3025","accent":"#8ecb62","text":"#f2ffec"},"pair":"jade"},
   {"id":"indigo-rain","name":"靛雨","description":"靛蓝夜与连续雨丝","category":"night","mode":"dark","preview":{"page":"#101426","surface":"#222842","accent":"#758cff","text":"#f1f4ff"},"pair":"snow"},

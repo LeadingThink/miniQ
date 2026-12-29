@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RpcClient } from "../rpc";
-import type { OneApiKey } from "../mobileIapAccount";
-import { isUsableDesktopAccountKey } from "../desktopAccountKey";
-import { loadZaiwenImportKeys, importZaiwenKey, zaiwenSessionStatus, type ImportProvider } from "../zaiwenKeyImport";
+import { importZaiwenKey, zaiwenSessionStatus, type ImportProvider } from "../zaiwenKeyImport";
 
 interface ImportPrompt {
   sessionId: string;
-  keys: OneApiKey[] | null;
-  selectedKeyId: string | null;
 }
 
-/** Listing and selection share the same cancellation and error lifecycle. */
+/** Key creation shares a single cancellation and error lifecycle. */
 function useImportOperation() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -33,7 +29,7 @@ function useImportOperation() {
   return { busy, message, setMessage, operation, cancel, run };
 }
 
-/** Observe login on the site; defer SSO and the visible chooser until miniQ is active. */
+/** Observe login on the site; defer SSO and key creation until miniQ is active and confirmed. */
 export function useZaiwenKeyImport(active: boolean, showPrompt: boolean, client?: RpcClient) {
   const [prompt, setPrompt] = useState<ImportPrompt | null>(null);
   const [configured, setConfigured] = useState(false);
@@ -42,11 +38,10 @@ export function useZaiwenKeyImport(active: boolean, showPrompt: boolean, client?
   const session = useRef<string | null>(null);
   const current = useRef({ active: active && showPrompt, client });
   current.current = { active: active && showPrompt, client };
-  const generation = useRef(0);
 
-  const inspect = useCallback(async (explicit: boolean, valid: () => boolean) => {
+  const inspect = useCallback(async (valid: () => boolean) => {
     if (!client || client.mode !== "local" || client.sshHost) {
-      if (valid()) setMessage("选择在问 API Key 仅支持桌面本机。");
+      if (valid()) setMessage("使用在问账号创建 API Key 仅支持桌面本机。");
       return false;
     }
     const status = await zaiwenSessionStatus();
@@ -67,66 +62,47 @@ export function useZaiwenKeyImport(active: boolean, showPrompt: boolean, client?
     if (!status.sessionId || hasSavedKey) {
       cancel();
       setPrompt(null);
-      if (explicit && !status.sessionId) setMessage("请先在在问主站登录，登录后切回 miniQ 选择 API Key。");
       return true;
     }
     const sessionId = status.sessionId;
     if (!showPrompt) {
-      setPrompt({ sessionId, keys: null, selectedKeyId: null });
+      setPrompt({ sessionId });
       return true;
     }
-    if (!explicit && seen.current.has(sessionId)) return true;
+    if (seen.current.has(sessionId)) return true;
     seen.current.add(sessionId);
-    if (operation.current) return true;
-    setPrompt({ sessionId, keys: null, selectedKeyId: null });
-    void run(async (signal) => {
-      const keys = await loadZaiwenImportKeys(client, sessionId, signal);
-      if (!signal.aborted && valid()) setPrompt({ sessionId, keys, selectedKeyId: null });
-    });
+    setPrompt({ sessionId });
     return true;
-  }, [client, showPrompt, cancel, operation, run, setMessage]);
+  }, [client, showPrompt, cancel, setMessage]);
 
   useEffect(() => {
     seen.current.clear();
     setMessage("");
-    generation.current++;
     if (!active) { setPrompt(null); setConfigured(false); return; }
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       let again = true;
-      try { again = await inspect(false, () => !disposed); }
+      try { again = await inspect(() => !disposed); }
       catch { if (!disposed) setMessage("暂时无法读取在问登录状态，请重新进入在问后切回 miniQ 重试。"); }
       if (!disposed && again) timer = setTimeout(() => void poll(), 3000);
     };
     void poll();
-    return () => { disposed = true; generation.current++; clearTimeout(timer); cancel(); };
+    return () => { disposed = true; clearTimeout(timer); cancel(); };
   }, [active, inspect, setMessage, cancel]);
 
   const dismiss = useCallback(() => {
     if (session.current) seen.current.add(session.current);
     cancel(); setPrompt(null);
   }, [cancel]);
-  const request = async () => {
-    if (operation.current || busy || !current.current.active) return;
-    const started = generation.current;
-    const valid = () => generation.current === started && current.current.active && current.current.client === client;
-    try { await inspect(true, valid); }
-    catch { if (valid()) setMessage("读取在问登录状态失败，请重试。"); }
-  };
   const confirm = async () => {
     if (!prompt || !client || operation.current || busy || !current.current.active) return;
-    if (!prompt.keys || (prompt.keys.some(isUsableDesktopAccountKey) && !prompt.selectedKeyId)) return;
     await run(async (signal) => {
-      await importZaiwenKey(client, prompt.sessionId, signal, prompt.selectedKeyId);
+      await importZaiwenKey(client, prompt.sessionId, signal);
       if (signal.aborted) return;
       setConfigured(true);
       setPrompt(null); setMessage("");
     });
   };
-  const selectKey = (nextKeyId: string) => {
-    if (!busy) setPrompt((value) => value?.keys?.some((key) => key.key_id === nextKeyId && isUsableDesktopAccountKey(key))
-      ? { ...value, selectedKeyId: nextKeyId } : value);
-  };
-  return { prompt, configured, busy, message, request, confirm, dismiss, selectKey };
+  return { prompt, configured, busy, message, confirm, dismiss };
 }

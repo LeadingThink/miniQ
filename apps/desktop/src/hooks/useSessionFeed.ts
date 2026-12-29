@@ -95,6 +95,13 @@ interface ScopedFeed {
   feed: SessionFeedState;
 }
 
+export function isCancelledTurnEvent(event: DaemonEvent): boolean {
+  return (
+    event.type === "turn_failed"
+    && (event.error === "cancelled" || event.summary?.status === "cancelled")
+  );
+}
+
 const EMPTY_FEED: SessionFeedState = {
   lastTurn: null,
   latestTurnTiming: null,
@@ -302,8 +309,7 @@ function reduceDaemonEvent(
       const latest = state.latestTurnTiming;
       const anchorMessageId = latest?.messageId
         ?? [...state.messages].reverse().find((message) => message.role === "user")?.id;
-      const cancelled = event.type === "turn_failed"
-        && (event.error === "cancelled" || event.summary?.status === "cancelled");
+      const cancelled = isCancelledTurnEvent(event);
       const lastTurn = anchorMessageId ? {
         anchorMessageId,
         status: event.type === "turn_completed" ? "completed" : cancelled ? "cancelled" : "failed",
@@ -528,7 +534,9 @@ export function useSessionFeed(options: SessionFeedOptions) {
   useEffect(() => {
     return client.onEvent((event) => {
       if (activeSession.current !== currentSessionId) return;
-      if (event.type === "turn_failed") onError(event.sessionId, event.error);
+      if (event.type === "turn_failed" && !isCancelledTurnEvent(event)) {
+        onError(event.sessionId, event.error);
+      }
       if (event.type === "message_created" && event.message.role === "user")
         onError(event.sessionId, null);
       // Workspace-level events have no session context.

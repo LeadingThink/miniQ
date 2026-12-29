@@ -4,11 +4,11 @@
    rather than source order. Tokens only; no literal colors. */
 
 /* ============ Reading column ============ */
-/* Reading column: ~860px; :root covers fixtures rendered outside .main. */
+/* Reading column: ~760px; :root covers fixtures rendered outside .main. */
 :root,
 body .main {
-  /* Give conversations comfortable margins at every window size. */
-  --conversation-content-width: 860px;
+  /* Give conversations comfortable editorial margins at every window size. */
+  --conversation-content-width: 760px;
 }
 
 /* Ordered transcript: activity stays visible, details expand in place. */
@@ -143,12 +143,12 @@ body .main {
 /* ============ Minimal composer ============ */
 .main .composer-card {
   border-radius: var(--radius-xl);
-  padding: 6px 8px 10px;
+  padding: 8px 10px 8px;
 }
 
 .main .composer-card textarea,
 .main .composer-field {
-  padding: 6px 8px;
+  padding: 5px 6px;
 }
 
 .composer-plus {
@@ -288,8 +288,9 @@ body .main {
   max-width: 100%;
   margin: var(--space-3) 0;
   overflow-x: auto;
-  border: 1px solid var(--border);
+  border: 1px solid var(--hairline);
   border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg-subtle) 50%, transparent);
   overscroll-behavior-x: contain;
 }
 
@@ -306,14 +307,20 @@ body .main {
 }
 
 .md .md-table-wrap :is(th, td) {
+  min-width: 10em;
   border: 0;
-  border-bottom: 1px solid var(--border);
-  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--hairline);
+  padding: 10px 14px;
   vertical-align: top;
+  line-height: 1.65;
+}
+
+.md .md-table-wrap :is(th, td):first-child {
+  min-width: 7.5em;
 }
 
 .md .md-table-wrap :is(th, td) + :is(th, td) {
-  border-left: 1px solid var(--border);
+  border-left: 0;
 }
 
 .md .md-table-wrap tr:last-child > td {
@@ -326,6 +333,7 @@ body .main {
   word-break: keep-all;
   overflow-wrap: normal;
   text-align: left;
+  border-bottom-color: var(--border);
 }
 
 .md table.md-table-indexed :is(th, td):first-child {

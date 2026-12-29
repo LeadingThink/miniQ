@@ -15,10 +15,11 @@ import "./AppMenuBar.css";
 
 const LABELS = ["文件", "编辑", "视图", "帮助"];
 
-export function AppMenuBar({ app, platform = "miniq", onPlatformChange }: {
+export function AppMenuBar({ app, platform = "miniq", onPlatformChange, toolbarHostRef }: {
   app: MiniqAppController | null;
   platform?: AppPlatform;
   onPlatformChange?: (platform: AppPlatform) => void;
+  toolbarHostRef?: (node: HTMLDivElement | null) => void;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const [focused, setFocused] = useState(0);
@@ -79,7 +80,7 @@ export function AppMenuBar({ app, platform = "miniq", onPlatformChange }: {
           onMouseLeave={() => { openedByHover.current = null; }}
           onKeyDown={(event) => navigate(event, index)}>{label}</button>)}
       </nav>}
-      <div className="app-menubar-drag" data-tauri-drag-region />
+      <div ref={toolbarHostRef} className="app-menubar-drag app-menubar-toolbar-slot" data-tauri-drag-region />
       {isWindowsDesktop() && <WindowControls onError={reportError} />}
     </header>
     {open !== null && <Menu key={open} open anchorRef={anchor} onClose={close} label={LABELS[open]} className="app-menubar-dropdown"

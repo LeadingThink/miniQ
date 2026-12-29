@@ -8,6 +8,7 @@ import { isNativeMobileApp } from "../mobileRuntime";
 import { startAppBadge } from "../appBadge";
 import { startRemotePush } from "../remotePush";
 import { decisionOf, resolveFromNotification } from "../notificationActions";
+import { isCancelledTurnEvent } from "./useSessionFeed";
 import { recordAttentionItem } from "../companionInbox";
 
 /** Completed turns shorter than this are not worth a phone notification. */
@@ -36,7 +37,7 @@ export interface TaskNotificationOptions {
 
 function kindOf(event: DaemonEvent): TaskNotificationKind | null {
   if (event.type === "turn_completed") return "completed";
-  if (event.type === "turn_failed") return "failed";
+  if (event.type === "turn_failed") return isCancelledTurnEvent(event) ? null : "failed";
   // Approval and question prompts both park the session in waiting_approval.
   // Status changes reach every remote peer, unlike the prompt events themselves.
   if (event.type === "session_status_changed" && event.status === "waiting_approval") return "attention";
@@ -159,6 +160,13 @@ export function useTaskNotifications(root: RpcClient, catalogs: Record<string, H
         }
         // A session leaving waiting_approval may prompt again later.
         if (event.status !== "waiting_approval") waiting.delete(key);
+      }
+      if (event.type === "turn_failed" && isCancelledTurnEvent(event)) {
+        const key = scopedKey(host, event.sessionId);
+        started.delete(key);
+        caughtUp.delete(key);
+        if (event.eventCursor) seen.set(key, event.eventCursor);
+        return;
       }
       const kind = kindOf(event);
       if (!kind || !("sessionId" in event)) return;

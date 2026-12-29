@@ -49,7 +49,7 @@
   /* Frosted glass for floating layers (menus / dialogs / palettes). */
   --glass: rgba(255, 255, 255, 0.82);
   --glass-blur: saturate(180%) blur(28px);
-  --font-mono: "JetBrains Mono Variable", "MiSans VF", Consolas, "SF Mono", ui-monospace, monospace;
+  --font-mono: "SF Mono", "JetBrains Mono Variable", "PingFang SC", "MiSans VF", Consolas, ui-monospace, monospace;
   --model-font-size: var(--font-body);
   --model-font-weight: 400;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 30px rgba(0, 0, 0, 0.06);
@@ -76,8 +76,9 @@
   --paper-fg: #171717;
   --paper-fg-mid: #53545b;
   --paper-fg-dim: #a0a1a8;
-  font-family: -apple-system, BlinkMacSystemFont, "Inter Variable", "MiSans VF",
-    "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable",
+    "PingFang SC", "Hiragino Sans GB", "MiSans VF", "Segoe UI", "Microsoft YaHei",
+    system-ui, sans-serif;
   font-size: var(--font-body);
   font-optical-sizing: auto;
   /* Inter tabular-lining tweaks + more legible glyphs (single-story a, etc.) */
@@ -86,6 +87,24 @@
 
 * {
   box-sizing: border-box;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
 }
 
 html {
@@ -149,12 +168,13 @@ body {
 /* ============ Sidebar ============ */
 .sidebar {
   width: 264px;
-  background: var(--bg);
+  background: var(--chrome-bg, var(--canvas));
   display: flex;
   flex-direction: column;
-  padding: 16px 12px 12px;
+  padding: 10px 8px 8px;
   gap: 2px;
   overflow: hidden;
+  font-size: var(--font-ui);
 }
 .sidebar { position: relative; }
 .sidebar > .workbench-resizer { left:auto; right:0; width:12px; }
@@ -182,13 +202,15 @@ body {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 8px 10px;
+  gap: 9px;
+  min-height: 31px;
+  padding: 5px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--text-mid);
-  font-size: var(--font-body);
+  font-size: var(--font-ui);
+  font-weight: 400;
+  letter-spacing: 0;
   user-select: none;
   transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
@@ -203,7 +225,8 @@ body {
   border: 0;
   background: transparent;
   color: var(--text-mid);
-  font: inherit;
+  font-family: inherit;
+  font-size: var(--font-ui);
   text-align: left;
 }
 
@@ -224,35 +247,36 @@ body {
 
 .nav-icon {
   flex: none;
-  width: 16px;
-  opacity: 0.78;
-  stroke-width: 1.8;
+  width: 15px;
+  opacity: 0.68;
+  stroke-width: 1.65;
 }
 
 .sidebar-section {
-  margin: 14px 10px 4px;
-  font-size: var(--font-caption);
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  margin: 16px 10px 4px;
+  font-size: var(--font-micro);
+  font-weight: 500;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .workspace-group {
-  margin-bottom: 6px;
+  margin-bottom: 3px;
 }
 
 .workspace-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  padding: 5px 8px;
-  border-radius: var(--radius);
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: var(--font-body);
-  font-weight: 500;
-  color: var(--text);
+  font-size: var(--font-ui);
+  font-weight: 400;
+  color: var(--text-dim);
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .workspace-select,
@@ -266,6 +290,7 @@ body {
   border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
+  font-size: inherit;
   text-align: left;
 }
 
@@ -287,15 +312,20 @@ body {
 
 .workspace-icon {
   flex: none;
+  width: 14px;
+  height: 14px;
+  opacity: 0.65;
   color: var(--text-dim);
 }
 
 .workspace-item:hover {
   background: var(--bg-hover);
+  color: var(--text);
 }
 
 .workspace-item.selected {
-  background: var(--bg-active);
+  background: transparent;
+  color: var(--text-mid);
 }
 
 .workspace-item .new-session {
@@ -348,12 +378,13 @@ body {
 .session-item {
   display: flex;
   align-items: center;
-  min-height: 32px;
-  padding: 5px 8px 5px 30px;
-  border-radius: var(--radius-sm);
+  min-height: 30px;
+  padding: 4px 10px 4px 20px;
+  border-radius: 7px;
   cursor: pointer;
-  font-size: var(--font-body);
+  font-size: var(--font-ui);
   color: var(--text-mid);
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .session-item:hover {
@@ -375,10 +406,10 @@ body {
 }
 
 .session-item.active {
-  background: color-mix(in srgb, var(--text) 9%, transparent);
+  background: var(--bg-active);
   color: var(--text);
-  font-weight: 550;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent);
+  font-weight: 500;
+  box-shadow: none;
 }
 
 .session-item.unread {
@@ -570,7 +601,7 @@ body {
   padding: 5px 8px 5px 30px;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: var(--font-footnote);
+  font-size: var(--font-sm);
   font-weight: 400;
   color: var(--text-dim);
   background: transparent;
@@ -590,7 +621,7 @@ body {
 .sidebar-empty {
   padding: 8px 10px;
   color: var(--text-dim);
-  font-size: var(--font-body);
+  font-size: var(--font-ui);
 }
 
 .sidebar-footer {

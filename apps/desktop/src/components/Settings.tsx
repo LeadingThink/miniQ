@@ -434,7 +434,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     <KeyRound size={15} />
                     <span>连接在问</span>
                   </div>
-                  <p className="settings-section-description">登录在问账户获取 API Key，或直接填写已有 Key。保存后返回对话，原有草稿会保留。</p>
+                  <p className="settings-section-description">登录在问账户创建新的 API Key，或直接填写已有 Key。保存后保留在 miniQ 本地，可随时在下方查看。</p>
                 </div>
                 {typeof window !== "undefined" && isTauriRuntime() && <>
                   <button type="button" className="secondary" disabled={loading || providerKeyLoading || saving || accountBusy}

@@ -2,6 +2,7 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type K
 import { createPortal } from "react-dom";
 import {
   Activity,
+  Download,
   FileDiff,
   Globe2,
   Laptop,
@@ -10,6 +11,7 @@ import {
   MoreHorizontal,
   Palette,
   PanelRight,
+  Search,
   Server,
   Settings,
   Share2,
@@ -48,6 +50,8 @@ export function AppStatusBar(props: {
   workbenchOpen?: boolean;
   /** Shows the reminder inbox bell next to the approval inbox (only for the active app). */
   showAttentionInbox?: boolean;
+  /** Portal into the single desktop top bar when this shell is active. */
+  unifiedTopBar?: boolean;
   onOpenAttentionLocalItem?: (item: AttentionItem) => boolean;
 }) {
   const { app } = props;
@@ -107,9 +111,14 @@ export function AppStatusBar(props: {
       run: props.onToggleSideConversation,
     }] : []),
     ...(reviewFiles > 0 ? [{ id: "review", label: `审阅代码修改（${reviewFiles} 个文件）`, icon: <FileDiff size={15} />, run: props.onToggleReview }] : []),
-    ...(remote && currentSession ? [
+    ...(currentSession ? [
+      ...(!remote ? [{ id: "search-session", label: "搜索和筛选会话", icon: <Search size={15} />, shortcut: "⌘F", run: () => dispatchSessionToolbarAction(currentSession.id, "search") }] : []),
       { id: "share-session", label: "分享会话", icon: <Share2 size={15} />, run: () => dispatchSessionToolbarAction(currentSession.id, "share") },
       { id: "model-diagnostics", label: "模型调用记录", icon: <Activity size={15} />, run: () => dispatchSessionToolbarAction(currentSession.id, "diagnostics") },
+      ...(!remote ? [
+        { id: "export-md", label: "导出 Markdown", icon: <Download size={15} />, run: () => dispatchSessionToolbarAction(currentSession.id, "export-md") },
+        { id: "export-json", label: "导出 JSON", icon: <Download size={15} />, run: () => dispatchSessionToolbarAction(currentSession.id, "export-json") },
+      ] : []),
     ] : []),
     ...(canDistill ? [{ id: "distill", label: "保存为技能", icon: <Sparkles size={15} />, run: () => app.navigation.setShowDistill(true) }] : []),
     ...(app.client.sshHost && !remote ? [{ id: "ssh", label: `切换执行主机（SSH · ${app.client.sshHost}）`, icon: <Server size={15} />, run: () => app.navigation.setShowSettings(true) }] : []),
@@ -118,6 +127,7 @@ export function AppStatusBar(props: {
 
   return (
     <AppToolbar sidebarCollapsed={app.navigation.sidebarCollapsed}
+      unified={props.unifiedTopBar}
       onToggleSidebar={() => app.navigation.setSidebarCollapsed(!app.navigation.sidebarCollapsed)}
       title={<>
         {remote ? (

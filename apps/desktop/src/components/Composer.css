@@ -15,86 +15,98 @@
 }
 
 .composer-card .composer-plus-trigger {
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
-  color: var(--text-mid);
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .composer-card .composer-plus-trigger:hover,
 .composer-card .composer-plus-trigger.open {
   background: var(--bg-hover);
   color: var(--text);
-  border-color: var(--border-strong);
 }
 
 .composer-card .chip {
-  min-height: 30px;
-  padding: 4px 8px;
+  min-height: 26px;
+  padding: 3px 8px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 7px;
   background: transparent;
+  font-size: var(--font-sm);
+  color: var(--text-dim);
 }
 
 .composer-card .session-permissions,
 .composer-card .session-model-controls {
-  gap: 4px;
+  gap: 2px;
 }
 
 .composer-card .session-permissions .mode-trigger,
 .composer-card .session-model-controls .mode-trigger,
 .composer-card .model-trigger {
-  min-height: 30px;
-  padding: 5px 8px;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 7px;
   background: transparent;
-  font-size: var(--font-footnote);
+  font-size: var(--font-caption);
+  color: var(--text-dim);
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .composer-card .session-permissions .mode-trigger.warn {
-  border-color: color-mix(in srgb, var(--warn) 28%, var(--border));
-  background: color-mix(in srgb, var(--warn) 11%, var(--bg));
-  color: var(--warn);
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--warn) 82%, var(--text-dim));
 }
 
 .composer-card .session-permissions .mode-trigger.warn:hover {
-  background: color-mix(in srgb, var(--warn) 17%, var(--bg));
+  background: var(--bg-hover);
+  color: var(--warn);
 }
 
 .composer-card .model-trigger > svg {
-  color: var(--blue);
+  color: var(--accent);
 }
 
 .composer-card .model-trigger:hover,
 .composer-card .session-model-controls .mode-trigger:hover {
   background: var(--bg-hover);
-  border-color: var(--border);
   color: var(--text);
 }
 
 .composer-card .composer-voice-inline .attach-btn,
 .composer-card .composer-voice-inline .voice-btn,
 .composer-card .attach-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
 }
 
 .composer-card .send-btn {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  color: var(--accent-fg);
-  background: var(--accent);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 24%, transparent);
+  color: var(--send-fg, var(--accent-fg));
+  background: var(--send-bg, var(--accent));
+  box-shadow: none;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
 
 .composer-card .send-btn:hover:not(:disabled) {
-  opacity: 1;
-  filter: brightness(0.96);
+  opacity: 0.88;
+  transform: none;
+  filter: none;
 }
 
 .composer-card .send-btn.stop {

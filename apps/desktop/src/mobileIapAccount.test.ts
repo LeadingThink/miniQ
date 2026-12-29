@@ -6,26 +6,24 @@ vi.mock("@capacitor/core", () => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
 vi.mock("./runtime", () => ({ isTauriRuntime: () => mocks.tauri }));
-import { createOneApiKey, loadIapPurchaseContext, loadOneApiAccount, loadOneApiKeys, loginIapAccount, logoutIapAccount, oneApiRequest, requestIapLoginCode } from "./mobileIapAccount";
+import { createOneApiKey, loadIapPurchaseContext, loadOneApiAccount, loginIapAccount, logoutIapAccount, oneApiRequest, requestIapLoginCode } from "./mobileIapAccount";
 const success = (data?: unknown) => ({ status: 200, data: { code: "0", data } });
 const account = { phone: "13800000000", nick: "Test", balance: 100.0001 };
 const key = { key_id: "key-1", sk: "sk-test", remark: "miniQ", is_active: true, expire_time: 2000000000 };
 beforeEach(() => { vi.resetAllMocks(); mocks.tauri = false; mocks.deleteCookie.mockResolvedValue(undefined); });
 
-it("uses the isolated main-site session for every imported-key request", async () => {
+it("uses the isolated main-site session to create a new key via POST /keys", async () => {
   mocks.tauri = true;
-  mocks.invoke.mockResolvedValueOnce(success({ total: 1, keys: [key] })).mockResolvedValueOnce(success(key));
-  await loadOneApiKeys(2, "opaque-session");
-  await createOneApiKey("miniQ", "opaque-session");
+  mocks.invoke.mockResolvedValueOnce(success(key));
+  expect(await createOneApiKey("miniQ", "opaque-session")).toEqual(key);
   expect(mocks.invoke.mock.calls.map(([, args]) => args.request)).toEqual([
-    { baseUrl: "https://oneapi.zaiwenai.com/v1", path: "/keys?page=2&page_size=10", method: "GET", body: null, mainSiteSession: "opaque-session" },
     { baseUrl: "https://oneapi.zaiwenai.com/v1", path: "/keys", method: "POST", body: { remark: "miniQ", is_active: true, allow_model_ids: ["all"], quote_limit: 0 }, mainSiteSession: "opaque-session" },
   ]);
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
 it("does not route a desktop SSO session through mobile cookies", async () => {
-  await expect(loadOneApiKeys(1, "opaque-session")).rejects.toThrow("桌面本机");
+  await expect(createOneApiKey("miniQ", "opaque-session")).rejects.toThrow("桌面本机");
   expect(mocks.request).not.toHaveBeenCalled();
 });
 
@@ -78,9 +76,9 @@ it("uses the channel's actual SMS endpoint and request field", async () => {
 it("recognizes HTTP 200 login expiry and never presents server bodies containing secrets", async () => {
   mocks.request.mockResolvedValue({ status: 200, data: { code: "-2", msg: "secret" } });
   expect(await loadOneApiAccount()).toBeNull();
-  await expect(oneApiRequest("/keys")).rejects.toMatchObject({ code: "-2" });
+  await expect(oneApiRequest("/keys", {})).rejects.toMatchObject({ code: "-2" });
   mocks.request.mockResolvedValue({ status: 200, data: { code: "-1", msg: "sk-private-token" } });
-  await expect(oneApiRequest("/keys")).rejects.toThrow("操作未完成");
+  await expect(oneApiRequest("/keys", {})).rejects.toThrow("操作未完成");
 });
 it("reports failure when the login response did not establish a working cookie", async () => {
   mocks.request.mockResolvedValueOnce(success({ token: "unused" })).mockResolvedValueOnce({ status: 401, data: {} });
@@ -90,12 +88,6 @@ it("creates a shared account key with all models and no per-key cap", async () =
   mocks.request.mockResolvedValue(success(key));
   expect(await createOneApiKey(" miniQ ")).toEqual(key);
   expect(mocks.request.mock.calls[0][0].data).toEqual({ remark: "miniQ", is_active: true, allow_model_ids: ["all"], quote_limit: 0 });
-});
-it("preserves a full page of keys and supports subsequent pages", async () => {
-  const keys = Array.from({ length: 10 }, (_, index) => ({ ...key, key_id: `key-${index}` }));
-  mocks.request.mockResolvedValue(success({ total: 31, keys }));
-  expect(await loadOneApiKeys(3)).toEqual({ total: 31, keys });
-  expect(mocks.request.mock.calls[0][0].url).toBe("https://miniqai.top/v1/keys?page=3&page_size=10");
 });
 it("logs out server-side before clearing the native login cookie", async () => {
   mocks.request.mockResolvedValue(success());

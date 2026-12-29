@@ -219,10 +219,10 @@
 }
 .model-picker-name,
 .model-trigger-name {
-  font-family: "Inter Variable", "Segoe UI", "MiSans VF", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter Variable", "PingFang SC", "MiSans VF", "Segoe UI", sans-serif;
   font-feature-settings: normal;
   font-weight: 500;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
 }
 .model-picker-name {
   min-width: 0;
@@ -476,6 +476,21 @@
 
 @media (min-width: 721px) {
   .conversation-context > .conversation-title {
+    display: none;
+  }
+
+  /* Keep desktop conversations uncluttered: hide the inline filter/search bar
+     until invoked via ⌘F, the session menu, or an active filter. Share,
+     diagnostics, and export live in the top-right overflow menu on desktop. */
+  .conversation-context > .timeline-toolbar .timeline-actions {
+    display: none;
+  }
+
+  .conversation-context > .timeline-toolbar[data-search-open="false"][data-filter-active="false"] :is(.timeline-modes, .timeline-search) {
+    display: none;
+  }
+
+  .conversation-context:has(> .timeline-toolbar[data-search-open="false"][data-filter-active="false"]):not(:has(> .agent-status-indicator)):not(:has(> .session-goal-card)):not(:has(.session-summary)) {
     display: none;
   }
 }

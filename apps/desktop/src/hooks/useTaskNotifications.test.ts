@@ -140,6 +140,14 @@ describe("useTaskNotifications on mobile", () => {
     expect(mocks.notifyTaskResult).toHaveBeenCalledWith("completed", "整理报告", { host: null, sessionId: "s1" }, expect.stringContaining('"s1","completed","cursor"'));
     expect(mocks.notifyMobileTask).not.toHaveBeenCalled();
   });
+
+  it("does not fire failure notifications when a turn is cancelled by the user", () => {
+    const { root } = setup();
+    root.emit({ type: "session_status_changed", sessionId: "s1", status: "running", eventCursor: next() });
+    root.emit({ type: "turn_failed", sessionId: "s1", error: "cancelled", eventCursor: next() });
+    expect(mocks.notifyMobileTask).not.toHaveBeenCalled();
+    expect(mocks.notifyTaskResult).not.toHaveBeenCalled();
+  });
 });
 
 describe("missedKind", () => {

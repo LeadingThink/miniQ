@@ -23,6 +23,7 @@ export interface MenuOption<T extends string> {
   label: string;
   icon?: LucideIcon;
   desc?: string;
+  tone?: "warn";
 }
 
 /** Composer-style ghost trigger with a listbox popover, shared by toolbar pickers. */
@@ -177,6 +178,7 @@ export function MenuSelect<T extends string>(props: {
             {props.options.map((option, index) => {
               const Icon = option.icon;
               const selected = option.value === props.value;
+              const hasDesc = Boolean(option.desc);
               return (
                 <button
                   ref={(element) => {
@@ -186,17 +188,29 @@ export function MenuSelect<T extends string>(props: {
                   type="button"
                   role="option"
                   aria-selected={selected}
-                  className={`mode-item${selected ? " active" : ""}`}
+                  className={`mode-item${selected ? " active" : ""}${hasDesc ? " has-desc" : ""}${option.tone ? ` tone-${option.tone}` : ""}`}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => select(option.value)}
                 >
-                  <div className="mode-item-label">
-                    {Icon && <Icon className="mode-icon" />}
-                    {option.label}
-                    {selected && <Check className="mode-check" />}
-                  </div>
-                  {option.desc && (
-                    <div className="mode-item-desc">{option.desc}</div>
+                  {hasDesc ? (
+                    <>
+                      {Icon && (
+                        <span className="mode-item-badge" aria-hidden="true">
+                          <Icon className="mode-icon" size={14} strokeWidth={1.7} />
+                        </span>
+                      )}
+                      <span className="mode-item-copy">
+                        <span className="mode-item-title">{option.label}</span>
+                        <span className="mode-item-desc">{option.desc}</span>
+                      </span>
+                      {selected && <Check className="mode-check" size={14} strokeWidth={2} aria-hidden="true" />}
+                    </>
+                  ) : (
+                    <div className="mode-item-label">
+                      {Icon && <Icon className="mode-icon" size={14} strokeWidth={1.7} />}
+                      <span>{option.label}</span>
+                      {selected && <Check className="mode-check" size={14} strokeWidth={2} aria-hidden="true" />}
+                    </div>
                   )}
                 </button>
               );

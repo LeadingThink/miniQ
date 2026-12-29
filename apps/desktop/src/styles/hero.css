@@ -1,23 +1,9 @@
 /* Task home shares the app theme and native safe areas. */
 .main:has(.hero) {
-  background: var(--bg);
+  background: var(--main-bg, var(--bg));
 }
 .main:has(.hero)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      ellipse 68% 44% at 50% -8%,
-      color-mix(in srgb, var(--accent) 12%, transparent),
-      transparent 72%
-    ),
-    radial-gradient(
-      ellipse 42% 36% at 8% 92%,
-      color-mix(in srgb, var(--accent) 5%, transparent),
-      transparent 76%
-    );
+  display: none;
 }
 .main:has(.hero) :is(.app-toolbar, .hero) {
   position: relative;
@@ -32,20 +18,17 @@
 :root[data-background] .main:has(.hero) {
   background: transparent;
 }
-:root[data-background] .main:has(.hero)::before {
-  display: none;
-}
 
 .hero {
-  --hero-content-width: 800px;
+  --hero-content-width: 700px;
   position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24px;
-  padding: clamp(44px, 8vh, 88px) 32px max(36px, var(--safe-bottom));
+  gap: 22px;
+  padding: clamp(64px, 14vh, 136px) 28px max(36px, var(--safe-bottom));
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
@@ -61,65 +44,72 @@
 .hero-heading h1 {
   margin: 0;
   color: var(--text);
-  font-size: var(--font-large-title);
-  font-weight: 650;
-  line-height: 1.2;
-  letter-spacing: -0.035em;
+  font-size: var(--font-title);
+  font-weight: 500;
+  line-height: 1.28;
+  letter-spacing: -0.025em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .hero-project-name {
   color: var(--accent);
-  font-weight: 650;
+  font-weight: 550;
 }
 .hero-heading p {
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   color: var(--text-dim);
-  font-size: var(--font-callout);
-  line-height: 1.6;
-  letter-spacing: 0.01em;
+  font-size: var(--font-ui);
+  line-height: 1.55;
+  letter-spacing: 0;
 }
 .hero .composer-card {
-  padding: 18px 18px 14px;
-  border: 1px solid var(--border);
+  padding: 12px 14px 10px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
   background: var(--composer-surface);
   box-shadow: var(--inset-highlight), var(--shadow-composer);
   transition:
-    border-color var(--duration) var(--ease-standard),
-    box-shadow var(--duration) var(--ease-standard);
+    border-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 /* The hero card uses a wider padding, so its queue bar needs the same inset. */
 .hero .composer-card .queue-bar {
-  margin: -18px -18px 12px;
+  margin: -12px -14px 10px;
 }
 
 .hero .composer-card:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-color: color-mix(in srgb, var(--text) 24%, var(--border-strong));
   box-shadow:
     var(--inset-highlight),
     var(--shadow-composer),
-    0 0 0 4px var(--focus-shadow);
+    0 0 0 3px var(--focus-shadow);
 }
 .composer-context {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 .hero .composer-context .mode-trigger {
   max-width: 100%;
-  min-height: 34px;
-  padding: 6px 11px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-pill);
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   background: var(--control-bg);
-  color: var(--text-mid);
-  font-size: var(--font-footnote);
+  color: var(--text-dim);
+  font-size: var(--font-sm);
   overflow-wrap: anywhere;
   text-align: left;
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+.hero .composer-context .mode-trigger:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 .hero .composer-context .mode-select {
   min-width: 0;
@@ -129,49 +119,60 @@
   color: var(--warn);
 }
 .hero .composer-context .mode-trigger[aria-haspopup="listbox"]:not(.warn) {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 18%, var(--border));
-  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  color: var(--text-mid);
+  border-color: var(--hairline);
+  background: var(--control-bg);
+}
+.hero .composer-context .mode-trigger[aria-haspopup="listbox"]:not(.warn):hover {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--bg-hover);
 }
 .hero .composer-card textarea,
 .hero .composer-field {
-  min-height: 112px;
-  padding: 4px 2px 12px;
-  font-size: 16px;
+  min-height: 76px;
+  padding: 4px 2px 10px;
+  font-size: var(--font-reading);
   line-height: 1.65;
 }
 .hero .composer-card .composer-row {
-  gap: 8px;
-  padding: 12px 0 0;
+  gap: 6px;
+  padding: 6px 0 0;
   border-top: 0;
 }
 .hero .composer-row .composer-plus-trigger {
-  width: 36px;
-  height: 36px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius);
-  background: var(--control-bg);
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
 }
 .hero .model-trigger {
-  padding: 6px 9px;
-  border-radius: var(--radius);
-  background: var(--control-bg);
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: transparent;
 }
 .hero .model-trigger > svg {
   color: var(--accent);
 }
 .hero .send-btn {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  color: var(--accent-fg);
-  background: var(--accent);
+  color: var(--send-fg, var(--accent-fg));
+  background: var(--send-bg, var(--accent));
+  box-shadow: none;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
 }
 .hero .send-btn:not(:disabled) {
-  box-shadow: 0 5px 16px color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: none;
 }
 .hero .send-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: var(--send-bg, var(--accent));
+  opacity: 0.88;
+  transform: none;
   filter: none;
 }
 
@@ -182,7 +183,7 @@
     gap: 20px;
   }
   .hero-heading h1 {
-    font-size: 26px;
+    font-size: 24px;
   }
   .hero .composer-card {
     padding: 14px;

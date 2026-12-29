@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Folder, FolderOpen, Plus } from "lucide-react";
+import { Check, ChevronDown, Folder, FolderOpen, Plus } from "lucide-react";
 import { moveMenuIndex } from "../menuNavigation";
 import type { Workspace } from "../types";
 import { Popover } from "./ui/Popover";
@@ -66,28 +66,19 @@ function ProjectMenu(props: ProjectMenuProps) {
             key={workspace.id}
             type="button"
             role="option"
+            title={workspace.path}
             aria-selected={workspace.id === props.selectedId}
             className={`mode-item${index === props.activeIndex ? " active" : ""}`}
             onMouseEnter={() => props.onActiveIndexChange(index)}
             onClick={() => props.onSelect(workspace.id)}
           >
             <div className="mode-item-label">
-              🗂 {workspace.name}
+              <Folder className="mode-icon" size={14} strokeWidth={1.65} aria-hidden="true" />
+              <span className="project-item-name">{workspace.name}</span>
               {workspace.id === props.selectedId && (
-                <svg
-                  className="mode-check"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="m5 13 4 4L19 7" />
-                </svg>
+                <Check className="mode-check" size={14} strokeWidth={2} aria-hidden="true" />
               )}
             </div>
-            <div className="mode-item-desc">{workspace.path}</div>
           </button>
         ))}
         {props.results.length === 0 && (

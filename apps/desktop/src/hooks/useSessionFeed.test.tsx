@@ -225,6 +225,20 @@ it("background failures keep their original session identity", () => {
   expect(hook.result.current.streamingText).toBe("");
 });
 
+it("does not surface a top error banner when a turn is cancelled by the user", () => {
+  const hook = setup();
+  act(() => hook.result.current.load("a", snapshot));
+  hook.emit({
+    type: "turn_failed",
+    sessionId: "a",
+    error: "cancelled",
+    summary: { toolCalls: 2, failedToolCalls: 0, filesChanged: 0, status: "cancelled" },
+  });
+  expect(hook.onError).not.toHaveBeenCalled();
+  expect(hook.result.current.lastTurn?.status).toBe("cancelled");
+  expect(hook.result.current.streamingText).toBe("");
+});
+
 it("retry replaces only interrupted output and remains isolated across sessions and reloads", () => {
   const hook = setup();
   act(() => hook.result.current.load("a", snapshot));

@@ -28,35 +28,21 @@ fn validated_url(request: &AccountRequest) -> Result<String, String> {
     if request.base_url.trim_end_matches('/') != ACCOUNT_BASE_URL {
         return Err("桌面账户仅支持官方在问服务".into());
     }
-    let allowed = match (request.method.as_str(), request.path.as_str()) {
+    let allowed = matches!(
+        (request.method.as_str(), request.path.as_str()),
         ("GET", "/user")
-        | ("POST", "/user/login" | "/user/logout" | "/user/send_sms_code" | "/keys") => true,
-        ("GET", path) if path.starts_with("/keys?") => {
-            let pairs: Vec<_> = url::form_urlencoded::parse(path[6..].as_bytes()).collect();
-            pairs.len() == 2
-                && pairs
-                    .iter()
-                    .filter(|(key, value)| {
-                        key == "page" && value.parse::<u32>().is_ok_and(|page| page > 0)
-                    })
-                    .count()
-                    == 1
-                && pairs
-                    .iter()
-                    .filter(|(key, value)| key == "page_size" && value == "10")
-                    .count()
-                    == 1
-        }
-        _ => false,
-    };
+            | (
+                "POST",
+                "/user/login" | "/user/logout" | "/user/send_sms_code" | "/keys"
+            )
+    );
     if !allowed || request.path.contains('#') {
         return Err("桌面账户服务不支持此接口".into());
     }
     if request.main_site_session.is_some()
-        && !(request.path.starts_with("/keys?")
-            || (request.method == "POST" && request.path == "/keys"))
+        && !(request.method == "POST" && request.path == "/keys")
     {
-        return Err("主站导入会话仅允许读取或创建 API Key".into());
+        return Err("主站导入会话仅允许创建 API Key".into());
     }
     Ok(format!("{ACCOUNT_BASE_URL}{}", request.path))
 }
@@ -161,7 +147,6 @@ mod tests {
             ("POST", "/user/logout"),
             ("POST", "/user/send_sms_code"),
             ("POST", "/keys"),
-            ("GET", "/keys?page=2&page_size=10"),
         ] {
             assert!(validated_url(&request(method, path)).is_ok());
         }
@@ -170,6 +155,9 @@ mod tests {
             ("POST", "/user"),
             ("POST", "/user/delete"),
             ("GET", "/iap/apple/context"),
+            ("GET", "/keys"),
+            ("GET", "/keys?page=1&page_size=10"),
+            ("GET", "/keys?page=2&page_size=10"),
             ("GET", "/keys?page=0&page_size=10"),
             ("GET", "/keys?page=1&page_size=10&redirect=x"),
             ("GET", "/keys?page=1&page_size=10#x"),
@@ -194,9 +182,10 @@ mod tests {
         assert!(trusted_main_webview("browser-1").is_err());
     }
     #[test]
-    fn main_site_session_is_restricted_to_key_acquisition() {
+    fn main_site_session_is_restricted_to_key_creation() {
         for (method, path, allowed) in [
-            ("GET", "/keys?page=1&page_size=10", true),
+            ("GET", "/keys?page=1&page_size=10", false),
+            ("GET", "/keys", false),
             ("POST", "/keys", true),
             ("GET", "/user", false),
             ("POST", "/user/login", false),

@@ -2,22 +2,23 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 28px;
-  padding: 3px 8px;
+  min-height: 24px;
+  padding: 2px 6px;
   border: 0;
-  border-radius: 7px;
-  background: var(--bg-subtle);
-  color: var(--text-dim);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint, var(--text-dim));
   font: inherit;
-  font-size: var(--font-caption);
+  font-size: var(--font-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   white-space: nowrap;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 
 .reply-usage-trigger:hover,
 .reply-usage-trigger[aria-expanded="true"] {
-  color: var(--text);
+  color: var(--text-mid);
   background: var(--bg-hover);
 }
 

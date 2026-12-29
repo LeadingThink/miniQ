@@ -62,7 +62,12 @@ The current release pipeline publishes signed desktop installers and Tauri updat
 
 2. Confirm that the intended release changes are complete. Review the worktree and exclude unrelated user changes from the release commit.
 
-3. Update every project version consistently:
+3. Update the in-app changelog in `apps/desktop/src/changelog.ts` by prepending an entry for the new `<version>` and release date:
+
+   - 每次发布新版本时都必须在 `apps/desktop/src/changelog.ts` 顶部补充对应版本的更新日志，随发布提交一起合入。
+   - 保持简短（通常 2–5 条），用**普通用户一眼能看懂的大白话**说明本次新增了什么、优化了什么或修复了什么问题；不要写代码类名、文件路径、crate 名称或内部技术实现细节。
+
+4. Update every project version consistently:
 
    - `Cargo.toml` under `[workspace.package]`;
    - `apps/desktop/package.json`;
@@ -74,7 +79,7 @@ The current release pipeline publishes signed desktop installers and Tauri updat
 
    From `apps/desktop`, `npm version <version> --no-git-tag-version` may be used to update `package.json` and `package-lock.json` together.
 
-4. Run only lightweight local release checks from the correct directories:
+5. Run only lightweight local release checks from the correct directories:
 
    ```powershell
    cd apps/desktop
@@ -87,9 +92,9 @@ The current release pipeline publishes signed desktop installers and Tauri updat
 
    The existing release workflow must run frontend tests/build, daemon tests, workspace checks, and desktop Rust checks on CI. Do not run these compilation or full-suite steps locally as part of a release. Add relevant CI validation when shared or high-risk behavior requires it.
 
-5. Inspect the final diff and status. Commit the intended release contents, push the release commit to `origin/main`, create tag `v<version>` on that exact commit, and push the tag.
+6. Inspect the final diff and status. Commit the intended release contents, push the release commit to `origin/main`, create tag `v<version>` on that exact commit, and push the tag.
 
-6. Trigger the existing workflow:
+7. Trigger the existing workflow:
 
    ```powershell
    gh workflow run release.yml `
@@ -98,17 +103,17 @@ The current release pipeline publishes signed desktop installers and Tauri updat
      -f draft=false
    ```
 
-7. Monitor the workflow until it reaches a terminal state. Do not report success while it is still running.
+8. Monitor the workflow until it reaches a terminal state. Do not report success while it is still running.
 
-8. On success, verify the release in `LeadingThink/miniQ-releases` contains all required assets:
+9. On success, verify the release in `LeadingThink/miniQ-releases` contains all required assets:
 
    - `miniQ_<version>_x64-setup.exe`;
    - `miniQ_<version>_x64-setup.exe.sig`;
    - `latest.json`.
 
-9. Verify `latest.json` points to browser download URLs for the same release and that the release is published rather than left as a draft. Report the source commit, tag, workflow URL, release URL, and verification result.
+10. Verify `latest.json` points to browser download URLs for the same release and that the release is published rather than left as a draft. Report the source commit, tag, workflow URL, release URL, and verification result.
 
-10. Verify the same assets exist under `https://oss.zaiwen.top/releases/miniq/v<version>/`, and that both `releases/miniq/latest.json` and the legacy root `latest.json` return the new version. Qiniu is the primary endpoint; GitHub is the fallback.
+11. Verify the same assets exist under `https://oss.zaiwen.top/releases/miniq/v<version>/`, and that both `releases/miniq/latest.json` and the legacy root `latest.json` return the new version. Qiniu is the primary endpoint; GitHub is the fallback.
 
 Never print or expose `RELEASES_TOKEN`, `TAURI_SIGNING_PRIVATE_KEY`, or `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 

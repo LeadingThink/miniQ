@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn(), account: vi.fn(), login: vi.fn(), sms: vi.fn(), keys: vi.fn(), create: vi.fn(), logout: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn(), account: vi.fn(), login: vi.fn(), sms: vi.fn(), create: vi.fn(), logout: vi.fn() }));
 vi.mock("../remoteAccess", () => ({ isRememberEnabled: () => true, readRemoteCredentials: () => null,
   loadRemoteCredentials: mocks.load, storeRemoteCredentials: mocks.save, setRememberEnabled: vi.fn() }));
 vi.mock("../mobileRuntime", () => ({ isNativeMobileApp: () => true }));
@@ -11,7 +11,7 @@ vi.mock("../iosIap", () => ({ isIosIapAvailable: () => true }));
 vi.mock("./MobilePurchasePanel", () => ({ MobilePurchasePanel: () => <div>Apple 购买区域</div> }));
 vi.mock("../mobileIapAccount", async (original) => ({ ...(await original<typeof import("../mobileIapAccount")>()),
   loadOneApiAccount: mocks.account, loginIapAccount: mocks.login, requestIapLoginCode: mocks.sms,
-  loadOneApiKeys: mocks.keys, createOneApiKey: mocks.create, logoutIapAccount: mocks.logout,
+  createOneApiKey: mocks.create, logoutIapAccount: mocks.logout,
 }));
 import { MobileEntry } from "./MobileEntry";
 import { MobileAccountPanel } from "./MobileAccountPanel";
@@ -22,7 +22,7 @@ beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear(); sessionStorage.clear();
   mocks.load.mockResolvedValue(null); mocks.save.mockResolvedValue(undefined);
   mocks.account.mockResolvedValue(null); mocks.login.mockResolvedValue(account);
-  mocks.keys.mockResolvedValue({ total: 0, keys: [] }); mocks.create.mockResolvedValue(newKey);
+  mocks.create.mockResolvedValue(newKey);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
 });
 afterEach(cleanup);
@@ -59,7 +59,7 @@ it("allows manual key creation and copying after phone login without activating 
   await screen.findByText("Apple 购买区域");
   await waitFor(() => expect(screen.getByRole("button", { name: "创建 API Key" }).hasAttribute("disabled")).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "创建 API Key" }));
-  await screen.findByText("Key 已创建，请复制保存。");
+  await screen.findByText(/Key 已创建/);
   const copy = screen.getByRole("button", { name: "复制 Key" });
   await waitFor(() => expect(copy.hasAttribute("disabled")).toBe(false));
   fireEvent.click(copy);
@@ -68,13 +68,19 @@ it("allows manual key creation and copying after phone login without activating 
   expect(mocks.create).toHaveBeenCalledTimes(1);
   expect(mocks.login).toHaveBeenCalledWith("13800000000", "123456");
 });
-it("restores a cookie account and paginates existing Keys", async () => {
+it("restores a cookie account and lets the user create new keys without fetching existing ones", async () => {
   recordMobilePrivacyConsent(); mocks.account.mockResolvedValue(account);
-  mocks.keys.mockResolvedValueOnce({ total: 11, keys: [newKey] }).mockResolvedValueOnce({ total: 11, keys: [{ ...newKey, key_id: "last", remark: "末页" }] });
+  const secondKey = { ...newKey, key_id: "second", sk: "sk-second", remark: "工作设备" };
+  mocks.create.mockResolvedValueOnce(newKey).mockResolvedValueOnce(secondKey);
   render(<MobileAccountPanel onBack={() => {}} onBusyChange={() => {}} />);
+  await screen.findByText(/当前账户：13800000000/);
+  expect(screen.queryByRole("heading", { name: "已有 Key" })).toBeNull();
+  const createBtn = screen.getByRole("button", { name: "创建 API Key" });
+  await waitFor(() => expect(createBtn.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(createBtn);
   await screen.findByText("miniQ");
-  const next = screen.getByRole("button", { name: "下一页" });
-  await waitFor(() => expect(next.hasAttribute("disabled")).toBe(false));
-  fireEvent.click(next);
-  await screen.findByText("末页"); expect(mocks.keys).toHaveBeenLastCalledWith(2);
+  fireEvent.change(screen.getByLabelText("Key 名称"), { target: { value: "工作设备" } });
+  fireEvent.click(createBtn);
+  await screen.findByText("工作设备");
+  expect(mocks.create).toHaveBeenCalledTimes(2);
 });

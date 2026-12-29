@@ -20,6 +20,7 @@ const MODE_OPTIONS: MenuOption<ApprovalMode>[] = [
     label: "完全访问",
     icon: CircleAlert,
     desc: "不受限制地访问互联网和你电脑上的任何文件",
+    tone: "warn",
   },
 ];
 

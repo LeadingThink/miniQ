@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Clock3,
   Download,
+  History,
   MessageSquareText,
   MoreHorizontal,
   PencilLine,
@@ -30,6 +31,7 @@ import { SidebarSessionList } from "./SidebarSessionList";
 import { SidebarAttention } from "./SidebarAttention";
 import { handleSidebarNavigation, SidebarFilters, sidebarGroups, type SidebarFilter } from "./SidebarNavigation";
 import { useMobileLayout } from "../hooks/useMobileLayout";
+import { ChangelogDialog } from "./ChangelogDialog";
 import { WorkspaceGroup } from "./WorkspaceGroup";
 import "./Sidebar.css";
 
@@ -162,6 +164,7 @@ export function Sidebar(props: SidebarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const showSecondary = mobile && moreOpen;
   const [footerMenuOpen, setFooterMenuOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const footerMenuRef = useRef<HTMLButtonElement>(null);
   const openFeedback = () => void openExternalUrl(FEEDBACK_FORM_URL).catch((cause) => {
     props.onError(`无法打开反馈页面：${cause instanceof Error ? cause.message : String(cause)}`);
@@ -193,6 +196,9 @@ export function Sidebar(props: SidebarProps) {
   const archiveOpen = showArchived || navigation.filtering;
   const updateDividerVisible = props.updateSupported && updateNeedsAttention(props.updateState);
   const updateNoticeVisible = mobile || updateDividerVisible;
+  const showHostHeadings = (props.hostGroups?.length ?? 0) > 1 || Boolean(props.hostGroups?.some((host) =>
+    host.local === false || host.state !== "connected" || Boolean(host.error) || Boolean(host.catalogError) || host.catalogStatus === "error" || host.catalogStatus === "loading",
+  ));
   return (
     <SidebarPanel
       onPointerDown={onPointerDown}
@@ -239,10 +245,10 @@ export function Sidebar(props: SidebarProps) {
       <div ref={scrollRef} className="sidebar-scroll" role="navigation" aria-label="项目与会话" onKeyDown={handleSidebarNavigation}>
         <div ref={contentRef}>
         <SidebarAttention sessions={props.sessions} unreadSessionIds={props.unreadSessionIds} currentSessionId={props.currentSessionId} workspaceLabels={workspaceLabels} onSelectSession={props.onSelectSession} onClose={props.onClose} />
-        {props.hostGroups?.filter((host) => !navigation.groups.some(({ workspace }) => host.workspaceIds.includes(workspace.id))).map((host) => <HostHeading key={host.key} host={host} />)}
+        {showHostHeadings && props.hostGroups?.filter((host) => !navigation.groups.some(({ workspace }) => host.workspaceIds.includes(workspace.id))).map((host) => <HostHeading key={host.key} host={host} />)}
         {navigation.groups.map(({ workspace, sessions }, index) => (
           <Fragment key={workspace.id}>
-          {props.hostGroups?.filter((host) => host.workspaceIds.includes(workspace.id) && !navigation.groups.slice(0, index).some((group) => host.workspaceIds.includes(group.workspace.id))).map((host) => <HostHeading key={host.key} host={host} />)}
+          {showHostHeadings && props.hostGroups?.filter((host) => host.workspaceIds.includes(workspace.id) && !navigation.groups.slice(0, index).some((group) => host.workspaceIds.includes(group.workspace.id))).map((host) => <HostHeading key={host.key} host={host} />)}
           <WorkspaceGroup
             currentSessionId={props.currentSessionId}
             key={workspace.id}
@@ -332,6 +338,14 @@ export function Sidebar(props: SidebarProps) {
         <button
           type="button"
           className="nav-item sidebar-nav-button"
+          title="查看更新日志"
+          onClick={() => setChangelogOpen(true)}
+        >
+          <History className="nav-icon" size={16} /> 更新日志
+        </button>
+        <button
+          type="button"
+          className="nav-item sidebar-nav-button"
           title="打开反馈表单"
           onClick={openFeedback}
         >
@@ -345,12 +359,24 @@ export function Sidebar(props: SidebarProps) {
         </button>
         </div>}
         <div className={`sidebar-account-row${mobile ? "" : " desktop"}`}>
-          <div className="sidebar-account" title="本机账户">
+          {mobile && <div className="sidebar-account" title="本机账户">
             <span className="sidebar-account-avatar" aria-hidden="true">Q</span>
             <span className="sidebar-account-status" aria-hidden="true"><span /></span>
             <span className="sidebar-account-copy"><span className="sidebar-account-name">本机</span><small>Localhost</small></span>
             <ChevronDown className="sidebar-account-chevron" size={14} aria-hidden="true" />
-          </div>
+          </div>}
+          <button type="button" className="nav-item sidebar-nav-button sidebar-settings-button" onClick={props.onShowSettings} title="设置（⌘/Ctrl+,）">
+            <Settings className="nav-icon" size={16} /> <span className="sidebar-settings-label">设置</span>
+          </button>
+          {!mobile && <button
+            type="button"
+            className="icon-button sidebar-changelog-button"
+            aria-label="更新日志"
+            onClick={() => setChangelogOpen(true)}
+            title="更新日志"
+          >
+            <History size={15} />
+          </button>}
           {!mobile && <>
             <button
               ref={footerMenuRef}
@@ -376,11 +402,9 @@ export function Sidebar(props: SidebarProps) {
               </button>}
             </DropdownMenu>
           </>}
-          <button type="button" className="nav-item sidebar-nav-button sidebar-settings-button" onClick={props.onShowSettings} title="设置（⌘/Ctrl+,）">
-            <Settings className="nav-icon" size={16} /> <span className="sidebar-settings-label">设置</span>
-          </button>
         </div>
       </div>
+      <ChangelogDialog open={changelogOpen} onClose={() => setChangelogOpen(false)} />
     </SidebarPanel>
   );
 }

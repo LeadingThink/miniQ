@@ -125,6 +125,14 @@ it("restores accepted text after an asynchronous provider failure and opens exis
   expect(openMain).toHaveBeenCalledWith({ action: "settings" });
 });
 
+it("treats user-cancelled turns as idle instead of failed", async () => {
+  const f = fixture();
+  render(<CompanionWindow client={f.client} initialPrefs={{ mode: "pet" }} openMain={vi.fn(async () => {})} />);
+  await screen.findByRole("main");
+  act(() => f.event({ type: "turn_failed", sessionId: "s", error: "cancelled" }));
+  expect(screen.getByRole("main").getAttribute("data-state")).not.toBe("failed");
+});
+
 it("adapts persisted local notices, opens their exact session and marks read only after reveal", async () => {
   localStorage.clear();
   const { recordAttentionItem, getAttentionItems } = await import("../companionInbox");

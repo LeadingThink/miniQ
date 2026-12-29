@@ -18,7 +18,6 @@ export interface OneApiKey {
   is_active: boolean;
   expire_time: number;
 }
-export interface OneApiKeysPage { total: number; keys: OneApiKey[] }
 
 export const isAccountToken = (value: unknown): value is string => typeof value === "string"
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -127,18 +126,10 @@ function parseKey(value: unknown): OneApiKey {
   if (!isRecord(value) || typeof value.key_id !== "string" || !value.key_id
     || typeof value.sk !== "string" || !value.sk || typeof value.remark !== "string"
     || typeof value.is_active !== "boolean" || typeof value.expire_time !== "number") {
-    throw new Error("Key 信息格式无效，请重新加载。");
+    throw new Error("Key 信息格式无效，请重试。");
   }
   return { key_id: value.key_id, sk: value.sk, remark: value.remark,
     is_active: value.is_active, expire_time: value.expire_time };
-}
-
-export async function loadOneApiKeys(page: number, mainSiteSession?: string): Promise<OneApiKeysPage> {
-  const value = await oneApiRequest(`/keys?page=${page}&page_size=10`, undefined, mainSiteSession);
-  if (!isRecord(value) || !Array.isArray(value.keys) || !Number.isSafeInteger(value.total) || (value.total as number) < 0) {
-    throw new Error("Key 列表格式无效，请重新加载。");
-  }
-  return { total: value.total as number, keys: value.keys.map(parseKey) };
 }
 
 export async function createOneApiKey(remark: string, mainSiteSession?: string): Promise<OneApiKey> {

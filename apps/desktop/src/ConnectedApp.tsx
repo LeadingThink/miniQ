@@ -9,6 +9,7 @@ import { useZaiwenKeyImport } from "./hooks/useZaiwenKeyImport";
 import { ZaiwenKeyDialog } from "./components/ZaiwenKeyDialog";
 import { UnifiedSidebar } from "./components/UnifiedSidebar";
 import { AppMenuBar } from "./components/AppMenuBar";
+import { UnifiedTopBarContext } from "./unifiedTopBar";
 import type { MiniqAppController } from "./hooks/useMiniqApp";
 import type { AppPlatform } from "./components/PlatformSwitcher";
 import { errorMessage } from "./errorMessage";
@@ -21,6 +22,7 @@ export default function ConnectedApp(props: {
 }) {
   const desktop = useDesktopHost();
   const [controller, setController] = useState<MiniqAppController | null>(null);
+  const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
   const [platform, setPlatform] = useState<AppPlatform>("miniq");
   const [siteOpened, setSiteOpened] = useState(false);
   const [siteReady, setSiteReady] = useState(false);
@@ -38,17 +40,19 @@ export default function ConnectedApp(props: {
     setPlatform(next);
   }, []);
   if (!desktop) return <HostContent {...props} />;
-  return <div className="desktop-workspace">
-    <AppMenuBar app={viewingSite ? null : controller} platform={platform} onPlatformChange={switchPlatform} />
-    <div className={`app ${desktop.sidebarCollapsed ? "sidebar-collapsed" : ""}`} style={{ display: viewingSite ? "none" : undefined }} inert={viewingSite}>
-      {controller && <UnifiedSidebar app={controller} />}
-      <div style={{ display: desktop.host === null ? "contents" : "none" }} inert={desktop.host !== null}>
-        <HostContent {...props} active={desktop.host === null && !viewingSite} publish={setController} />
+  return <div className="desktop-workspace" data-sidebar-collapsed={desktop.sidebarCollapsed ? "true" : undefined}>
+    <AppMenuBar app={viewingSite ? null : controller} platform={platform} onPlatformChange={switchPlatform} toolbarHostRef={setToolbarHost} />
+    <UnifiedTopBarContext.Provider value={viewingSite ? null : toolbarHost}>
+      <div className={`app ${desktop.sidebarCollapsed ? "sidebar-collapsed" : ""}`} style={{ display: viewingSite ? "none" : undefined }} inert={viewingSite}>
+        {controller && <UnifiedSidebar app={controller} />}
+        <div style={{ display: desktop.host === null ? "contents" : "none" }} inert={desktop.host !== null}>
+          <HostContent {...props} active={desktop.host === null && !viewingSite} publish={setController} />
+        </div>
+        {desktop.host !== null && <div style={{ display: "contents" }}>
+          <HostContent key={hostKey(desktop.host)} {...props} active={!viewingSite} publish={setController} />
+        </div>}
       </div>
-      {desktop.host !== null && <div style={{ display: "contents" }}>
-        <HostContent key={hostKey(desktop.host)} {...props} active={!viewingSite} publish={setController} />
-      </div>}
-    </div>
+    </UnifiedTopBarContext.Provider>
     {siteOpened && <Suspense fallback={viewingSite ? <main role="status">正在打开在问…</main> : null}>
       <ZaiwenSite active={viewingSite} onReadyChange={setSiteReady} />
     </Suspense>}

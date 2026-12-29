@@ -295,4 +295,41 @@ describe("AppStatusBar", () => {
       { sessionId: "s1", action: "diagnostics" },
     ]);
   });
+
+  it("exposes session search, share, diagnostics, and export in the desktop overflow menu", () => {
+    const app = {
+      ...appFixture(false, "local"),
+      catalog: {
+        currentSession: { id: "s-local", title: "本地会话", status: "idle", workspaceId: "w1", createdAt: "", updatedAt: "" },
+        currentWorkspace: { id: "w1", name: "项目", path: "/w1", additionalPaths: [], createdAt: "", updatedAt: "" },
+      },
+    } as unknown as MiniqAppController;
+    const received: Array<{ sessionId?: string; action: string }> = [];
+    const onAction = (event: Event) => {
+      received.push((event as CustomEvent<{ sessionId?: string; action: string }>).detail);
+    };
+    window.addEventListener("miniq:session-toolbar-action", onAction);
+    render(
+      <AppStatusBar
+        app={app}
+        onOpenBrowser={() => {}}
+        onToggleReview={() => {}}
+        onOpenFile={() => {}}
+        onToggleWorkbench={() => {}}
+      />,
+    );
+    const more = screen.getByRole("button", { name: "更多操作" });
+    for (const label of ["搜索和筛选会话", "分享会话", "模型调用记录", "导出 Markdown", "导出 JSON"]) {
+      fireEvent.click(more);
+      fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(label) }));
+    }
+    window.removeEventListener("miniq:session-toolbar-action", onAction);
+    expect(received).toEqual([
+      { sessionId: "s-local", action: "search" },
+      { sessionId: "s-local", action: "share" },
+      { sessionId: "s-local", action: "diagnostics" },
+      { sessionId: "s-local", action: "export-md" },
+      { sessionId: "s-local", action: "export-json" },
+    ]);
+  });
 });

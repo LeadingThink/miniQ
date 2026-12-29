@@ -129,9 +129,18 @@ impl PushTracker {
                 Some(PushEvent::new(PushKind::Completed, session_id))
             }
             Event::TurnFailed {
-                session_id, error, ..
+                session_id,
+                error,
+                summary,
             } => {
                 self.started.remove(session_id);
+                let cancelled = error == "cancelled"
+                    || summary.as_ref().is_some_and(|summary| {
+                        summary.status == miniq_protocol::TurnSummaryStatus::Cancelled
+                    });
+                if cancelled {
+                    return None;
+                }
                 let mut push = PushEvent::new(PushKind::Failed, session_id);
                 push.error = Some(error.clone());
                 Some(push)
@@ -339,6 +348,21 @@ mod tests {
             .unwrap();
         assert_eq!(pushed.kind, PushKind::Failed);
         assert_eq!(pushed.error.as_deref(), Some("boom"));
+    }
+
+    #[test]
+    fn user_cancelled_turns_do_not_push_failure_notifications() {
+        let mut tracker = PushTracker::default();
+        let start = Instant::now();
+        tracker.observe(&status("s", SessionStatus::Running), start);
+        let cancelled = Event::TurnFailed {
+            session_id: "s".into(),
+            error: "cancelled".into(),
+            summary: None,
+        };
+        assert!(tracker
+            .observe(&cancelled, start + Duration::from_secs(1))
+            .is_none());
     }
 
     fn approval_requested(session: &str, id: &str) -> Event {

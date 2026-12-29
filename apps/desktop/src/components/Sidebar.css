@@ -30,20 +30,26 @@
   background: var(--bg-active);
 }
 .sidebar-filter-controls {
-  padding: 3px 6px 8px;
+  padding: 4px 4px 8px;
 }
 .sidebar-filter-query {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--hairline);
   border-radius: var(--radius-sm);
-  padding: 5px 7px;
+  padding: 4px 8px;
   color: var(--text-dim);
-  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 52%, transparent);
+  transition:
+    border-color var(--duration) var(--ease-silk),
+    background var(--duration) var(--ease-silk),
+    box-shadow var(--duration) var(--ease-silk);
 }
 .sidebar-filter-query:focus-within {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--bg);
+  box-shadow: 0 0 0 3px var(--focus-shadow);
 }
 .sidebar-filter-query input {
   min-width: 0;
@@ -52,7 +58,7 @@
   outline: none;
   background: transparent;
   color: var(--text);
-  font-size: var(--font-footnote);
+  font-size: var(--font-sm);
 }
 .sidebar-filter-query button {
   display: flex;
@@ -93,6 +99,7 @@
   outline-offset: 2px;
 }
 .workspace-disclosure {
+  display: none;
   flex: none;
   color: var(--text-dim);
   transition: transform var(--duration) var(--ease-standard);
@@ -149,13 +156,24 @@
   display: contents;
 }
 /* One stable row: title gets remaining space; time shares the action slot. */
-.sidebar .session-item { position: relative; min-height: 36px; padding-block: 0; }
+.sidebar .session-item { position: relative; min-height: 30px; padding-block: 0; }
 .sidebar .session-preview-anchor { flex: 1; min-width: 0; }
-.sidebar .session-select { width: 100%; min-width: 0; min-height: 36px; align-items: center; font-weight: 400; }
+.sidebar .session-select { width: 100%; min-width: 0; min-height: 30px; align-items: center; font-weight: 400; }
 .sidebar .session-copy { display: flex; flex-direction: row; flex: 1; min-width: 0; align-items: center; gap: 6px; }
 .sidebar .session-select .session-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sidebar .session-meta { display: flex; flex: none; align-items: center; }
-.sidebar .session-age { width: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; margin-left: 0; }
+.sidebar .session-age { width: 42px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; margin-left: 0; font-size: var(--font-micro); font-variant-numeric: tabular-nums; color: var(--text-faint, var(--text-dim)); }
+.sidebar .session-item.active .session-age { display: none; }
+.sidebar .session-item.active:not(:hover):not(:focus-within)::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
 .sidebar .session-context, .sidebar .session-state-label {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;

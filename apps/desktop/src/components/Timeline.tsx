@@ -120,13 +120,16 @@ export function Timeline(props: TimelineProps) {
   const [showShare, setShowShare] = useState(false);
   useEffect(() => setShowShare(false), [props.sessionId]);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const exportSessionRef = useRef<(format: "md" | "json") => void>(() => {});
   useEffect(() => {
     const onAction = (event: Event) => {
       const detail = (event as CustomEvent<SessionToolbarActionDetail>).detail;
-      if (!detail || !props.client || !props.sessionId) return;
+      if (!detail || !props.sessionId) return;
       if (detail.sessionId && detail.sessionId !== props.sessionId) return;
-      if (detail.action === "share") setShowShare(true);
-      else if (detail.action === "diagnostics") setShowDiagnostics(true);
+      if (detail.action === "share" && props.client) setShowShare(true);
+      else if (detail.action === "diagnostics" && props.client) setShowDiagnostics(true);
+      else if (detail.action === "export-md") exportSessionRef.current("md");
+      else if (detail.action === "export-json") exportSessionRef.current("json");
     };
     window.addEventListener(SESSION_TOOLBAR_ACTION_EVENT, onAction);
     return () =>
@@ -195,6 +198,9 @@ export function Timeline(props: TimelineProps) {
         setExporting(false);
       }
     }
+  };
+  exportSessionRef.current = (format) => {
+    void exportSession(format);
   };
 
   const groups = useMemo(

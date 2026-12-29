@@ -1,4 +1,4 @@
-import { useState, type PointerEvent, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useState, type PointerEvent, type ReactNode, type TouchEvent } from "react";
 import { WorkbenchResizer } from "./WorkbenchResizer";
 import "./WorkbenchPanel.css";
 
@@ -44,6 +44,9 @@ export function SidebarPanel({
     catch { /* Resizing still works when persistence is unavailable. */ }
   };
   const width = dragWidth ?? preferred;
+  useEffect(() => {
+    document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
+  }, [width]);
   return (
     <div
       className="sidebar"

@@ -3,14 +3,7 @@
    and one family of easing curves. Colors live in base.css / themes.css. */
 :root {
   --interface-font-size: 15px;
-  /* Type ramp (macOS): caption / footnote / body / callout / headline / title / large title */
-  --font-caption: calc(var(--interface-font-size) * 0.846);
-  --font-footnote: calc(var(--interface-font-size) * 0.923);
-  --font-body: var(--interface-font-size);
-  --font-callout: calc(var(--interface-font-size) * 1.077);
-  --font-headline: calc(var(--interface-font-size) * 1.286);
-  --font-title: calc(var(--interface-font-size) * 1.714);
-  --font-large-title: calc(var(--interface-font-size) * 2.429);
+  --chrome-font-size: 15px;
 
   /* 4pt spacing grid */
   --space-1: 4px;
@@ -21,20 +14,49 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* Shape: small controls / controls / cards / sheets & dialogs */
+  /* Shape: crisp modern precision (matching Antigravity / Linear scale) */
   --radius-sm: 7px;
-  --radius: 12px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 14px;
   --radius-pill: 999px;
 
   /* Motion: quick, physical, never decorative */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-silk: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1.02);
-  --duration-fast: 120ms;
-  --duration: 200ms;
-  --duration-slow: 320ms;
+  --duration-fast: 140ms;
+  --duration: 220ms;
+  --duration-slow: 360ms;
+}
+
+/* Type ramp derived from --interface-font-size. Re-declaring the ramp on
+   desktop chrome containers (.sidebar, .app-menubar) lets them scope their own
+   --interface-font-size without hardcoding pixel sizes in component rules. */
+:root,
+.sidebar,
+.app-menubar {
+  --font-micro: calc(var(--interface-font-size) * 0.767);
+  --font-sm: calc(var(--interface-font-size) * 0.8);
+  --font-caption: calc(var(--interface-font-size) * 0.846);
+  --font-ui: calc(var(--interface-font-size) * 0.867);
+  --font-footnote: calc(var(--interface-font-size) * 0.923);
+  --font-reading: calc(var(--interface-font-size) * 0.933);
+  --font-body: var(--interface-font-size);
+  --font-callout: calc(var(--interface-font-size) * 1.077);
+  --font-headline: calc(var(--interface-font-size) * 1.286);
+  --font-title: calc(var(--interface-font-size) * 1.714);
+  --font-large-title: calc(var(--interface-font-size) * 2.429);
+}
+
+/* Desktop navigation chrome stays at a stable scale while user font-size
+   preferences scale the main reading & editing surfaces. */
+@media (min-width: 721px) {
+  .sidebar,
+  .app-menubar {
+    --interface-font-size: var(--chrome-font-size);
+  }
 }
 
 /* Respect "Reduce motion" everywhere, not file by file. */

@@ -1,11 +1,11 @@
 /* Cards (tool calls / approvals / questions) */
 .card {
   align-self: stretch;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  border: 1px solid var(--hairline);
   border-radius: var(--radius);
-  padding: 12px 14px;
-  font-size: var(--font-body);
+  padding: 10px 12px;
+  font-size: var(--font-ui);
 }
 
 .card .card-head {
@@ -17,31 +17,32 @@
 
 .card .tool-name {
   color: var(--text);
-  font-weight: 600;
+  font-weight: 560;
   font-family: var(--font-mono);
-  font-size: var(--font-footnote);
+  font-size: var(--font-caption);
 }
 
 .card pre {
   background: var(--bg-subtle);
-  border-radius: var(--radius);
-  padding: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
   overflow-x: auto;
   margin: 10px 0 0;
-  font-size: var(--font-footnote);
+  font-size: var(--font-caption);
   max-height: 240px;
   overflow-y: auto;
   color: var(--text-mid);
 }
 
 .badge {
-  font-size: var(--font-caption);
+  font-size: calc(var(--font-caption) * 0.94);
   font-weight: 500;
-  padding: 2px 9px;
+  padding: 1px 8px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
+  border: 1px solid var(--hairline);
   color: var(--text-dim);
-  background: var(--bg-subtle);
+  background: var(--control-bg);
 }
 
 .badge.succeeded { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); background: color-mix(in srgb, var(--ok) 6%, transparent); }
