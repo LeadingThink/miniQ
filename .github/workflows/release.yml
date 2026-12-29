@@ -56,8 +56,15 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Test agent prompt template
         run: node --test scripts/system-prompt.node-test.mjs
+      - name: Checkout macOS allocation retry tests
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-tests
+          sparse-checkout: .github/ci
+          sparse-checkout-cone-mode: true
       - name: Test macOS allocation retry policy
-        run: node --test .github/ci/retry-macos-release.node-test.mjs
+        run: node --test .workflow-tests/.github/ci/retry-macos-release.node-test.mjs
       - name: Install frontend dependencies
         working-directory: apps/desktop
         run: npm ci
