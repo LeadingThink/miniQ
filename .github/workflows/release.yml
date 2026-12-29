@@ -56,6 +56,8 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Test agent prompt template
         run: node --test scripts/system-prompt.node-test.mjs
+      - name: Test macOS allocation retry policy
+        run: node --test .github/ci/retry-macos-release.node-test.mjs
       - name: Install frontend dependencies
         working-directory: apps/desktop
         run: npm ci
@@ -128,14 +130,18 @@ jobs:
           if-no-files-found: error
 
   build:
+    name: build (${{ matrix.os }})
     needs: validate
     runs-on: ${{ matrix.os }}
+    env:
+      # Both Mac packages use one Apple Silicon runner; only the first target runs native tests.
+      RELEASE_TARGETS: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin x86_64-apple-darwin' || matrix.target }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.windows_only && '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"}]' || inputs.include_linux && '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"},{"os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"},{"os":"macos-latest","target":"x86_64-apple-darwin","bundles":"app,dmg"},{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","bundles":"deb,appimage"}]' || '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"},{"os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"},{"os":"macos-latest","target":"x86_64-apple-darwin","bundles":"app,dmg"}]') }}
+        include: ${{ fromJSON(inputs.windows_only && '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"}]' || inputs.include_linux && '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"},{"os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"},{"os":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu","bundles":"deb,appimage"}]' || '[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","bundles":"nsis"},{"os":"macos-latest","target":"aarch64-apple-darwin","bundles":"app,dmg"}]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -162,7 +168,7 @@ jobs:
           cache-dependency-path: apps/desktop/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ env.RELEASE_TARGETS }}
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.target }}
@@ -170,7 +176,11 @@ jobs:
             . -> target
             apps/desktop/src-tauri -> apps/desktop/src-tauri/target
       - name: Build daemon and terminal client
-        run: cargo build --release --locked -p miniq-daemon -p miniq-cli --bin miniq-daemon --bin miniq --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          for target in $RELEASE_TARGETS; do
+            cargo build --release --locked -p miniq-daemon -p miniq-cli --bin miniq-daemon --bin miniq --target "$target"
+          done
       - name: Test daemon and check workspace on Windows
         if: runner.os == 'Windows'
         shell: bash
@@ -200,10 +210,8 @@ jobs:
         shell: powershell
         run: ./scripts/test-install-cli.ps1 -Binaries "target/${{ matrix.target }}/release"
       - name: Test terminal on native platforms
-        if: matrix.target != 'x86_64-apple-darwin'
         run: cargo test --locked -p miniq-cli -p miniq-local --target ${{ matrix.target }}
       - name: Test process resource cleanup and model stream cancellation
-        if: matrix.target != 'x86_64-apple-darwin'
         shell: bash
         run: |
           cargo test --release --locked -p miniq-tools --lib process:: --target ${{ matrix.target }}
@@ -217,29 +225,23 @@ jobs:
             apps/desktop/ios/App/App/MiniqUploadChecks.swift \
             -o "$RUNNER_TEMP/miniq-upload-checks"
           "$RUNNER_TEMP/miniq-upload-checks"
-      - name: Package terminal client and daemon
-        if: runner.os != 'Linux'
-        shell: bash
-        run: |
-          stage="$(mktemp -d)"
-          ext=""
-          if [ "${{ runner.os }}" = "Windows" ]; then ext=".exe"; fi
-          cp "target/${{ matrix.target }}/release/miniq${ext}" "$stage/"
-          cp "target/${{ matrix.target }}/release/miniq-daemon${ext}" "$stage/"
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            cp "target/${{ matrix.target }}/release/miniq-launcher.exe" "$stage/"
-          fi
-          cp docs/terminal.md "$stage/README.md"
-          mkdir -p dist-terminal
-          tar -czf "dist-terminal/${{ matrix.target }}.terminal.tar.gz" -C "$stage" .
-      - name: Place daemon sidecar
+      - name: Stage daemon sidecars and package portable terminals
         shell: bash
         run: |
           ext=""
-          if [ "${{ runner.os }}" = "Windows" ]; then ext=".exe"; fi
-          mkdir -p apps/desktop/src-tauri/binaries
-          cp "target/${{ matrix.target }}/release/miniq-daemon${ext}" \
-             "apps/desktop/src-tauri/binaries/miniq-daemon-${{ matrix.target }}${ext}"
+          if [ "$RUNNER_OS" = "Windows" ]; then ext=".exe"; fi
+          mkdir -p apps/desktop/src-tauri/binaries dist-terminal
+          for target in $RELEASE_TARGETS; do
+            bin="target/$target/release"
+            cp "$bin/miniq-daemon$ext" "apps/desktop/src-tauri/binaries/miniq-daemon-$target$ext"
+            # Linux uses the separate glibc baseline build.
+            if [ "$RUNNER_OS" = "Linux" ]; then continue; fi
+            stage="$(mktemp -d)"
+            cp "$bin/miniq$ext" "$bin/miniq-daemon$ext" "$stage/"
+            if [ "$RUNNER_OS" = "Windows" ]; then cp "$bin/miniq-launcher.exe" "$stage/"; fi
+            cp docs/terminal.md "$stage/README.md"
+            tar -czf "dist-terminal/$target.terminal.tar.gz" -C "$stage" .
+          done
       - name: Install frontend dependencies
         working-directory: apps/desktop
         run: npm ci
@@ -257,7 +259,6 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           MINIQ_SKIP_DAEMON_SIDECAR: "1"
-          MINIQ_DAEMON_TARGET: ${{ matrix.target }}
         run: |
           if [ "${{ runner.os }}" = "macOS" ]; then
             apple_signing_ready=true
@@ -271,12 +272,13 @@ jobs:
               unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
             fi
           fi
-          npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+          for target in $RELEASE_TARGETS; do
+            MINIQ_DAEMON_TARGET="$target" npm run tauri build -- --target "$target" --bundles ${{ matrix.bundles }}
+          done
       - name: Check desktop Rust application on Windows
         if: runner.os == 'Windows'
         run: cargo check --release --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --target ${{ matrix.target }}
       - name: Test desktop lifecycle and data migration guards
-        if: matrix.target != 'x86_64-apple-darwin'
         run: |
           cargo test --release --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib daemon::tests --target ${{ matrix.target }}
           cargo test --release --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib local_upload::tests --target ${{ matrix.target }}
@@ -287,12 +289,14 @@ jobs:
         shell: bash
         run: |
           node --test scripts/macos_privacy.node-test.mjs
-          node scripts/macos_privacy.mjs app "src-tauri/target/${{ matrix.target }}/release/bundle/macos/miniQ.app"
+          for target in $RELEASE_TARGETS; do
+            node scripts/macos_privacy.mjs app "src-tauri/target/$target/release/bundle/macos/miniQ.app"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: miniq-release-${{ matrix.target }}
           path: |
-            dist-terminal/*.terminal.tar.gz
+            dist-terminal/${{ matrix.target }}.terminal.tar.gz
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe.sig
@@ -301,6 +305,17 @@ jobs:
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz.sig
             apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/appimage/*.AppImage.sig
+          if-no-files-found: error
+      - name: Upload Intel Mac artifacts separately
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: miniq-release-x86_64-apple-darwin
+          path: |
+            dist-terminal/x86_64-apple-darwin.terminal.tar.gz
+            apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz
+            apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           if-no-files-found: error
 
   publish:
