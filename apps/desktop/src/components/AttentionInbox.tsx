@@ -5,6 +5,7 @@ import { useDesktopHost } from "../desktopHost";
 import {
   getAttentionItems,
   getSummary,
+  markAllRead,
   markRead,
   snooze,
   subscribe,
@@ -95,10 +96,7 @@ export function AttentionInbox({ app, onOpenLocalItem }: AttentionInboxProps) {
 
   const markItemRead = (item: AttentionItem) => { markRead(item.id); refresh(); };
   const snoozeItem = (item: AttentionItem) => { snooze(item.id, Date.now() + 60 * 60 * 1000); refresh(); };
-  const markAllRead = () => {
-    for (const item of result.items) if (item.state === "unread") markRead(item.id);
-    refresh();
-  };
+  const markAllItemsRead = () => { markAllRead(); refresh(); };
 
   const unread = summary.unread;
   const badge = unread > 99 ? "99+" : String(unread);
@@ -166,7 +164,7 @@ export function AttentionInbox({ app, onOpenLocalItem }: AttentionInboxProps) {
           {unread > 0 && <span className="attention-inbox-count">{unread} 条未读</span>}
           <span className="attention-inbox-spacer" />
           {unread > 0 && (
-            <button type="button" className="attention-inbox-text-button" onClick={markAllRead}>全部已读</button>
+            <button type="button" className="attention-inbox-text-button" onClick={markAllItemsRead}>全部已读</button>
           )}
         </div>
         {result.error && (

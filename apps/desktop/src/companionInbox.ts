@@ -215,6 +215,21 @@ export function markRead(id: string): RecordAttentionResult {
   return updateItem(id, (item) => ({ ...item, state: "read", readAt: now(), snoozeUntil: undefined }));
 }
 
+export function markAllRead(): number {
+  ensureExternalListeners();
+  const loaded = readState();
+  if (loaded.error) return 0;
+  const unread = loaded.state.items.filter((item) => item.state === "unread");
+  if (!unread.length) return 0;
+  const stamp = now();
+  const items = loaded.state.items.map((item) => item.state === "unread"
+    ? { ...item, state: "read" as const, readAt: stamp, snoozeUntil: undefined }
+    : item);
+  if (writeState({ items })) return 0;
+  dispatchChange("mark-all-read");
+  return unread.length;
+}
+
 /** Marks matching unread items handled elsewhere, e.g. resolved in the main window. */
 export function resolveAttention(match: { host: string | null; sessionId?: string; eventKey?: string; kinds?: readonly AttentionKind[] }): number {
   ensureExternalListeners();

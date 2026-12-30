@@ -109,6 +109,17 @@ it("marks all unread items read", () => {
   expect(screen.getAllByRole("button", { name: /^任务 / })).toHaveLength(3);
 });
 
+it("marks all unread items read when older items are outside the visible page", () => {
+  for (let index = 0; index < 120; index += 1) {
+    recordAttentionItem({ host: "h", sessionId: `s${index}`, kind: "completed", eventKey: `bulk:${index}`, title: `批量任务 ${index}`, detail: "" });
+  }
+  render(<AttentionInbox app={app} />);
+  fireEvent.click(screen.getByRole("button", { name: "提醒，120 条未读" }));
+  fireEvent.click(screen.getByRole("button", { name: "全部已读" }));
+  expect(getSummary().unread).toBe(0);
+  expect(screen.queryByRole("button", { name: "提醒，120 条未读" })).toBeNull();
+});
+
 it("snoozes an item for one hour", () => {
   recordAttentionItem({ host: "h", sessionId: "s1", kind: "question", eventKey: "q:1", title: "问题", detail: "" });
   render(<AttentionInbox app={app} />);

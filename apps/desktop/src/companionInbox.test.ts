@@ -4,6 +4,7 @@ import {
   ATTENTION_INBOX_STORAGE_KEY,
   getAttentionItems,
   getSummary,
+  markAllRead,
   markRead,
   resolveAttention,
   recordAttentionItem,
@@ -58,6 +59,17 @@ describe("companion inbox", () => {
     recordAttentionItem(input("new", { createdAt: 2 }));
     expect(getAttentionItems({ offset: 0, limit: 1 })).toMatchObject({ total: 2, hasMore: true, items: [{ eventKey: "new" }] });
     expect(getAttentionItems({ offset: 1, limit: 1 }).items[0].eventKey).toBe("old");
+  });
+
+  it("marks every unread item read in one operation, beyond the visible page", () => {
+    for (let index = 0; index < 120; index += 1) {
+      recordAttentionItem(input(`bulk:${index}`, { createdAt: index }));
+    }
+    recordAttentionItem(input("already-read", { state: "read" }));
+
+    expect(markAllRead()).toBe(120);
+    expect(getSummary()).toMatchObject({ total: 121, unread: 0, read: 121, snoozed: 0 });
+    expect(getAttentionItems({ limit: 200 }).items.every((item) => item.state === "read")).toBe(true);
   });
 });
 
