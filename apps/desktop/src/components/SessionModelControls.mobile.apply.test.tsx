@@ -71,7 +71,6 @@ describe.each([false, true])("model selection with coarse pointer=%s", (touch) =
     fireEvent.click(within(dialog).getByRole("option", { name: model }));
     expect(within(dialog).getByRole("button", { name: "高" }).getAttribute("aria-pressed")).toBe("true");
     expect(save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(save).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_MODEL_SETTINGS, ...childDefaults, model, reasoningEffort: "high" });
@@ -106,7 +105,6 @@ describe.each([false, true])("model selection with coarse pointer=%s", (touch) =
     const dialog = await openPicker();
     fireEvent.click(within(dialog).getByRole("option", { name: "gpt-5.6-sol" }));
     fireEvent.click(await within(dialog).findByRole("button", { name: "高" }));
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
     const done = within(dialog).getByRole<HTMLButtonElement>("button", { name: "完成" });
     fireEvent.click(done);
     expect(done.disabled).toBe(true);
@@ -125,7 +123,6 @@ describe.each([false, true])("model selection with coarse pointer=%s", (touch) =
     fireEvent.click(within(dialog).getByRole("option", { name: "claude-opus-4.8" }));
     fireEvent.click(await within(dialog).findByRole("button", { name: "默认" }));
     expect(within(dialog).getByRole("button", { name: "默认" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(save).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_MODEL_SETTINGS, ...childDefaults, model: "claude-opus-4.8" });
@@ -154,7 +151,6 @@ describe.each([false, true])("model selection with coarse pointer=%s", (touch) =
     fireEvent.change(slider, { target: { value: "0" } });
     expect(slider.getAttribute("aria-valuetext")).toBe("默认");
     expect(save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(save).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_MODEL_SETTINGS, ...childDefaults, model: "claude-opus-4.8" });
@@ -175,7 +171,6 @@ describe.each([false, true])("model selection with coarse pointer=%s", (touch) =
     expect(within(dialog).getByRole("button", { name: "高" })).toBe(high);
     expect(high.getAttribute("aria-pressed")).toBe("true");
     expect(save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(save).toHaveBeenCalledExactlyOnceWith({

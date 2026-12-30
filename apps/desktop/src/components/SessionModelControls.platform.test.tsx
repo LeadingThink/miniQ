@@ -109,19 +109,11 @@ it.each(platforms)("configures both roles before saving on $platform", async ({ 
   fireEvent.click(main);
   fireEvent.click(await screen.findByRole("option", { name: "gpt-6.3-astra" }));
   expect((await screen.findByRole("button", { name: "高" })).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
-  expect(update).not.toHaveBeenCalled();
-  expect(child.getAttribute("aria-expanded")).toBe("true");
-  expect((await screen.findByRole("button", { name: "中" })).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(screen.getByRole("option", { name: "gpt-6.3-astra" }));
-  fireEvent.click(await screen.findByRole("button", { name: "低" }));
-  expect(main.textContent).toContain("高");
-  expect(child.textContent).toContain("低");
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(update).toHaveBeenCalledExactlyOnceWith({
     model: "gpt-6.3-astra", reasoningEffort: "high", apiProtocol: "auto",
-    subagentModel: "gpt-6.3-astra", subagentReasoningEffort: "low",
+    subagentModel: "gpt-6.3-astra", subagentReasoningEffort: "medium",
   });
   expect(invoke).not.toHaveBeenCalled();
 });

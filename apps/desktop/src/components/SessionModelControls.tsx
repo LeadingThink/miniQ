@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Cpu, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Cpu, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   DEFAULT_AGENT_MODELS,
@@ -287,18 +287,15 @@ export function SessionModelControls({
     <button
       type="button"
       disabled={disabled || loading || !!catalogError || !!missing}
-      onClick={() => {
-        if (role === "main") selectKind("subagent");
-        else void save({
-          model: draft.main.model,
-          reasoningEffort: draft.main.effort,
-          apiProtocol: "auto",
-          subagentModel: draft.subagent.model,
-          subagentReasoningEffort: draft.subagent.effort,
-        });
-      }}
+      onClick={() => void save({
+        model: draft.main.model,
+        reasoningEffort: draft.main.effort,
+        apiProtocol: "auto",
+        subagentModel: draft.subagent.model,
+        subagentReasoningEffort: draft.subagent.effort,
+      })}
     >
-      {role === "main" ? <>下一步<ChevronRight size={14} /></> : <><Check size={14} />完成</>}
+      <Check size={14} />完成
     </button>
   );
 

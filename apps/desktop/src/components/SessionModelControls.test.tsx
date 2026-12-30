@@ -86,7 +86,6 @@ it("opens at the current model and saves explicit choices on Done", async () => 
 
   fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(screen.getByRole("option", { name: "claude-sonnet" }));
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
@@ -102,6 +101,37 @@ it("opens at the current model and saves explicit choices on Done", async () => 
   openPicker();
   await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
   expect(screen.getByRole("option", { name: "gpt-5.6-sol" })).toBeTruthy();
+});
+
+it("saves a main-agent change without requiring a child-agent selection", async () => {
+  const call = modelCall((method: string) => {
+    if (method === "model.list") return Promise.resolve({ models: ["main-new", "child-existing"] });
+    return Promise.resolve({ reasoningEfforts: [] });
+  });
+  const update = vi.fn().mockResolvedValue(undefined);
+  const model = {
+    settings: { ...DEFAULT_MODEL_SETTINGS, subagentModel: "child-existing" },
+    effective: { ...DEFAULT_MODEL_SETTINGS, model: "main-old" },
+    ready: true,
+    pending: false,
+    error: null,
+    update,
+    reload: vi.fn(),
+  } as unknown as ReturnType<typeof useSessionModel>;
+
+  render(<SessionModelControls client={{ call } as unknown as RpcClient} model={model} busy={false} />);
+  openPicker();
+  fireEvent.click(await screen.findByRole("option", { name: "main-new" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+
+  await waitFor(() => expect(update).toHaveBeenCalledExactlyOnceWith({
+    model: "main-new",
+    reasoningEffort: null,
+    apiProtocol: "auto",
+    subagentModel: "child-existing",
+    subagentReasoningEffort: null,
+  }));
+  expect(screen.queryByRole("button", { name: "下一步" })).toBeNull();
 });
 
 it("shows multimodal entries at the first level and persists a selection in the second level", async () => {
@@ -320,7 +350,6 @@ it("keeps model selection available when performance statistics fail", async () 
   const option = await screen.findByRole("option", { name: "gpt-6-luna" });
   expect(screen.getByLabelText("gpt-6-luna 暂无可用性统计")).toBeTruthy();
   fireEvent.click(option);
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-6-luna" })));
 });
@@ -355,7 +384,6 @@ it("keeps the desktop panel during a pending save and supports retry after failu
   await screen.findByRole("button", { name: "Anthropic" });
   fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
   fireEvent.click(await screen.findByRole("option", { name: "claude-test" }));
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   view.rerender(<SessionModelControls client={client} model={{ ...model, pending: true }} busy={false} />);
   const panel = document.querySelector(".session-model-popover");
@@ -395,7 +423,6 @@ it("never turns search text into a selectable model or submits it", async () => 
   fireEvent.keyDown(input, { key: "Enter" });
   expect(model.update).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("option", { name: "gpt-5.6-sol" }));
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
@@ -446,7 +473,7 @@ it.each([[[]], [["other-model"]]])("never applies a model the catalog does not l
   openPicker();
   await waitFor(() => expect(screen.queryByText("正在读取模型列表")).toBeNull());
   expect(screen.queryByRole("option", { name: "missing-model" })).toBeNull();
-  const done = screen.getByRole<HTMLButtonElement>("button", { name: "下一步" });
+  const done = screen.getByRole<HTMLButtonElement>("button", { name: "完成" });
   expect(done.disabled).toBe(true);
   fireEvent.click(done);
   expect(update).not.toHaveBeenCalled();

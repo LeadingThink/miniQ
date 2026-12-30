@@ -75,7 +75,6 @@ it("selects a model and effort without saving until Done", async () => {
   fireEvent.click(high);
   expect(high.getAttribute("aria-pressed")).toBe("true");
   expect(model.update).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() =>
     expect(model.update).toHaveBeenCalledExactlyOnceWith({
@@ -165,7 +164,6 @@ it("keeps effort attached to the selected model across hover, focus and filterin
   expect(high.getAttribute("aria-pressed")).toBe("true");
   expect(call).not.toHaveBeenCalled();
   expect(model.update).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({
     ...DEFAULT_MODEL_SETTINGS, subagentModel: "minimax-m3", subagentReasoningEffort: null, model: "gpt-5.6-sol", reasoningEffort: "high",
@@ -216,7 +214,6 @@ it("ignores a late reasoning response for a previously selected model", async ()
   await act(async () => resolvePrevious({ reasoningEfforts: ["low"] }));
   expect(screen.queryByRole("button", { name: "低" })).toBeNull();
   expect(screen.getByRole("button", { name: "高" }).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(screen.getByRole("button", { name: "完成" }));
   await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({
     ...DEFAULT_MODEL_SETTINGS, subagentModel: "minimax-m3", subagentReasoningEffort: null, model: "gpt-5.6-sol", reasoningEffort: "high",

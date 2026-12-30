@@ -88,7 +88,6 @@ it("keeps model and effort choices local in the phone dialog until done", async 
   fireEvent.click(high);
   expect(high.getAttribute("aria-pressed")).toBe("true");
   expect(model.update).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "下一步" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "完成" }));
   await waitFor(() => expect(model.update).toHaveBeenCalledExactlyOnceWith({ subagentModel: "gpt-5.6-sol", subagentReasoningEffort: null, model: "claude-opus-very-long-model-name", apiProtocol: "auto", reasoningEffort: "high" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
