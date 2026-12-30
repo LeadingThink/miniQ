@@ -158,7 +158,9 @@ export function useHostCatalogs(root: RpcClient, clientFor: (host: string | null
           if (completed && !isViewing(host, value.sessionId)) unread.add(value.sessionId);
           const sessions = value.type === "session_status_changed"
             ? catalog.sessions.map((session) => session.id === value.sessionId ? { ...session, status: value.status } : session)
-            : catalog.sessions;
+            : value.type === "turn_completed"
+              ? catalog.sessions.map((session) => session.id === value.sessionId ? { ...session, status: "idle" } : session)
+              : catalog.sessions;
           return { ...current, [key]: { ...catalog, unreadSessionIds: unread, sessions } };
         });
       }

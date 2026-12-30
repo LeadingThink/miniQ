@@ -79,6 +79,14 @@ it("does not reclassify a foreground terminal transition when turn_completed arr
   await hook.emit("idle", true);
   expect(hook.unread()).toBe(false);
 });
+it("records a completed foreground session as idle before switching away", async () => {
+  const hook = await setup();
+  await hook.emit("idle", true);
+  expect(hook.result.current.catalogs[hostKey(null)].sessions[0]?.status).toBe("idle");
+  act(() => hook.select(null));
+  await hook.refresh("idle");
+  expect(hook.unread()).toBe(false);
+});
 it.each([false, true])("keeps a foreground completion read when its delayed refresh lands after switching conversations (mobile=%s)", async (mobile) => {
   runtime.mobile = mobile;
   const hook = await setup();
