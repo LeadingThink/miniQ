@@ -591,14 +591,21 @@ body {
   font-weight: 500;
 }
 
-/* "展开显示 / 收起" row under a workspace's session list. */
+/* Session list controls stay above the rows so expanding cannot hide them. */
+.session-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 22px;
+}
+
 .session-toggle {
   display: flex;
   align-items: center;
   gap: 6px;
-  width: 100%;
+  min-width: 0;
   min-height: 30px;
-  padding: 5px 8px 5px 30px;
+  padding: 5px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-size: var(--font-sm);
@@ -606,6 +613,16 @@ body {
   color: var(--text-dim);
   background: transparent;
   user-select: none;
+}
+
+.session-toggle-more {
+  border: 0;
+  color: var(--accent);
+  background: transparent;
+}
+
+.session-toggle-collapse {
+  padding-inline: 8px;
 }
 
 .session-toggle:hover {

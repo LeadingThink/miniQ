@@ -281,27 +281,28 @@ describe("Sidebar navigation", () => {
     scroll.scrollTop = 640;
     fireEvent.scroll(scroll);
     expect(document.querySelectorAll(".session-select")).toHaveLength(3);
-    fireEvent.click(screen.getByRole("button", { name: "展开更多 10 条会话" }));
+    fireEvent.click(screen.getByRole("button", { name: "展开更多 (197)" }));
     expect(document.querySelectorAll(".session-select")).toHaveLength(13);
     expect(scroll.scrollTop).toBe(640);
     // The tenth page crosses the virtualization threshold; the list must not
     // snap the shared scroller back to the top when it turns virtual.
     for (let page = 0; page < 9; page += 1) {
-      fireEvent.click(screen.getByRole("button", { name: /展开更多 10 条会话|展开剩余 \d+ 条会话/ }));
+      fireEvent.click(screen.getByRole("button", { name: /展开更多 \(\d+\)/ }));
     }
     expect(document.querySelector('[data-virtualized="true"]')).not.toBeNull();
     expect(scroll.scrollTop).toBe(640);
-    expect(screen.getByRole("button", { name: /展开更多 10 条会话/ })).not.toBeNull();
+    expect(screen.getByRole("button", { name: /展开更多 \(\d+\)/ })).not.toBeNull();
   });
 
   it("collapses back to three sessions only after every page is shown", () => {
     const sessions = Array.from({ length: 15 }, (_, index) => ({ ...session, id: `s${index}`, title: `任务 ${index}` }));
     render(<Sidebar {...sidebarProps({ sessions })} />);
-    expect(screen.getByRole("button", { name: "展开更多 10 条会话" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "展开更多 (12)" })).not.toBeNull();
     expect(screen.queryByRole("button", { name: "收起" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "展开更多 10 条会话" }));
+    fireEvent.click(screen.getByRole("button", { name: "展开更多 (12)" }));
     expect(document.querySelectorAll(".session-select")).toHaveLength(13);
-    fireEvent.click(screen.getByRole("button", { name: "展开剩余 2 条会话" }));
+    expect(screen.getByRole("button", { name: "收起" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "展开更多 (2)" }));
     expect(document.querySelectorAll(".session-select")).toHaveLength(15);
     fireEvent.click(screen.getByRole("button", { name: "收起" }));
     expect(document.querySelectorAll(".session-select")).toHaveLength(3);

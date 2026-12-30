@@ -252,25 +252,31 @@ export function WorkspaceGroup(props: WorkspaceGroupProps) {
         onSetSessionArchived={props.onSetSessionArchived}
       />}
       {open && !props.filtering && props.sessions.length > COLLAPSED_SESSION_COUNT && (
-        <button
-          type="button"
-          className="session-toggle"
-          aria-expanded={allShown}
-          onClick={() =>
-            setVisibleCount((current) =>
-              allShown ? COLLAPSED_SESSION_COUNT : Math.max(current, COLLAPSED_SESSION_COUNT) + SESSION_PAGE_SIZE,
-            )
-          }
-        >
-          {allShown ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          <span>
-            {allShown
-              ? "收起"
-              : remaining > SESSION_PAGE_SIZE
-                ? `展开更多 ${SESSION_PAGE_SIZE} 条会话`
-                : `展开剩余 ${remaining} 条会话`}
-          </span>
-        </button>
+        <div className="session-toggle-row" role="group" aria-label={`${props.workspace.name} 会话列表操作`}>
+          {!allShown && (
+            <button
+              type="button"
+              className="session-toggle session-toggle-more"
+              onClick={() =>
+                setVisibleCount((current) => Math.max(current, COLLAPSED_SESSION_COUNT) + SESSION_PAGE_SIZE)
+              }
+            >
+              <ChevronDown size={14} />
+              <span>展开更多 ({remaining})</span>
+            </button>
+          )}
+          {shownCount > COLLAPSED_SESSION_COUNT && (
+            <button
+              type="button"
+              className="session-toggle session-toggle-collapse"
+              aria-expanded={false}
+              onClick={() => setVisibleCount(COLLAPSED_SESSION_COUNT)}
+            >
+              <ChevronUp size={14} />
+              <span>收起</span>
+            </button>
+          )}
+        </div>
       )}
       <ConfirmDialog
         open={confirmDelete}
