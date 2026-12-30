@@ -19,6 +19,8 @@ struct NavigationState {
     active_url: Option<String>,
     pending: bool,
     error: Option<LoadError>,
+    #[cfg(windows)]
+    media_response: bool,
 }
 
 impl NavigationState {
@@ -28,6 +30,10 @@ impl NavigationState {
         self.active = None;
         self.error = None;
         self.pending = true;
+        #[cfg(windows)]
+        {
+            self.media_response = false;
+        }
     }
 
     fn remember(&mut self, url: &str) {
@@ -106,6 +112,30 @@ pub(super) fn remember(label: &str, url: &str) {
     if let Ok(mut states) = states().lock() {
         states.entry(label.into()).or_default().remember(url);
     }
+}
+
+#[cfg(windows)]
+pub(super) fn mark_media_response(label: &str, url: &str) {
+    if let Ok(mut states) = states().lock() {
+        if let Some(state) = states.get_mut(label) {
+            if state.requested == url {
+                state.media_response = true;
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn is_media_response(label: &str, id: u64) -> bool {
+    states()
+        .lock()
+        .ok()
+        .and_then(|states| {
+            states
+                .get(label)
+                .map(|state| state.active == Some(id) && state.media_response)
+        })
+        .unwrap_or(false)
 }
 
 #[cfg(target_os = "macos")]
@@ -206,6 +236,23 @@ fn cancel(label: &str, id: u64) {
             state.finished(id);
         }
     }
+}
+
+#[cfg(any(windows, test))]
+fn is_media_content_type(value: &str) -> bool {
+    value.split(';').next().map(str::trim).is_some_and(|value| {
+        matches!(
+            value.to_ascii_lowercase().as_str(),
+            "audio/mp4"
+                | "audio/mpeg"
+                | "audio/ogg"
+                | "audio/wav"
+                | "audio/webm"
+                | "video/mp4"
+                | "video/webm"
+                | "video/ogg"
+        )
+    })
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -517,8 +564,11 @@ pub(super) fn install(
     label: String,
 ) -> windows::core::Result<()> {
     use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_ERROR_STATUS;
-    use webview2_com::{NavigationCompletedEventHandler, NavigationStartingEventHandler};
-    use windows::core::{BOOL, PWSTR};
+    use webview2_com::{
+        NavigationCompletedEventHandler, NavigationStartingEventHandler,
+        WebResourceResponseReceivedEventHandler,
+    };
+    use windows::core::{Interface, BOOL, PWSTR};
     use windows::Win32::System::Com::CoTaskMemFree;
 
     // Add handlers without replacing Wry's handlers.
@@ -552,6 +602,34 @@ pub(super) fn install(
             })),
             &mut token,
         )?;
+        if let Ok(response_view) =
+            view.cast::<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_2>()
+        {
+            let response_label = label.clone();
+            let mut response_token = 0;
+            let _ = response_view.add_WebResourceResponseReceived(
+                &WebResourceResponseReceivedEventHandler::create(Box::new(move |_, args| {
+                    if let Some(args) = args {
+                        let request = args.Request()?;
+                        let mut uri = PWSTR::null();
+                        request.Uri(&mut uri)?;
+                        let url = uri.to_string()?;
+                        CoTaskMemFree(Some(uri.0.cast()));
+                        let response = args.Response()?;
+                        let headers = response.Headers()?;
+                        let mut content_type = PWSTR::null();
+                        headers.GetHeader(windows::core::w!("Content-Type"), &mut content_type)?;
+                        let is_media = is_media_content_type(&content_type.to_string()?);
+                        CoTaskMemFree(Some(content_type.0.cast()));
+                        if is_media {
+                            mark_media_response(&response_label, &url);
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut response_token,
+            );
+        }
         view.add_NavigationCompleted(
             &NavigationCompletedEventHandler::create(Box::new(move |_, args| {
                 if let Some(args) = args {
@@ -565,7 +643,13 @@ pub(super) fn install(
                         let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
                         args.WebErrorStatus(&mut status)?;
                         if let Some(error) = webview2_error(status.0) {
-                            page_load(&app, &label, id, "failed", Some(error), None);
+                            if error.code == "ERR_CONNECTION_ABORTED"
+                                && is_media_response(&label, id)
+                            {
+                                page_load(&app, &label, id, "finished", None, None);
+                            } else {
+                                page_load(&app, &label, id, "failed", Some(error), None);
+                            }
                         } else {
                             cancel(&label, id);
                         }
@@ -681,6 +765,21 @@ mod tests {
         state.sample_committed(state.generation, Some("https://old.example/"));
         assert_eq!(state.reported_url(None).as_deref(), Some(FAILED));
         assert_eq!(state.error, Some(refused()));
+    }
+
+    #[test]
+    fn recognizes_supported_media_content_types_without_matching_html() {
+        for value in [
+            "audio/mp4",
+            "audio/mpeg; charset=binary",
+            "video/webm",
+            "VIDEO/MP4",
+        ] {
+            assert!(is_media_content_type(value), "{value}");
+        }
+        for value in ["text/html", "application/json", "application/octet-stream"] {
+            assert!(!is_media_content_type(value), "{value}");
+        }
     }
 
     #[test]
