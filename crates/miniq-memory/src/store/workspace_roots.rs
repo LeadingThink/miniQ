@@ -108,7 +108,7 @@ mod tests {
             .unwrap();
         for (name, sql) in super::super::MIGRATIONS
             .iter()
-            .filter(|(name, _)| *name != "0010_workspace_roots")
+            .take_while(|(name, _)| *name != "0010_workspace_roots")
         {
             connection.execute_batch(sql).unwrap();
             connection
