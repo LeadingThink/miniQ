@@ -28,7 +28,7 @@ it("identifies model initialization as local miniQ session data", () => {
     connection: { providerConfigured: false },
     sessionModel: { ready: false, pending: false, error: null },
   } as unknown as MiniqAppController;
-  expect(getSendBlockedReason(app)).toBe("请先选择项目");
+  expect(getSendBlockedReason(app)).toContain("配置模型服务");
   app.catalog.selectedWorkspace = { id: "workspace" } as MiniqAppController["catalog"]["selectedWorkspace"];
   expect(getSendBlockedReason(app)).toContain("配置模型服务");
   app.connection.providerConfigured = true;

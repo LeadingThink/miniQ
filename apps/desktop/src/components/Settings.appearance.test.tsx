@@ -6,7 +6,7 @@ import { MobileAppearanceSheet } from "./MobileAppearanceSheet";
 import { mobileBackgroundPolicy } from "../mobileBackgroundPolicy";
 import { initializeAppearance, getAppearance } from "../theme";
 import { BACKGROUNDS } from "../backgroundCatalog";
-import { getFontSize } from "../fontScale";
+import { getFontSize, initializeFontScale } from "../fontScale";
 import type { RpcClient } from "../rpc";
 const runtime = vi.hoisted(() => ({ mobile: true }));
 vi.mock("../mobileRuntime", () => ({
@@ -17,6 +17,7 @@ beforeEach(() => {
   runtime.mobile = true;
   localStorage.clear();
   initializeAppearance();
+  initializeFontScale();
   mobileBackgroundPolicy.setPreferences({ background: "none" });
 });
 afterEach(() => {

@@ -10,6 +10,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: "0.1.301",
+    date: "2026-12-30",
+    items: [
+      "统一对话正文和处理中消息的字号，阅读更舒服、更连贯",
+    ],
+  },
+  {
     version: "0.1.300",
     date: "2026-12-30",
     items: [

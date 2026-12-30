@@ -75,6 +75,7 @@ function mount(remote: ReturnType<typeof server>) {
     const catalog = {
       currentSessionId: sessionId, navigationEpoch, setCurrentSessionId, refreshSessions,
       setSelectedWorkspaceId: vi.fn(),
+      setBlankDraft: vi.fn(),
     } as unknown as Catalog;
     const feed = useSessionFeed({
       client: remote.client, currentSessionId: sessionId, refreshSessions,
