@@ -18,8 +18,8 @@ body .main {
 .timeline-turn .message-entry.assistant.is-commentary { gap: 0; }
 .timeline-turn .message-entry.assistant.is-commentary .bubble {
   color: var(--text-mid);
-  font-size: var(--font-body);
-  line-height: 1.65;
+  font-size: var(--font-reading);
+  line-height: 1.72;
 }
 
 /* ============ Turns ============ */
