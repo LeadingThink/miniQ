@@ -58,6 +58,21 @@ it("filters agents by status and model without losing the original list", async 
   expect(screen.getByText("Reviewer")).toBeTruthy();
 });
 
+it("opens the selected child as the active conversation target", async () => {
+  const open = vi.fn();
+  const call = vi.fn().mockResolvedValue({ agents: [agent] });
+  render(
+    <AgentPanel
+      client={{ call, onStatus: () => () => {} } as unknown as RpcClient}
+      sessionId="a"
+      busy={false}
+      onOpenConversation={open}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /^A child/ }));
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ agentId: "a-child" }));
+});
+
 it("refreshes a selected result and keeps a result error separate from the list", async () => {
   let attempts = 0;
   const call = vi.fn((method) =>

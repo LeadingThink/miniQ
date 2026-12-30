@@ -269,6 +269,7 @@ async fn dispatch_from(
         "agent.output" => agents::action(state, req.params, false).await,
         "agent.history" => agents::history(state, req.params),
         "agent.message" => agents::message(state, req.params),
+        "agent.sendMessage" => agents::send_message(state, req.params).await,
         "agent.stop" => agents::action(state, req.params, true).await,
         "session.diff" => common::blocking_read(state, req.params, session_diff::get).await,
         "session.revertTurn" => session_turns::revert(state, req.params),

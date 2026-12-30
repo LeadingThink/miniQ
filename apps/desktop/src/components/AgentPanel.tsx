@@ -47,6 +47,7 @@ export function AgentPanel(props: {
   agents?: AgentSummary[];
   agentError?: string | null;
   onRefreshAgents?: () => void;
+  onOpenConversation?: (agent: AgentSummary) => void;
   focusRequest?: AgentFocusRequest | null;
 }) {
   'use no memo';
@@ -60,6 +61,7 @@ function SessionAgentPanel({
   agents: suppliedAgents,
   agentError: suppliedError,
   onRefreshAgents: suppliedRefresh,
+  onOpenConversation,
   focusRequest,
 }: {
   client: RpcClient;
@@ -68,6 +70,7 @@ function SessionAgentPanel({
   agents?: AgentSummary[];
   agentError?: string | null;
   onRefreshAgents?: () => void;
+  onOpenConversation?: (agent: AgentSummary) => void;
   focusRequest?: AgentFocusRequest | null;
 }) {
   'use no memo';
@@ -217,7 +220,10 @@ function SessionAgentPanel({
                   title={agent.description}
                   aria-expanded={selected === agent.agentId}
                   aria-controls={`${detailsId}-${agent.agentId}`}
-                  onClick={() => select(agent.agentId)}
+                  onClick={() => {
+                    select(agent.agentId);
+                    onOpenConversation?.(agent);
+                  }}
                 >
                   <ChevronRight
                     size={14}

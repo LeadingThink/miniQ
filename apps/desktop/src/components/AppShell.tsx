@@ -45,6 +45,8 @@ import { RemotePermissionNotice } from "./RemotePermissionNotice";
 import { SessionPermissionControls } from "./SessionPermissionControls";
 import { SessionGoalBar } from "./SessionGoalBar";
 import { AgentPanel, type AgentFocusRequest } from "./AgentPanel";
+import { AgentConversation } from "./AgentConversation";
+import type { AgentSummary } from "./AgentSummary";
 import {
   SessionSummaryCard,
   type SessionSummarySection,
@@ -181,6 +183,9 @@ interface WorkbenchPageProps extends AppOnlyProps {
   onOpenUrl: (url: string) => void;
   onOpenTurnReview: (turnId: string, path?: string) => void;
   onOpenReview: () => void;
+  activeAgent?: AgentSummary | null;
+  onOpenAgentConversation?: (agent: AgentSummary) => void;
+  onCloseAgentConversation?: () => void;
   draftRequest?: {
     id: number;
     content?: string;
@@ -211,6 +216,9 @@ function SessionPage({
   onOpenUrl,
   onOpenReview,
   onOpenTurnReview,
+  activeAgent,
+  onOpenAgentConversation,
+  onCloseAgentConversation,
   draftRequest,
   onDraftRequestApplied,
 }: WorkbenchPageProps) {
@@ -225,11 +233,14 @@ function SessionPage({
   const [agentFocus, setAgentFocus] = useState<AgentFocusRequest | null>(null);
   const openAgentPanel = (agentId?: string) => {
     setSummarySection("agents");
-    if (agentId)
+    if (agentId) {
       setAgentFocus((current) => ({
         agentId,
         nonce: (current?.nonce ?? 0) + 1,
       }));
+      const agent = agentSummary.agents.find((item) => item.agentId === agentId);
+      if (agent) onOpenAgentConversation?.(agent);
+    }
   };
   const turnChanges = useMemo<TurnChangesContextValue>(
     () => ({
@@ -265,6 +276,17 @@ function SessionPage({
     () => detectPullRequests(app.feed.messages, app.feed.toolCalls),
     [app.feed.messages, app.feed.toolCalls],
   );
+  if (activeAgent) {
+    return (
+      <AgentConversation
+        client={app.client}
+        sessionId={app.catalog.currentSessionId!}
+        parentTitle={app.catalog.currentSession?.title}
+        agent={activeAgent}
+        onBack={() => onCloseAgentConversation?.()}
+      />
+    );
+  }
   return (
     <>
       <div
@@ -337,6 +359,7 @@ function SessionPage({
                     agents={agentSummary.agents}
                     agentError={agentSummary.error}
                     onRefreshAgents={agentSummary.refresh}
+                    onOpenConversation={onOpenAgentConversation}
                     focusRequest={agentFocus}
                   />
                 }
@@ -458,6 +481,9 @@ function MainPage({
   onOpenUrl,
   onOpenReview,
   onOpenTurnReview,
+  activeAgent,
+  onOpenAgentConversation,
+  onCloseAgentConversation,
   draftRequest,
   onDraftRequestApplied,
 }: WorkbenchPageProps) {
@@ -498,6 +524,9 @@ function MainPage({
           onOpenUrl={onOpenUrl}
           onOpenTurnReview={onOpenTurnReview}
           onOpenReview={onOpenReview}
+          activeAgent={activeAgent}
+          onOpenAgentConversation={onOpenAgentConversation}
+          onCloseAgentConversation={onCloseAgentConversation}
           draftRequest={draftRequest}
           onDraftRequestApplied={onDraftRequestApplied}
         />
@@ -529,6 +558,10 @@ export function AppShell({
     append: boolean;
   }>();
   const [sideConversationOpen, setSideConversationOpen] = useState(false);
+  const [activeAgent, setActiveAgent] = useState<AgentSummary | null>(null);
+  useEffect(() => {
+    setActiveAgent(null);
+  }, [app.catalog.currentSessionId]);
   const sideConversationRef = useRef<SideConversationHandle>(null);
   const [sideConversationSourceId, setSideConversationSourceId] = useState<
     string | null
@@ -723,11 +756,14 @@ export function AppShell({
           onOpenReview={() => workbench.select("review")}
           onOpenFile={workbench.openFile}
           onOpenTurnReview={openTurnReview}
-            draftRequest={
-              fileQuestion?.sessionId === app.catalog.currentSessionId
-                ? fileQuestion
-                : undefined
-            }
+          activeAgent={activeAgent}
+          onOpenAgentConversation={(agent) => setActiveAgent(agent)}
+          onCloseAgentConversation={() => setActiveAgent(null)}
+          draftRequest={
+            fileQuestion?.sessionId === app.catalog.currentSessionId
+              ? fileQuestion
+              : undefined
+          }
           onDraftRequestApplied={() => setFileQuestion(undefined)}
           />
         )}
