@@ -10,6 +10,14 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: "0.1.299",
+    date: "2026-12-30",
+    items: [
+      "选择模型更省步骤：选好主模型后可直接点“完成”保存",
+      "子任务模型改为按需单独设置，不再是必经的下一步",
+    ],
+  },
+  {
     version: "0.1.298",
     date: "2026-12-29",
     items: [
