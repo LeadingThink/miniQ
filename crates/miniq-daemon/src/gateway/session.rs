@@ -25,7 +25,8 @@ mod streaming_tests;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateParams {
-    workspace_id: String,
+    #[serde(default)]
+    workspace_id: Option<String>,
     #[serde(default)]
     title: Option<String>,
     #[serde(default)]
@@ -40,10 +41,8 @@ pub(super) async fn create(
     actor: Option<&str>,
 ) -> Result<Value, RpcError> {
     let input: CreateParams = params(raw)?;
-    state
-        .store
-        .get_workspace(&input.workspace_id)
-        .map_err(store_err)?;
+    let workspace_id = input.workspace_id.as_deref().unwrap_or("");
+    state.store.get_workspace(workspace_id).map_err(store_err)?;
     let defaults = state.settings.lock().unwrap().clone();
     let baseline = defaults.provider.clone();
     let selection = match input.model_settings {
@@ -53,7 +52,7 @@ pub(super) async fn create(
         }
         None => state
             .store
-            .workspace_model_settings(&input.workspace_id)
+            .workspace_model_settings(workspace_id)
             .map_err(store_err)?,
     };
     let selection = crate::session_models::draft_selection(&defaults, selection);
@@ -66,7 +65,7 @@ pub(super) async fn create(
         .unwrap_or(miniq_protocol::ApprovalMode::FullAccess);
     let session = state
         .store
-        .create_session_with_settings(&input.workspace_id, &title, Some(&selection), mode)
+        .create_session_with_settings(workspace_id, &title, Some(&selection), mode)
         .map_err(store_err)?;
     if automatic_title {
         state

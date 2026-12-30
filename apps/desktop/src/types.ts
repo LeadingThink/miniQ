@@ -177,7 +177,7 @@ export interface ExternalSessionSelection {
   provider: ExternalProvider;
   externalId: string;
   sourcePath: string;
-  workspaceId: string | null;
+  workspaceId: string;
 }
 
 export interface ExternalImportError {

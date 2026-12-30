@@ -17,6 +17,7 @@ export function sidebarGroups(
   const normalized = query.trim().toLocaleLowerCase();
   const grouped = new Map<string, Session[]>();
   const archived: Session[] = [];
+  const recent: Session[] = [];
   const counts = { all: 0, running: 0, waiting: 0, unread: 0, failed: 0, pinned: 0 };
   const matchingWorkspaceIds = new Set(workspaces.filter((workspace) =>
     [workspace.name, workspace.path, ...workspace.additionalPaths, hostLabels.get(workspace.id) ?? ""]
@@ -40,6 +41,10 @@ export function sidebarGroups(
       if (filter === "all") archived.push(session);
       continue;
     }
+    if (!session.workspaceId) {
+      recent.push(session);
+      continue;
+    }
     const items = grouped.get(session.workspaceId) ?? [];
     items.push(session);
     grouped.set(session.workspaceId, items);
@@ -50,7 +55,7 @@ export function sidebarGroups(
     if (filtering && !items.length && !(filter === "all" && matchingWorkspaceIds.has(workspace.id))) return [];
     return [{ workspace, sessions: items }];
   });
-  return { groups, archived, counts, filtering };
+  return { groups, recent, archived, counts, filtering };
 }
 
 /** The unified sidebar supplies a [hostId, workspaceId] key so identical IDs

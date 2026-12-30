@@ -54,7 +54,7 @@ impl Store {
     pub fn list_workspaces(&self) -> Result<Vec<Workspace>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, path, name, created_at, updated_at, additional_paths_json FROM workspaces ORDER BY updated_at DESC",
+            "SELECT id, path, name, created_at, updated_at, additional_paths_json FROM workspaces WHERE id <> '' ORDER BY updated_at DESC",
         )?;
         let rows = stmt.query_map([], row_to_workspace)?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)

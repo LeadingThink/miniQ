@@ -114,6 +114,16 @@ export function useAppWorkbench(app: MiniqAppController) {
   };
   useBrowserDriverEvents(app.client, browserSessions, setBrowserSessions);
   useEffect(() => {
+    const clearDraftBrowsers = () => {
+      setBrowserSessions((current) => {
+        const next = Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith("draft:")));
+        return Object.keys(next).length === Object.keys(current).length ? current : next;
+      });
+    };
+    window.addEventListener("miniq:new-chat", clearDraftBrowsers);
+    return () => window.removeEventListener("miniq:new-chat", clearDraftBrowsers);
+  }, []);
+  useEffect(() => {
     const adoptDraft = (event: Event) => {
       const detail = (event as CustomEvent<BrowserDraftCreatedDetail>).detail;
       if (

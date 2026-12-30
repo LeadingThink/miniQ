@@ -621,7 +621,7 @@
     flex: none;
     display: flex;
     flex-direction: column;
-    padding: 0 0 6px;
+    padding: 14px 0 6px;
     border-bottom: 0;
   }
   .sidebar .sidebar-section-heading {
@@ -721,6 +721,12 @@
     scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 20px), transparent);
     mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 20px), transparent);
+  }
+  .sidebar .sidebar-recent-group {
+    margin-bottom: 2px;
+  }
+  .sidebar .sidebar-recent-group .sidebar-section-heading {
+    padding-left: 4px;
   }
   .sidebar .sidebar-scroll::-webkit-scrollbar {
     display: none;

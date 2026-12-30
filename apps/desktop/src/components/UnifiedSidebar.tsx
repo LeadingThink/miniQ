@@ -11,7 +11,14 @@ export function UnifiedSidebar({ app }: {
   const catalogs = Object.values(desktop.catalogs);
   const decode = (key: string) => JSON.parse(key) as [string | null, string];
   const workspaces = catalogs.flatMap((catalog) => catalog.workspaces.map((workspace) => ({ ...workspace, id: scopedKey(catalog.hostId, workspace.id) })));
-  const sessions = catalogs.flatMap((catalog) => catalog.sessions.map((session) => ({ ...session, id: scopedKey(catalog.hostId, session.id), workspaceId: scopedKey(catalog.hostId, session.workspaceId) })));
+  const sessions = catalogs.flatMap((catalog) => catalog.sessions.map((session) => ({
+    ...session,
+    id: scopedKey(catalog.hostId, session.id),
+    // The empty workspace ID is the persisted sentinel for conversations
+    // without a project. Keep it empty so SidebarNavigation places the
+    // conversation in 最近 instead of treating it as an unknown project.
+    workspaceId: session.workspaceId ? scopedKey(catalog.hostId, session.workspaceId) : "",
+  })));
   const select = (key: string, kind: "workspace" | "session", action?: "edit" | "create") => {
     const [host, id] = decode(key);
     const workspaceId = kind === "workspace" ? id : desktop.catalogs[hostKey(host)]?.sessions.find((session) => session.id === id)?.workspaceId ?? null;

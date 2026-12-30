@@ -193,8 +193,6 @@ interface WorkbenchPageProps extends AppOnlyProps {
 export function getSendBlockedReason(
   app: MiniqAppController,
 ): string | undefined {
-  if (!app.catalog.currentSessionId && !app.catalog.selectedWorkspace)
-    return "请先选择项目";
   if (app.connection.providerConfigured === false)
     return "请先在设置的“服务与远程”中配置模型服务";
   if (app.sessionModel.pending) return "正在保存模型配置，请稍候";

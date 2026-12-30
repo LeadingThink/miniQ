@@ -7,8 +7,8 @@ export function sidebarSessionOrder(
   sessions: readonly Session[],
   unread: ReadonlySet<string> = new Set(),
 ): string[] {
-  const { groups } = sidebarGroups(workspaces as Workspace[], sessions as Session[], unread, "", "all");
-  return groups.flatMap((group) => group.sessions.map((session) => session.id));
+  const { groups, recent } = sidebarGroups(workspaces as Workspace[], sessions as Session[], unread, "", "all");
+  return [...recent.map((session) => session.id), ...groups.flatMap((group) => group.sessions.map((session) => session.id))];
 }
 
 /** Step through `order` from `current`, wrapping around. */

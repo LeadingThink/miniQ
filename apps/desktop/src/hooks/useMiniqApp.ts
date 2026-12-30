@@ -78,6 +78,7 @@ function useCatalog(client: RpcClient) {
     workingDirectory: session.workingDirectory ?? workspaces.find((workspace) => workspace.id === session.workspaceId)?.path ?? "",
   })), [sessionRows, workspaces]);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(() => desktop?.destination.workspaceId ?? null);
+  const [blankDraft, setBlankDraft] = useState(false);
   const [currentSessionId, setCurrentSessionState] = useState<string | null>(null);
   const navigationEpoch = useRef(0);
   const sessionRefresh = useRef<Promise<void> | null>(null);
@@ -125,10 +126,12 @@ function useCatalog(client: RpcClient) {
   );
   const selectedWorkspace = useMemo(
     () =>
-      workspaces.find((workspace) => workspace.id === selectedWorkspaceId) ??
-      workspaces[0] ??
-      null,
-    [workspaces, selectedWorkspaceId],
+      blankDraft
+        ? null
+        : workspaces.find((workspace) => workspace.id === selectedWorkspaceId) ??
+          workspaces[0] ??
+          null,
+    [blankDraft, workspaces, selectedWorkspaceId],
   );
   const currentWorkspace = useMemo(
     () =>
@@ -151,6 +154,7 @@ function useCatalog(client: RpcClient) {
     currentWorkspace,
     currentWorkspacePaths,
     setSelectedWorkspaceId,
+    setBlankDraft,
     setCurrentSessionId,
     refreshSessions,
     refreshWorkspaces,
@@ -228,38 +232,42 @@ function useNavigationActions(
   feed: SessionFeed,
   resetApprovalMode: () => void,
 ) {
-  const { setCurrentSessionId, setSelectedWorkspaceId } = catalog;
+  const { setCurrentSessionId, setSelectedWorkspaceId, setBlankDraft } = catalog;
   const { setShowSettings, setShowSearch, setPage } = navigation;
   const { reset } = feed;
 
   const newChat = useCallback(() => {
     resetApprovalMode();
+    setBlankDraft(true);
     setCurrentSessionId(null);
     reset(null);
+    window.dispatchEvent(new Event("miniq:new-chat"));
     setShowSettings(false);
     setShowSearch(false);
     setPage(null);
-  }, [reset, resetApprovalMode, setCurrentSessionId, setPage, setShowSearch, setShowSettings]);
+  }, [reset, resetApprovalMode, setBlankDraft, setCurrentSessionId, setPage, setShowSearch, setShowSettings]);
 
   const selectWorkspace = useCallback(
     (workspaceId: string) => {
       resetApprovalMode();
+      setBlankDraft(false);
       setSelectedWorkspaceId(workspaceId);
       setCurrentSessionId(null);
       setPage(null);
       reset(null);
     },
-    [reset, resetApprovalMode, setCurrentSessionId, setPage, setSelectedWorkspaceId],
+    [reset, resetApprovalMode, setBlankDraft, setCurrentSessionId, setPage, setSelectedWorkspaceId],
   );
 
   const selectProject = useCallback(
     (workspaceId: string) => {
       resetApprovalMode();
+      setBlankDraft(false);
       setSelectedWorkspaceId(workspaceId);
       setCurrentSessionId(null);
       reset(null);
     },
-    [reset, resetApprovalMode, setCurrentSessionId, setSelectedWorkspaceId],
+    [reset, resetApprovalMode, setBlankDraft, setCurrentSessionId, setSelectedWorkspaceId],
   );
 
   return { newChat, selectWorkspace, selectProject };
@@ -276,6 +284,7 @@ function useWorkspaceActions(
   const {
     refreshWorkspaces,
     setSelectedWorkspaceId,
+    setBlankDraft,
     setCurrentSessionId,
   } = catalog;
 
@@ -287,28 +296,31 @@ function useWorkspaceActions(
     try {
       const workspace = await client.call<Workspace>("workspace.open", { path });
       await refreshWorkspaces();
+      setBlankDraft(false);
       setSelectedWorkspaceId(workspace.id);
       setCurrentSessionId(null);
       setError(null);
     } catch (error) {
       setError(errorMessage(error));
     }
-  }, [client, canManage, refreshWorkspaces, setCurrentSessionId, setError, setSelectedWorkspaceId, openRemoteFolder]);
+  }, [client, canManage, refreshWorkspaces, setBlankDraft, setCurrentSessionId, setError, setSelectedWorkspaceId, openRemoteFolder]);
 
   const openRemoteWorkspace = useCallback(async (path: string) => {
     if (!canManage) throw new Error("请在桌面端添加或授权工作区目录");
     const workspace = await client.call<Workspace>("workspace.open", { path });
     await refreshWorkspaces();
+    setBlankDraft(false);
     setSelectedWorkspaceId(workspace.id);
     setCurrentSessionId(null);
     setError(null);
-  }, [client, canManage, refreshWorkspaces, setCurrentSessionId, setError, setSelectedWorkspaceId]);
+  }, [client, canManage, refreshWorkspaces, setBlankDraft, setCurrentSessionId, setError, setSelectedWorkspaceId]);
 
   const createBlankProject = useCallback(
     async (name: string) => {
       try {
         const workspace = await client.call<Workspace>("workspace.create", { name });
         await refreshWorkspaces();
+        setBlankDraft(false);
         setSelectedWorkspaceId(workspace.id);
         setCurrentSessionId(null);
         setError(null);
@@ -316,7 +328,7 @@ function useWorkspaceActions(
         setError(errorMessage(error));
       }
     },
-    [client, refreshWorkspaces, setCurrentSessionId, setError, setSelectedWorkspaceId],
+    [client, refreshWorkspaces, setBlankDraft, setCurrentSessionId, setError, setSelectedWorkspaceId],
   );
 
   const deleteWorkspace = useCallback(
@@ -426,21 +438,18 @@ function useTurnActions(
     async (content: string, attachments: string[] = [], asGoal = false, pastedText?: PastedTextContent) => {
       if (!await ensureProviderConfigured()) return false;
       if (!sessionModel.ready || sessionModel.pending) return false;
-      if (!catalog.selectedWorkspace) {
-        setError("请先选择一个项目(或新建一个)");
-        return false;
-      }
       setError(null);
       try {
         const epoch = catalog.navigationEpoch.current;
+        const workspaceId = catalog.selectedWorkspace?.id;
         const session = await client.call<Session>("session.create", {
-          workspaceId: catalog.selectedWorkspace.id,
+          ...(workspaceId ? { workspaceId } : {}),
           approvalMode,
           modelSettings: sessionModel.settings,
         });
         if (epoch === catalog.navigationEpoch.current) {
           window.dispatchEvent(new CustomEvent<BrowserDraftCreatedDetail>(BROWSER_DRAFT_CREATED_EVENT, {
-            detail: { hostId: client.sshHost, workspaceId: catalog.selectedWorkspace.id, sessionId: session.id },
+            detail: { hostId: client.sshHost, workspaceId: workspaceId ?? "", sessionId: session.id },
           }));
         }
         if (asGoal) {

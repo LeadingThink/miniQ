@@ -235,7 +235,7 @@ it("preserves each existing session while model changes set future conversation 
   await act(async () => hook.result.current.actions.openSession("a"));
   await waitFor(() => expect(hook.result.current.sessionModel.effective?.model).toBe("gpt"));
   act(() => hook.result.current.actions.newChat());
-  await waitFor(() => expect(hook.result.current.sessionModel.effective?.model).toBe("gpt-b"));
+  await waitFor(() => expect(hook.result.current.catalog.selectedWorkspace).toBeNull());
   expect(fake.call).toHaveBeenCalledWith("model.update", {
     settings: { model: "new-model", apiProtocol: "responses", reasoningEffort: "low", subagentModel: "child", subagentReasoningEffort: "medium" },
   });
@@ -744,7 +744,7 @@ it("opens desktop observations on remote clients without launching a separate if
   } finally { cleanup(); vi.unstubAllGlobals(); }
 }, 20_000);
 
-it("adopts a default-project draft browser before its first task can request that page", async () => {
+it("clears a project browser draft when starting a blank conversation", async () => {
   fake.mode = "local";
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   const original = fake.call.getMockImplementation()!;
@@ -783,18 +783,12 @@ it("adopts a default-project draft browser before its first task can request tha
     act(() => window.dispatchEvent(new CustomEvent("miniq:open-browser", { detail: { url: "https://form.test/unsaved" } })));
     await screen.findByTitle("网页预览");
     await waitFor(() => expect(screen.getByRole("button", { name: "刷新" }).hasAttribute("disabled")).toBe(false));
-    const page = screen.getByTitle("网页预览");
     // Selecting an existing conversation must not adopt unrelated draft pages.
     await act(async () => { await app.actions.openSession("a"); });
     expect(screen.queryByRole("complementary", { name: "网页浏览器" })).toBeNull();
     act(() => app.actions.newChat());
-    await waitFor(() => expect(app.sessionModel.ready).toBe(true));
-    expect(screen.getByTitle("网页预览")).toBe(page);
-    await act(async () => { expect(await app.actions.startTask("请查看已经打开的表单")).toBe(true); });
-    expect(resolvedTabs?.result.tabs[0].url).toBe("https://form.test/unsaved");
-    expect(app.catalog.currentSessionId).toBe("created");
-    expect(screen.getByTitle("网页预览")).toBe(page);
-    expect(screen.getByRole("complementary", { name: "网页浏览器" })).toBeTruthy();
+    await waitFor(() => expect(app.catalog.selectedWorkspace).toBeNull());
+    expect(screen.queryByTitle("网页预览")).toBeNull();
     act(() => app.actions.newChat());
     expect(screen.queryByRole("complementary", { name: "网页浏览器" })).toBeNull();
   } finally {

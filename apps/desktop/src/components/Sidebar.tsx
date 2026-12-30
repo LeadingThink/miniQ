@@ -237,14 +237,24 @@ export function Sidebar(props: SidebarProps) {
       </button>}
       </div>
 
-      {props.workspaces.length > 0 && <SidebarFilters query={query} filter={filter} counts={counts}
-        workspaceCount={navigation.groups.length} onQuery={setQuery} onFilter={setFilter}
-        showQuery={!mobile} onMarkAllRead={props.onMarkAllRead} onCollapseAll={() => {
-          setQuery(""); setFilter("all"); setCollapseAllVersion((value) => value + 1);
-        }} />}
       <div ref={scrollRef} className="sidebar-scroll" role="navigation" aria-label="项目与会话" onKeyDown={handleSidebarNavigation}>
         <div ref={contentRef}>
         <SidebarAttention sessions={props.sessions} unreadSessionIds={props.unreadSessionIds} currentSessionId={props.currentSessionId} workspaceLabels={workspaceLabels} onSelectSession={props.onSelectSession} onClose={props.onClose} />
+        {navigation.recent.length > 0 && (
+          <section className="sidebar-recent-group" aria-label="最近">
+            <div className="sidebar-section sidebar-section-heading">
+              <span className="sidebar-section-title">最近</span>
+              <span className="sidebar-section-count">({navigation.recent.length})</span>
+            </div>
+            <SidebarSessionList {...props} sessions={navigation.recent}
+              scrollRef={scrollRef} contentRef={contentRef} />
+          </section>
+        )}
+        {(props.workspaces.length > 0 || navigation.recent.length > 0) && <SidebarFilters query={query} filter={filter} counts={counts}
+          workspaceCount={navigation.groups.length} onQuery={setQuery} onFilter={setFilter}
+          showQuery={!mobile} onMarkAllRead={props.onMarkAllRead} onCollapseAll={() => {
+            setQuery(""); setFilter("all"); setCollapseAllVersion((value) => value + 1);
+          }} />}
         {showHostHeadings && props.hostGroups?.filter((host) => !navigation.groups.some(({ workspace }) => host.workspaceIds.includes(workspace.id))).map((host) => <HostHeading key={host.key} host={host} />)}
         {navigation.groups.map(({ workspace, sessions }, index) => (
           <Fragment key={workspace.id}>
@@ -279,7 +289,7 @@ export function Sidebar(props: SidebarProps) {
           />
           </Fragment>
         ))}
-        {props.workspaces.length === 0 && (!props.hostGroups?.length || props.hostGroups.every((host) => host.catalogStatus === "ready" && !host.catalogError && !host.error && host.state === "connected")) && (
+        {props.workspaces.length === 0 && navigation.recent.length === 0 && (!props.hostGroups?.length || props.hostGroups.every((host) => host.catalogStatus === "ready" && !host.catalogError && !host.error && host.state === "connected")) && (
           <EmptyState
             compact
             className="sidebar-empty"

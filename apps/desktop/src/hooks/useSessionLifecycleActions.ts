@@ -56,6 +56,7 @@ export function useSessionLifecycleActions(
   const {
     refreshSessions,
     setSelectedWorkspaceId,
+    setBlankDraft,
     setCurrentSessionId,
   } = catalog;
   const { setPage } = navigation;
@@ -154,6 +155,7 @@ export function useSessionLifecycleActions(
     async (workspaceId: string) => {
       const session = await client.call<Session>("session.create", { workspaceId });
       await refreshSessions();
+      setBlankDraft(false);
       setSelectedWorkspaceId(workspaceId);
       setCurrentSessionId(session.id);
       setPage(null);
@@ -161,7 +163,7 @@ export function useSessionLifecycleActions(
       failLoad(session.id);
       return session;
     },
-    [client, refreshSessions, reset, failLoad, setCurrentSessionId, setPage, setSelectedWorkspaceId],
+    [client, refreshSessions, reset, failLoad, setBlankDraft, setCurrentSessionId, setPage, setSelectedWorkspaceId],
   );
 
   const openSession = useCallback(
@@ -203,7 +205,8 @@ export function useSessionLifecycleActions(
       }
       if (request.signal.aborted || epoch !== catalog.navigationEpoch.current) return;
       if (markSeen) markSessionSeen(sessionId);
-      setSelectedWorkspaceId(result.session.workspaceId);
+      setBlankDraft(!result.session.workspaceId);
+      setSelectedWorkspaceId(result.session.workspaceId || null);
       setPage(null);
       load(sessionId, {
         lastTurn: result.lastTurn ?? null,
@@ -271,7 +274,7 @@ export function useSessionLifecycleActions(
         return false;
       }
     },
-    [catalog.currentSessionId, client, failLoad, openSession, refreshSessions, reset, setCurrentSessionId, setPage, setSelectedWorkspaceId, setSessionError],
+    [catalog.currentSessionId, client, failLoad, openSession, refreshSessions, reset, setBlankDraft, setCurrentSessionId, setPage, setSelectedWorkspaceId, setSessionError],
   );
 
   const syncSession = useCallback(async (sessionId: string) => {

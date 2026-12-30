@@ -45,6 +45,7 @@ function setup(mode: "local" | "remote" = "local", initialActive = true, statefu
     currentWorkspace: null,
     currentWorkspacePaths: [],
     setSelectedWorkspaceId: vi.fn(),
+    setBlankDraft: vi.fn(),
     setCurrentSessionId: vi.fn(),
     refreshSessions: vi.fn().mockResolvedValue(undefined),
     refreshWorkspaces: vi.fn().mockResolvedValue(undefined),

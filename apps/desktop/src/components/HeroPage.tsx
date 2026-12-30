@@ -79,7 +79,7 @@ export function HeroPage({
           placeholder={
             selectedWorkspace
               ? "描述你的目标，例如：整理这份资料并生成周报"
-              : "先选择一个项目，再描述你的目标"
+              : "描述你的目标，例如：整理这份资料并生成周报（可稍后选择项目）"
           }
           chipSlot={
             <ProjectPicker

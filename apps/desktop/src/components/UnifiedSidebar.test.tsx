@@ -8,10 +8,29 @@ import type { MiniqAppController } from "../hooks/useMiniqApp";
 import type { SidebarHostGroup } from "./Sidebar";
 
 vi.mock("../desktopHost", () => ({ useDesktopHost: vi.fn() }));
-vi.mock("./AppSidebar", () => ({ AppSidebar: ({ hostGroups }: { hostGroups: SidebarHostGroup[] }) => <>
-  {hostGroups.map((host) => <button key={host.key} onClick={host.onRetry}>{host.label}: {host.catalogStatus} {host.catalogError}</button>)}
-</> }));
+const captured = vi.hoisted<{ app?: { catalog: { sessions: Array<{ workspaceId: string }> } } }>(() => ({}));
+vi.mock("./AppSidebar", () => {
+  return {
+    AppSidebar: ({ app, hostGroups }: { app: { catalog: { sessions: Array<{ workspaceId: string }> } }, hostGroups: SidebarHostGroup[] }) => {
+      captured.app = app;
+      return <>
+        {hostGroups.map((host) => <button key={host.key} onClick={host.onRetry}>{host.label}: {host.catalogStatus} {host.catalogError}</button>)}
+      </>;
+    },
+  };
+});
 afterEach(cleanup);
+
+it("keeps no-project sessions in the empty workspace scope", () => {
+  const session = { id: "session", workspaceId: "", title: "最近", status: "idle" };
+  vi.mocked(useDesktopHost).mockReturnValue({
+    catalogs: { [hostKey(null)]: { ...emptyCatalog(null, "本机"), catalogStatus: "ready", workspaces: [], sessions: [session] } },
+    root: { mode: "local" }, host: null,
+  } as unknown as NonNullable<ReturnType<typeof useDesktopHost>>);
+  const app = { catalog: {}, navigation: {}, actions: {}, client: {} } as unknown as MiniqAppController;
+  render(<UnifiedSidebar app={app} />);
+  expect(captured.app?.catalog.sessions[0]?.workspaceId).toBe("");
+});
 
 it("passes catalog failure state through and catches a rejected project retry for the correct host", async () => {
   const cause = new Error("retry failed");

@@ -216,6 +216,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0038_reply_usage_index",
         include_str!("../../../migrations/0038_reply_usage_index.sql"),
     ),
+    (
+        "0039_recent_sessions",
+        include_str!("../../../migrations/0039_recent_sessions.sql"),
+    ),
 ];
 
 #[cfg(test)]

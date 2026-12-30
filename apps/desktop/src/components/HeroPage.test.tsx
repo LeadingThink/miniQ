@@ -134,10 +134,10 @@ it("lets a sample be edited and sends only after explicit submission", async () 
   );
 });
 
-it("keeps draft examples usable while project selection blocks sending", () => {
+it("keeps draft examples usable without a project", () => {
   const app = fixture(false);
   render(
-    <HeroPage app={app} slashCommands={[]} sendBlockedReason="请先选择项目" />,
+    <HeroPage app={app} slashCommands={[]} />,
   );
   expect(
     screen.getByRole("heading", { name: "今天想完成什么？" }),
@@ -150,6 +150,5 @@ it("keeps draft examples usable while project selection blocks sending", () => {
   expect(
     screen.getByRole<HTMLButtonElement>("button", { name: "发送消息" })
       .disabled,
-  ).toBe(true);
-  expect(app.actions.startTask).not.toHaveBeenCalled();
+  ).toBe(false);
 });

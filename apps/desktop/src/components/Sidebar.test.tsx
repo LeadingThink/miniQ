@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import type { Session, Workspace } from "../types";
 import { Sidebar } from "./Sidebar";
+import { sidebarGroups } from "./SidebarNavigation";
 import { mockVirtualListLayout } from "../test/virtualListLayout";
 
 const noop = () => undefined;
@@ -33,6 +34,27 @@ beforeEach(() => window.localStorage.clear());
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("Sidebar", () => {
+  it("puts sessions without a workspace in 最近", () => {
+    const workspace = { id: "project", path: "/project", additionalPaths: [], name: "项目", createdAt: "", updatedAt: "" };
+    const recent = { id: "recent", workspaceId: "", workingDirectory: "", title: "随手记", status: "idle" as const, pinned: false, archived: false, createdAt: "", updatedAt: "" };
+    const projectSession = { ...recent, id: "project-session", workspaceId: workspace.id, title: "项目会话" };
+    const result = sidebarGroups([workspace], [recent, projectSession], new Set(), "", "all");
+
+    expect(result.recent.map((session) => session.id)).toEqual(["recent"]);
+    expect(result.groups).toHaveLength(1);
+    expect(result.groups[0]?.sessions.map((session) => session.id)).toEqual(["project-session"]);
+  });
+  it("renders 最近 before the workspace project section", () => {
+    const recent = { ...session, id: "recent", workspaceId: "", workingDirectory: "", title: "随手记" };
+    render(<Sidebar {...sidebarProps({ sessions: [recent, session] })} />);
+
+    const recentHeading = screen.getByText("最近");
+    const groupHeading = screen.getByText("工作区与项目");
+    const recentSession = screen.getByRole("button", { name: "随手记，执行中" });
+    expect(recentHeading.compareDocumentPosition(groupHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(recentSession.compareDocumentPosition(groupHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("工作区与项目")).not.toBeNull();
+  });
   it("starts with navigation on desktop and keeps the mobile drawer header", () => {
     const media = Object.assign(new EventTarget(), { matches: false });
     vi.stubGlobal("matchMedia", () => media);
@@ -230,7 +252,7 @@ describe("desktop Sidebar footer", () => {
 });
 
 describe("Sidebar navigation", () => {
-  it("shows the project count in parentheses directly after the section title", () => {
+  it("shows the project count in parentheses directly after the workspace title", () => {
     render(<Sidebar {...sidebarProps()} />);
     const title = document.querySelector(".sidebar-section-title")!;
     expect(title.textContent).toBe("工作区与项目(1)");
