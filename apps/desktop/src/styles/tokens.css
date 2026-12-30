@@ -2,8 +2,8 @@
    Modeled on the macOS HIG: a small type ramp, a 4pt grid, three corner radii,
    and one family of easing curves. Colors live in base.css / themes.css. */
 :root {
-  --interface-font-size: 15px;
-  --chrome-font-size: 15px;
+  --interface-font-size: 16px;
+  --chrome-font-size: 16px;
 
   /* 4pt spacing grid */
   --space-1: 4px;

@@ -1,11 +1,11 @@
 export const FONT_SIZE_STORAGE_KEY = "miniq.appearance.fontSize";
 export const FONT_SIZE_VERSION_STORAGE_KEY = "miniq.appearance.fontSizeVersion";
-export const FONT_SIZE_VERSION = 2;
+export const FONT_SIZE_VERSION = 3;
 
 export const FONT_SIZE_LIMITS = {
   min: 11,
   max: 20,
-  default: 15,
+  default: 16,
 } as const;
 
 let current: number | undefined;

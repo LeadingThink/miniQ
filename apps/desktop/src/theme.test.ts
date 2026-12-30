@@ -123,11 +123,11 @@ describe("theme catalog", () => {
 
 describe("appearance mode", () => {
   it("uses the larger default interface font size for new users", () => {
-    expect(getFontSize()).toBe(15);
-    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("15px");
+    expect(getFontSize()).toBe(16);
+    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("16px");
     expect(localStorage.getItem(FONT_SIZE_STORAGE_KEY)).toBeNull();
     expect(bootstrapTheme()).toBe("jade");
-    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("15px");
+    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("16px");
   });
 
   it("moves existing installations up one font size before the first paint", () => {
@@ -142,6 +142,16 @@ describe("appearance mode", () => {
     expect(getFontSize()).toBe(15);
   });
 
+  it("moves the previous default size up one step for existing installations", () => {
+    localStorage.setItem(FONT_SIZE_STORAGE_KEY, "15");
+    expect(bootstrapTheme()).toBe("jade");
+    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("16px");
+    initializeFontScale();
+    expect(getFontSize()).toBe(16);
+    expect(localStorage.getItem(FONT_SIZE_STORAGE_KEY)).toBe("16");
+    expect(localStorage.getItem(FONT_SIZE_VERSION_STORAGE_KEY)).toBe(String(FONT_SIZE_VERSION));
+  });
+
   it("persists the interface font size and applies it to the root", () => {
     storeFontSize(16);
     expect(getFontSize()).toBe(16);
@@ -149,7 +159,7 @@ describe("appearance mode", () => {
     expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("16px");
     localStorage.setItem(FONT_SIZE_STORAGE_KEY, "25");
     initializeFontScale();
-    expect(getFontSize()).toBe(15);
+    expect(getFontSize()).toBe(16);
   });
 
   it("applies stored font sizes during the first paint bootstrap", () => {
