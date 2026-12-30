@@ -38,7 +38,7 @@ export function buildThemeBootstrap(): string {
     const root = document.documentElement;
     const storedSize = Number(get(${JSON.stringify(FONT_SIZE_STORAGE_KEY)}));
     const storedSizeVersion = Number(get(${JSON.stringify(FONT_SIZE_VERSION_STORAGE_KEY)}));
-    const validSize = Number.isInteger(storedSize) && storedSize >= ${FONT_SIZE_LIMITS.min} && storedSize <= ${FONT_SIZE_LIMITS.max};
+    const validSize = Number.isFinite(storedSize) && storedSize >= ${FONT_SIZE_LIMITS.min} && storedSize <= ${FONT_SIZE_LIMITS.max};
     const interfaceSize = validSize
       ? storedSizeVersion >= ${FONT_SIZE_VERSION} ? storedSize : Math.min(storedSize + 1, ${FONT_SIZE_LIMITS.max})
       : ${FONT_SIZE_LIMITS.default};

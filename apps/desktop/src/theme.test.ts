@@ -169,6 +169,19 @@ describe("appearance mode", () => {
     expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("16px");
   });
 
+  it("preserves decimal font sizes in storage and during first paint", () => {
+    localStorage.setItem(FONT_SIZE_STORAGE_KEY, "15.5");
+    localStorage.setItem(FONT_SIZE_VERSION_STORAGE_KEY, String(FONT_SIZE_VERSION));
+    expect(bootstrapTheme()).toBe("jade");
+    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("15.5px");
+    initializeFontScale();
+    expect(getFontSize()).toBe(15.5);
+    expect(localStorage.getItem(FONT_SIZE_STORAGE_KEY)).toBe("15.5");
+    storeFontSize(16.5);
+    expect(document.documentElement.style.getPropertyValue("--interface-font-size")).toBe("16.5px");
+    expect(localStorage.getItem(FONT_SIZE_STORAGE_KEY)).toBe("16.5");
+  });
+
   it("follows the system for new users, including the first paint", () => {
     localStorage.clear();
     stubSystem(true);

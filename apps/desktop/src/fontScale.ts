@@ -14,7 +14,7 @@ const listeners = new Set<() => void>();
 function readStoredSize(): number {
   try {
     const value = Number(window.localStorage.getItem(FONT_SIZE_STORAGE_KEY));
-    if (!Number.isInteger(value) || value < FONT_SIZE_LIMITS.min || value > FONT_SIZE_LIMITS.max) {
+    if (!Number.isFinite(value) || value < FONT_SIZE_LIMITS.min || value > FONT_SIZE_LIMITS.max) {
       return FONT_SIZE_LIMITS.default;
     }
     const version = Number(window.localStorage.getItem(FONT_SIZE_VERSION_STORAGE_KEY));
@@ -60,7 +60,7 @@ export function initializeFontScale() {
 }
 
 export function storeFontSize(value: number) {
-  if (!Number.isInteger(value) || value < FONT_SIZE_LIMITS.min || value > FONT_SIZE_LIMITS.max) return;
+  if (!Number.isFinite(value) || value < FONT_SIZE_LIMITS.min || value > FONT_SIZE_LIMITS.max) return;
   current = value;
   persist(current);
   apply(current);

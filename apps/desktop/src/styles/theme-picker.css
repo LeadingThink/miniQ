@@ -102,7 +102,7 @@
 .font-size-input { display: inline-flex; align-items: center; flex: none; gap: 6px; color: var(--text-dim); }
 .settings-panel .font-size-input input,
 .font-size-input input {
-  width: 64px;
+  width: 96px;
   min-height: 32px;
   box-sizing: border-box;
   padding: 6px 8px;
