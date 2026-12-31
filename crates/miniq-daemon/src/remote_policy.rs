@@ -197,6 +197,7 @@ pub fn level(method: &str) -> Option<RemoteLevel> {
         | "model.update"
         | "workspace.modelUpdate"
         | "agent.message"
+        | "agent.sendMessage"
         | "agent.stop"
         | "checkpoint.rollback"
         | "voice.transcribe"

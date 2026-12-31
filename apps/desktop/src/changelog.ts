@@ -10,6 +10,15 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: "0.1.305",
+    date: "2026-12-31",
+    items: [
+      "重新设计提问卡片，问题和操作选项更清楚、更好点选",
+      "子任务现在可以像普通会话一样打开和查看，处理过程更直观",
+      "修复部分会话未读提示和浏览器媒体切换问题",
+    ],
+  },
+  {
     version: "0.1.304",
     date: "2026-12-31",
     items: [
