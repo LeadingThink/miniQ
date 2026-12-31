@@ -10,7 +10,9 @@ export interface SessionGoalBarProps {
   onPauseTurn: () => void | Promise<void>;
   onResumeTurn: () => void | Promise<void>;
   onCancelTurn: () => void | Promise<void>;
+  onContinueGoal?: () => boolean | void | Promise<boolean | void>;
   onError: (message: string) => void;
+  busy?: boolean;
   /** Newest user message time. A finished goal stops showing once a later turn starts. */
   latestUserMessageAt?: string;
 }
@@ -106,7 +108,7 @@ export function SessionGoalBar(props: SessionGoalBarProps) {
 
   const statusLabel =
     currentGoal.status === "active"
-      ? "执行中"
+      ? props.busy === false ? "等待继续" : "执行中"
       : currentGoal.status === "paused"
         ? "已暂停"
         : currentGoal.status === "cancelled"
@@ -123,7 +125,7 @@ export function SessionGoalBar(props: SessionGoalBarProps) {
         </div>
         {(currentGoal.status === "active" || currentGoal.status === "paused") && (
           <div className="session-goal-actions">
-            {currentGoal.status === "active" ? (
+            {currentGoal.status === "active" && props.busy !== false ? (
               <button
                 type="button"
                 className="ghost"
@@ -139,7 +141,10 @@ export function SessionGoalBar(props: SessionGoalBarProps) {
                 type="button"
                 className="ghost"
                 disabled={!props.client || !props.sessionId || pendingAction?.sessionId === props.sessionId}
-                onClick={() => void changeGoalState("resume")}
+                onClick={() => {
+                  if (currentGoal.status === "paused") void changeGoalState("resume");
+                  else void props.onContinueGoal?.();
+                }}
                 title="继续目标"
               >
                 <Play size={14} aria-hidden="true" />

@@ -394,6 +394,8 @@ function SessionPage({
         onPauseTurn={app.actions.pauseTurn}
         onResumeTurn={app.actions.resumeTurn}
         onCancelTurn={app.actions.cancelTurn}
+        onContinueGoal={async () => app.actions.sendMessage("继续完成当前目标。")}
+        busy={!!app.busy}
         onError={app.setError}
         latestUserMessageAt={
           [...app.feed.messages]

@@ -143,6 +143,26 @@ it("stops the active turn before cancelling a goal", async () => {
   expect(screen.queryByRole("button", { name: "取消" })).toBeNull();
 });
 
+it("shows an idle active goal as waiting and can continue it", async () => {
+  const onContinueGoal = vi.fn().mockResolvedValue(true);
+  render(
+    <SessionGoalBar
+      client={{ call: vi.fn() } as unknown as RpcClient}
+      sessionId="session-1"
+      goal={savedGoal}
+      busy={false}
+      onPauseTurn={vi.fn()}
+      onResumeTurn={vi.fn()}
+      onCancelTurn={vi.fn()}
+      onContinueGoal={onContinueGoal}
+      onError={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("等待继续")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "继续" }));
+  expect(onContinueGoal).toHaveBeenCalledOnce();
+});
+
 it("drops a finished goal once a later turn starts, but keeps active goals", () => {
   const base = { sessionId: "session-1", goal: "Frontend 新增前沿论坛", tokenBudget: null, usedTokens: 0, usedTimeMs: 0,
     createdAt: "2026-10-10T10:00:00Z", updatedAt: "2026-10-10T10:10:00Z" };
