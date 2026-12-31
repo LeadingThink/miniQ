@@ -68,6 +68,27 @@ it.each(platforms)("previews only the final reply image within the session scope
   }
 });
 
+it.each(platforms)("previews a generated image for a no-workspace session on %s", async (_platform, tauri, remote) => {
+  native.enabled = tauri;
+  const client = { mode: remote ? "remote" : "local" } as RpcClient;
+  const path = remote ? "/remote/output/image.png" : "C:\\output\\image.png";
+  render(<SessionFileAccess client={client} sessionId="recent-session" workspacePath="">
+    <ArtifactDelivery
+      artifact={{ id: "image", sessionId: "recent-session", path, kind: "image", title: "最近生成图片", createdAt: "2026-12-15" }}
+      workspacePath=""
+      onOpenFile={() => {}}
+      onError={() => {}}
+    />
+  </SessionFileAccess>);
+
+  expect(await screen.findByRole("img", { name: "最近生成图片" })).toBeTruthy();
+  if (remote) {
+    expect(readRemoteFile).toHaveBeenCalledWith(path, expect.objectContaining({ client, sessionId: "recent-session", download: true }));
+  } else {
+    expect(native.invoke).toHaveBeenCalledWith("read_local_file_preview", { path, workspacePath: "" });
+  }
+});
+
 it.each(platforms)("preserves image read permissions and file actions on %s", async (_platform, tauri, remote, workspacePath, path) => {
   // Verify IPC/RPC boundaries; these fixtures do not emulate native engines.
   native.enabled = tauri;

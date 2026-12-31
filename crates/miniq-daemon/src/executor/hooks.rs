@@ -57,11 +57,12 @@ pub(super) fn after_success(
             let path = output.get("path").and_then(Value::as_str).unwrap_or("");
             let kind = output.get("kind").and_then(Value::as_str).unwrap_or("");
             let title = output.get("title").and_then(Value::as_str).unwrap_or(path);
+            let path = artifact_path(executor, path);
             if let Ok(artifact) =
                 executor
                     .state
                     .store
-                    .create_artifact(&executor.session_id, path, kind, title)
+                    .create_artifact(&executor.session_id, &path, kind, title)
             {
                 executor.state.emit(Event::ArtifactCreated {
                     session_id: executor.session_id.clone(),
@@ -101,17 +102,41 @@ pub(super) fn after_success(
 }
 
 fn register_media_artifact(executor: &SessionToolExecutor, path: &str, kind: &str, title: &str) {
+    let path = artifact_path(executor, path);
     if let Ok(artifact) =
         executor
             .state
             .store
-            .create_artifact(&executor.session_id, path, kind, title)
+            .create_artifact(&executor.session_id, &path, kind, title)
     {
         executor.state.emit(Event::ArtifactCreated {
             session_id: executor.session_id.clone(),
             artifact,
         });
     }
+}
+
+/// Persist a native path so clients without a workspace root can still request
+/// the generated file. Relative media paths are resolved against the executor's
+/// effective working directory, or the daemon process directory for a recent
+/// session whose working directory is intentionally empty.
+fn artifact_path(executor: &SessionToolExecutor, path: &str) -> String {
+    let requested = std::path::Path::new(path);
+    if requested.is_absolute() {
+        return path.to_owned();
+    }
+    let requested = requested
+        .strip_prefix(std::path::Path::new(".miniq/media"))
+        .unwrap_or(requested);
+    let base = executor
+        .ctx
+        .media_root
+        .clone()
+        .or_else(|| {
+            (!executor.ctx.workspace.as_os_str().is_empty()).then(|| executor.ctx.workspace.clone())
+        })
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+    base.join(requested).to_string_lossy().into_owned()
 }
 
 fn publish_plan(
@@ -209,5 +234,30 @@ mod tests {
                 directory.path().join("two.mp3").to_str().unwrap()
             ]
         );
+    }
+
+    #[test]
+    fn recent_session_artifacts_get_an_absolute_path() {
+        let directory = tempdir().unwrap();
+        let store = miniq_memory::Store::open_in_memory().unwrap();
+        let workspace = store.create_workspace("", "最近").unwrap();
+        let session = store.create_session(&workspace.id, "recent").unwrap();
+        let state = crate::state::AppState::new(
+            store,
+            "token".into(),
+            Arc::new(MockProvider::new(Vec::new())),
+        );
+        let router = state.router.clone();
+        let executor = SessionToolExecutor {
+            state,
+            session_id: session.id.clone(),
+            router,
+            ctx: ToolContext::new(directory.path().to_path_buf()),
+            cancel: CancellationToken::new(),
+            permission_policy: super::super::PermissionPolicy::Inherit,
+            review_plan: Default::default(),
+        };
+        let path = artifact_path(&executor, ".miniq/media/image.png");
+        assert_eq!(path, directory.path().join("image.png").to_string_lossy());
     }
 }

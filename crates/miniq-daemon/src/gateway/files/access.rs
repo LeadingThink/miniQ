@@ -102,7 +102,14 @@ pub(crate) async fn dispatch(
 
 fn request(state: &AppState, input: FileInput, actor: &str) -> Result<Value, RpcError> {
     let scope = scope(state, &input.session_id)?;
-    let requested = Path::new(&scope.cwd).join(&input.path);
+    let normalized = super::normalize_windows_path(&input.path);
+    let requested_path = super::resolve_media_artifact_path(state, Path::new(&normalized))
+        .unwrap_or_else(|| PathBuf::from(&normalized));
+    let requested = if requested_path.is_absolute() {
+        requested_path
+    } else {
+        Path::new(&scope.cwd).join(requested_path)
+    };
     let network_path = requested.components().any(|part| matches!(part,
         Component::Prefix(prefix) if !matches!(prefix.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))
     )) || (!cfg!(windows) && input.path.starts_with("\\\\")) || input.path.starts_with("//");

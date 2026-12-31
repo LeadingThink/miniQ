@@ -148,6 +148,44 @@ async fn rpc_uses_persisted_session_roots_and_rejects_injected_authority() {
     }
 }
 
+#[tokio::test]
+async fn recent_session_can_preview_registered_artifact_without_workspace_root() {
+    let directory = tempfile::tempdir().unwrap();
+    let artifact = directory.path().join("generated.png");
+    let neighbor = directory.path().join("neighbor.png");
+    std::fs::write(&artifact, b"generated").unwrap();
+    std::fs::write(&neighbor, b"neighbor").unwrap();
+    let store = miniq_memory::Store::open_in_memory().unwrap();
+    let workspace = store.create_workspace("", "最近").unwrap();
+    let session = store.create_session(&workspace.id, "recent").unwrap();
+    let title = "生成图片";
+    store
+        .create_artifact(&session.id, artifact.to_str().unwrap(), "image", title)
+        .unwrap();
+    assert!(store
+        .session_has_artifact(&session.id, artifact.to_str().unwrap())
+        .unwrap());
+    let state = AppState::new(
+        store,
+        "test".into(),
+        std::sync::Arc::new(miniq_models::mock::MockProvider::new(vec![])),
+    );
+
+    let info = describe(
+        &state,
+        Some(json!({"sessionId":session.id,"path":artifact})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(info["kind"], "image");
+    assert!(describe(
+        &state,
+        Some(json!({"sessionId":session.id,"path":neighbor}))
+    )
+    .await
+    .is_err());
+}
+
 pub(super) fn attachment_state(project: &Path) -> (AppState, String, String) {
     let store = miniq_memory::Store::open_in_memory().unwrap();
     let workspace = store

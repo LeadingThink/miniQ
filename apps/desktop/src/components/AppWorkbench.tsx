@@ -292,7 +292,7 @@ export function AppWorkbench({
             <div className="workbench-files-main">
             {active === "files" &&
               app.preview.state.open &&
-              app.catalog.currentWorkspace && (
+              (app.catalog.currentSessionId || app.catalog.currentWorkspace) && (
                 <Suspense fallback={<div role="status">正在加载预览…</div>}>
                   <FilePreviewPanel
                     key={app.catalog.currentSessionId}
@@ -307,7 +307,8 @@ export function AppWorkbench({
                     canReopenClosedTab={app.preview.canReopenClosedTab}
                     workspacePath={
                       app.catalog.currentSession?.workingDirectory ??
-                      app.catalog.currentWorkspace.path
+                      app.catalog.currentWorkspace?.path ??
+                      ""
                     }
                     workspacePaths={app.catalog.currentWorkspacePaths}
                     onClose={workbench.close}

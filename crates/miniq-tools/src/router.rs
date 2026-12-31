@@ -103,6 +103,8 @@ pub struct ToolContext {
     pub task_scope: String,
     /// Host-owned screenshot storage, outside the model's workspace.
     pub observation_dir: PathBuf,
+    /// Stable host-owned media storage for sessions without a workspace.
+    pub media_root: Option<PathBuf>,
     pub cancellation: tokio_util::sync::CancellationToken,
     pub media: Option<MediaConfig>,
     /// Optional host bridge for provider media references.
@@ -132,6 +134,7 @@ impl ToolContext {
             task_scope: uuid::Uuid::new_v4().to_string(),
             observation_dir: std::env::temp_dir()
                 .join(format!("miniq-observations-{}", uuid::Uuid::new_v4())),
+            media_root: None,
             cancellation: tokio_util::sync::CancellationToken::new(),
             media: None,
             provider_media_uploader: None,
@@ -188,6 +191,11 @@ impl ToolContext {
 
     pub fn with_observations(mut self, directory: PathBuf) -> Self {
         self.observation_dir = directory;
+        self
+    }
+
+    pub fn with_media_root(mut self, directory: Option<PathBuf>) -> Self {
+        self.media_root = directory;
         self
     }
 

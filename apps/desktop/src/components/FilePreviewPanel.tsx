@@ -168,7 +168,15 @@ function PreviewPanelContent({
   const viewCache = usePreviewCache();
   const target = preview.target;
   const path = preview.resolvedPath ?? target?.path ?? "";
-  const missingLocalFile = preview.error?.includes("无法访问文件") ?? false;
+  const hasPreviewPayload = Boolean(
+    preview.content !== null ||
+    preview.dataBase64 ||
+    preview.blob ||
+    preview.remoteSource ||
+    preview.localVideoUrl,
+  );
+  const visiblePreviewError = preview.loading || hasPreviewPayload ? null : preview.error;
+  const missingLocalFile = visiblePreviewError?.includes("无法访问文件") ?? false;
   const canAuthorizeTarget = Boolean(
     target && onAuthorizeFile && !preview.loading && !preview.authorization &&
     (remote ? preview.canAuthorize : missingLocalFile),
@@ -669,12 +677,12 @@ function PreviewPanelContent({
           {goToLine.error && <small role="alert">{goToLine.error}</small>}
         </form>
       )}
-      {(preview.error || actionError || renderError) && (
+      {(visiblePreviewError || actionError || renderError) && (
         <div className="review-error preview-error" role="alert">
           <span>
             {missingLocalFile
               ? `未找到文件：${path}`
-              : `无法打开：${preview.error ?? actionError ?? renderError}`}
+              : `无法打开：${visiblePreviewError ?? actionError ?? renderError}`}
           </span>
           {canAuthorizeTarget && target && onAuthorizeFile && (
             <button
@@ -686,12 +694,12 @@ function PreviewPanelContent({
               {remote ? "允许并打开" : "选择并打开"}
             </button>
           )}
-          {(renderError || preview.error) && (
+          {(renderError || visiblePreviewError) && (
             <button
               type="button"
               className="ghost"
               onClick={() => {
-                if (preview.error) onRetry();
+                if (visiblePreviewError) onRetry();
                 else {
                   setRenderError(null);
                   setRenderAttempt((value) => value + 1);
@@ -699,7 +707,7 @@ function PreviewPanelContent({
               }}
             >
               <RotateCcw size={13} />
-              {preview.error ? "重新读取" : "重试渲染"}
+              {visiblePreviewError ? "重新读取" : "重试渲染"}
             </button>
           )}
         </div>

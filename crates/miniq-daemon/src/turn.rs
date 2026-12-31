@@ -580,6 +580,9 @@ async fn execute_turn(
         session_id: session_id.to_string(),
         router: state.router.clone(),
         ctx: miniq_tools::ToolContext::new(workspace_path)
+            .with_media_root(
+                (session.working_directory.is_empty()).then(|| state.media_dir.clone()),
+            )
             .with_provider_media_uploader(config.as_ref().and_then(|config| {
                 crate::provider_media::for_media(&state.media_config_for(config), cancel.clone())
             }))

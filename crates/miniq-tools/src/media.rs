@@ -189,9 +189,9 @@ async fn response_json(response: reqwest::Response) -> Result<Value, ToolError> 
 
 fn media_dir(ctx: &ToolContext) -> Result<PathBuf, ToolError> {
     let dir = ctx
-        .workspace
-        .join(".miniq")
-        .join("media")
+        .media_root
+        .clone()
+        .unwrap_or_else(|| ctx.workspace.join(".miniq").join("media"))
         .join(&ctx.task_scope);
     std::fs::create_dir_all(&dir)
         .map_err(|e| ToolError::ExecutionFailed(format!("create media directory: {e}")))?;

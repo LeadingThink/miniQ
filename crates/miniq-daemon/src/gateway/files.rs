@@ -259,8 +259,15 @@ fn opened_session_file(
     requested: &str,
     allow_grant: bool,
 ) -> Result<(PathBuf, File), String> {
-    let path = dunce::canonicalize(Path::new(&scope.cwd).join(requested))
-        .map_err(|error| format!("无法访问文件 {requested}: {error}"))?;
+    let requested = normalize_windows_path(requested);
+    let requested_path = resolve_media_artifact_path(state, Path::new(&requested))
+        .unwrap_or_else(|| Path::new(&requested).to_path_buf());
+    let path = dunce::canonicalize(if requested_path.is_absolute() {
+        requested_path
+    } else {
+        Path::new(&scope.cwd).join(requested_path)
+    })
+    .map_err(|error| format!("无法访问文件 {requested}: {error}"))?;
     if is_staging_file(&path) {
         return Err("incomplete transfers are not available".into());
     }
@@ -290,10 +297,85 @@ fn opened_session_file(
     {
         return Ok((path, file));
     }
+    let artifact_authorized = state
+        .store
+        .list_artifacts(session_id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|artifact| !artifact.path.is_empty())
+        .any(|artifact| {
+            let normalized = normalize_windows_path(&artifact.path);
+            let artifact_path = Path::new(&normalized);
+            let media_candidate = resolve_media_artifact_path(state, artifact_path);
+            let workspace_candidate = (!artifact_path.is_absolute() && !scope.cwd.is_empty())
+                .then(|| PathBuf::from(&scope.cwd).join(artifact_path));
+            let artifact_path = [media_candidate.clone(), workspace_candidate.clone()]
+                .into_iter()
+                .flatten()
+                .find(|candidate| candidate.is_file())
+                .or(media_candidate)
+                .or(workspace_candidate)
+                .unwrap_or_else(|| artifact_path.to_path_buf());
+            dunce::canonicalize(artifact_path)
+                .map(|candidate| candidate == path)
+                .unwrap_or(false)
+        });
+    if artifact_authorized {
+        return Ok((path, file));
+    }
     if allow_grant && access::allowed(state, session_id, &path, &file)? {
         return Ok((path, file));
     }
     Err(format!("拒绝打开当前会话未授权的文件: {}", path.display()))
+}
+
+/// Resolve media artifacts created before the stable runtime media root was
+/// restored. The database may contain either `.miniq/media/<scope>/...` or an
+/// absolute `<data-dir>/media/<scope>/...` path from the previous migration.
+pub(crate) fn resolve_media_artifact_path(state: &AppState, path: &Path) -> Option<PathBuf> {
+    resolve_media_artifact_entry_path(state, path, None)
+}
+
+pub(crate) fn resolve_media_artifact_entry_path(
+    state: &AppState,
+    path: &Path,
+    title: Option<&str>,
+) -> Option<PathBuf> {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    let relative = normalized
+        .split_once("/.miniq/media/")
+        .map(|(_, suffix)| PathBuf::from(suffix))
+        .or_else(|| normalized.strip_prefix(".miniq/media/").map(PathBuf::from))
+        .or_else(|| {
+            let legacy_root = state.media_dir.parent()?.parent()?.parent()?.join("media");
+            path.strip_prefix(legacy_root).ok().map(Path::to_path_buf)
+        })?;
+    let candidate = state.media_dir.join(relative);
+    if candidate.is_file() {
+        return Some(candidate);
+    }
+    let title = title?.trim();
+    if title.is_empty() {
+        return None;
+    }
+    let named = candidate.join(title);
+    named.is_file().then_some(named)
+}
+
+pub(crate) fn normalize_windows_path(path: &str) -> String {
+    if let Some(path) = path.strip_prefix("//?/UNC/") {
+        return format!("\\\\{}", path.replace('/', "\\"));
+    }
+    if let Some(path) = path.strip_prefix("\\\\?\\UNC\\") {
+        return format!("\\\\{path}");
+    }
+    if let Some(path) = path.strip_prefix("//?/") {
+        return path.to_owned();
+    }
+    if let Some(path) = path.strip_prefix("\\\\?\\") {
+        return path.to_owned();
+    }
+    path.to_owned()
 }
 
 fn is_staging_file(path: &Path) -> bool {

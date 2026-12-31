@@ -100,6 +100,29 @@ impl Store {
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
     }
 
+    pub fn session_has_artifact(&self, session_id: &str, path: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let stored: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM artifacts WHERE session_id = ?1 AND path = ?2)",
+            params![session_id, path],
+            |row| row.get(0),
+        )?;
+        if stored {
+            return Ok(true);
+        }
+        drop(conn);
+        let requested = std::fs::canonicalize(path).ok();
+        Ok(self
+            .list_artifacts(session_id)?
+            .into_iter()
+            .any(|artifact| {
+                std::fs::canonicalize(&artifact.path)
+                    .ok()
+                    .zip(requested.as_ref())
+                    .is_some_and(|(candidate, requested)| candidate == *requested)
+            }))
+    }
+
     pub fn append_audit_event(
         &self,
         session_id: Option<&str>,

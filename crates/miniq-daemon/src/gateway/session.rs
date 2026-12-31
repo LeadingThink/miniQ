@@ -138,7 +138,32 @@ pub(super) fn open(state: &AppState, raw: Option<Value>) -> Result<Value, RpcErr
     let artifacts = state
         .store
         .list_artifacts(&input.session_id)
-        .map_err(store_err)?;
+        .map_err(store_err)?
+        .into_iter()
+        .map(|mut artifact| {
+            if !artifact.path.is_empty() {
+                let normalized = crate::gateway::files::normalize_windows_path(&artifact.path);
+                let relative = std::path::Path::new(&normalized);
+                let media_candidate = crate::gateway::files::resolve_media_artifact_entry_path(
+                    state,
+                    relative,
+                    Some(&artifact.title),
+                );
+                let workspace_candidate = (!relative.is_absolute()
+                    && !session.working_directory.is_empty())
+                .then(|| std::path::PathBuf::from(&session.working_directory).join(relative));
+                let resolved = [media_candidate.clone(), workspace_candidate.clone()]
+                    .into_iter()
+                    .flatten()
+                    .find(|candidate| candidate.is_file())
+                    .or(media_candidate)
+                    .or(workspace_candidate)
+                    .unwrap_or_else(|| relative.to_path_buf());
+                artifact.path = resolved.to_string_lossy().into_owned();
+            }
+            artifact
+        })
+        .collect::<Vec<_>>();
     let plan = state
         .store
         .session_plan(&input.session_id)

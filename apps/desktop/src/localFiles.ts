@@ -100,6 +100,14 @@ function decodePath(value: string) {
   }
 }
 
+function normalizeWindowsExtendedPath(value: string): string {
+  if (value.startsWith("//?/UNC/")) return `\\\\${value.slice(8).replaceAll("/", "\\")}`;
+  if (value.startsWith("\\\\?\\UNC\\")) return `\\\\${value.slice(8)}`;
+  if (value.startsWith("//?/")) return value.slice(4);
+  if (value.startsWith("\\\\?\\")) return value.slice(4);
+  return value;
+}
+
 function parseLocation(reference: string): {
   reference: string;
   line: number | null;
@@ -217,6 +225,7 @@ export function resolveWorkspacePath(
   let path = /^file:/i.test(stripped) ? fileUriPath(stripped) : decodePath(stripped);
   if (!path) return null;
   if (/^\/[A-Za-z]:[\\/]/.test(path)) path = path.slice(1);
+  path = normalizeWindowsExtendedPath(path);
   if (WINDOWS_DRIVE.test(path) || path.startsWith("/") || path.startsWith("\\\\")) {
     return path;
   }
@@ -255,6 +264,7 @@ export async function readLocalFilePreview(
   workspacePath?: string | null,
   options: FileReadOptions = {},
 ): Promise<LocalFilePreview> {
+  path = normalizeWindowsExtendedPath(path);
   if (!isTauriRuntime() || options.client?.mode === "remote") return readRemoteFile(path, options);
   const { invoke } = await import("@tauri-apps/api/core");
   if (fileTypeInfo(path).type === "video") {

@@ -159,6 +159,26 @@ it("renders an attachment preview for the selected workspace before a session ex
   expect(await screen.findByRole("button", { name: "讨论选区" })).toBeTruthy();
 });
 
+it("renders a preview for a 最近 session without a workspace", async () => {
+  const props = setup("files");
+  props.app.catalog.currentWorkspace = null;
+  props.app.catalog.currentSession = {
+    id: "session",
+    workspaceId: "",
+    workingDirectory: "",
+    title: "最近会话",
+    status: "idle",
+    pinned: false,
+    archived: false,
+    createdAt: "",
+    updatedAt: "",
+  };
+
+  render(layout(props));
+
+  expect(await screen.findByRole("button", { name: "讨论选区" })).toBeTruthy();
+});
+
 it("offers an explicit mobile return action without changing open file tabs", async () => {
   viewport = 390;
   const props = setup("files");
