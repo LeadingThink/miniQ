@@ -156,7 +156,7 @@ export function useHostCatalogs(root: RpcClient, clientFor: (host: string | null
           const completed = previous && isSessionRunning(previous.status)
             && (value.type !== "session_status_changed" || isSessionTerminal(value.status));
           if (completed && !isViewing(host, value.sessionId)) unread.add(value.sessionId);
-          const sessions = value.type === "session_status_changed"
+          const sessions: Session[] = value.type === "session_status_changed"
             ? catalog.sessions.map((session) => session.id === value.sessionId ? { ...session, status: value.status } : session)
             : value.type === "turn_completed"
               ? catalog.sessions.map((session) => session.id === value.sessionId ? { ...session, status: "idle" } : session)
