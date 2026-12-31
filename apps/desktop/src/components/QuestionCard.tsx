@@ -1,4 +1,4 @@
-import { Check, Clock3, LoaderCircle, MessageCircleQuestion, RotateCcw } from "lucide-react";
+import { Check, Clock3, LoaderCircle, MessageCircleQuestion, Pencil, RotateCcw } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
@@ -75,6 +75,7 @@ function QuestionOptions(props: {
           aria-describedby={description ? `${id}-description` : undefined}
           onChange={() => props.onSelect(option)}
         />
+        <span className="question-option-indicator" aria-hidden="true">{question.multiSelect ? "" : index + 1}</span>
         <span className="question-option-content">
           <span id={`${id}-label`} className="question-option-label"><OptionText>{option}</OptionText></span>
           {description && <span id={`${id}-description`} className="question-option-description"><OptionText>{description}</OptionText></span>}
@@ -117,25 +118,28 @@ function QuestionAnswerForm({ question, onResolve }: Pick<QuestionCardProps, "qu
   };
   return <form className="question-answer" aria-label="回答确认问题" onSubmit={(event) => void submit(event)}>
     <QuestionOptions question={question} selected={selected} onSelect={select} disabled={disabled} />
+    <div className={`question-custom-row${custom.trim() ? " active" : ""}`}>
+      <span className="question-custom-marker" aria-hidden="true"><Pencil size={13} /></span>
+      <label className="question-custom-label" htmlFor={inputId}>{question.options.length ? "补充或其他回答" : "你的回答"}</label>
+      <textarea
+        id={inputId}
+        className="question-input"
+        value={custom}
+        rows={1}
+        disabled={disabled}
+        onChange={(event) => setCustom(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.ctrlKey || event.metaKey)
+            && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }}
+      />
+    </div>
     {selected.length > 0 && <button type="button" className="question-clear" disabled={disabled} onClick={() => setSelected([])}>
       <RotateCcw size={13} aria-hidden="true" />清除选择
     </button>}
-    <label className="question-custom-label" htmlFor={inputId}>{question.options.length ? "补充或其他回答" : "你的回答"}</label>
-    <textarea
-      id={inputId}
-      className="question-input"
-      value={custom}
-      rows={3}
-      disabled={disabled}
-      onChange={(event) => setCustom(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)
-          && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
-          event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
-        }
-      }}
-    />
     {error && <div className="question-error" role="alert">回答未发送：{error}</div>}
     <div className="question-footer">
       <span className="question-submit-status" role="status">{sent ? "回答已发送" : submitting ? "正在发送回答" : ""}</span>
@@ -151,8 +155,12 @@ export function QuestionCard(props: QuestionCardProps) {
   const headingId = useId();
   return <section className="question-card" aria-labelledby={headingId}>
     <header className="question-heading">
-      <MessageCircleQuestion size={17} aria-hidden="true" />
-      <h3 id={headingId}>{props.question.header || "miniQ 想确认"}</h3>
+      <span className="question-heading-icon"><MessageCircleQuestion size={16} aria-hidden="true" /></span>
+      <div className="question-heading-copy">
+        <span className="question-eyebrow">需要你的选择</span>
+        <h3 id={headingId}>{props.question.header || "miniQ 想确认"}</h3>
+      </div>
+      <span className="question-heading-state">待回答</span>
     </header>
     <div className="question-prompt" role="region" aria-label="问题详情" tabIndex={0}>
       <Md workspacePath={props.workspacePath} onOpenFile={props.onOpenFile} onOpenUrl={props.onOpenUrl}>{props.question.prompt}</Md>
