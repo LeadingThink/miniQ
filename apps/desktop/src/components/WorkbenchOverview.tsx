@@ -23,17 +23,26 @@ export function WorkbenchOverview({
   onOpenFile,
   filesOnly = false,
   fileTreeVisible = false,
+  hasWorkspace,
   launcher,
 }: {
   app: MiniqAppController;
   onOpenFile: (target: LocalFileTarget) => void;
   filesOnly?: boolean;
   fileTreeVisible?: boolean;
+  hasWorkspace?: boolean;
   /** Entry points (files, browser, review, terminal) for the empty panel. */
   launcher?: WorkbenchLauncherActions;
 }) {
   const [query, setQuery] = useState("");
   const [browse, setBrowse] = useState(false);
+  const canBrowseProject =
+    hasWorkspace ??
+    Boolean(
+      app.catalog.currentSession?.workingDirectory ||
+        app.catalog.currentWorkspace?.path ||
+        app.catalog.currentWorkspacePaths.some(Boolean),
+    );
   const artifacts = app.feed.artifacts.filter((file) =>
     `${file.title}\n${file.path}`
       .toLocaleLowerCase()
@@ -151,7 +160,7 @@ export function WorkbenchOverview({
           从右侧文件树打开项目文件，按 ⌘P 可快速筛选。
         </p>
       )}
-      {app.catalog.currentSessionId && !fileTreeVisible && (
+      {app.catalog.currentSessionId && canBrowseProject && !fileTreeVisible && (
         <section
           className="overview-card overview-project"
           aria-label="项目目录"

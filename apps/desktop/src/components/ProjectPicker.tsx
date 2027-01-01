@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Folder, FolderOpen, Plus } from "lucide-react";
+import { Check, ChevronDown, Folder, FolderOpen, FolderX, Plus } from "lucide-react";
 import { moveMenuIndex } from "../menuNavigation";
 import type { Workspace } from "../types";
 import { Popover } from "./ui/Popover";
@@ -7,7 +7,7 @@ import { Popover } from "./ui/Popover";
 interface ProjectPickerProps {
   workspaces: Workspace[];
   selectedId: string | null;
-  onSelect: (workspaceId: string) => void;
+  onSelect: (workspaceId: string | null) => void;
   onCreateBlank: (name: string) => void;
   onOpenFolder: () => void;
 }
@@ -20,7 +20,7 @@ interface ProjectMenuProps {
   newName: string;
   activeIndex: number;
   onQueryChange: (query: string) => void;
-  onSelect: (workspaceId: string) => void;
+  onSelect: (workspaceId: string | null) => void;
   onNamingChange: (naming: boolean) => void;
   onNewNameChange: (name: string) => void;
   onActiveIndexChange: (index: number) => void;
@@ -83,7 +83,7 @@ function ProjectMenu(props: ProjectMenuProps) {
         ))}
         {props.results.length === 0 && (
           <div className="sub" style={{ padding: "6px 10px" }}>
-            没有匹配的项目
+            {props.query.trim() ? "没有匹配的项目" : "暂无项目"}
           </div>
         )}
       </div>
@@ -127,6 +127,21 @@ function ProjectMenu(props: ProjectMenuProps) {
         <div className="mode-item-label">
           <FolderOpen className="mode-icon" />
           使用现有文件夹
+        </div>
+      </button>
+      <div className="project-menu-divider" />
+      <button
+        type="button"
+        aria-pressed={props.selectedId === null}
+        className={`mode-item${props.selectedId === null ? " active" : ""}`}
+        onClick={() => props.onSelect(null)}
+      >
+        <div className="mode-item-label">
+          <FolderX className="mode-icon" size={14} strokeWidth={1.65} aria-hidden="true" />
+          <span className="project-item-name">无项目</span>
+          {props.selectedId === null && (
+            <Check className="mode-check" size={14} strokeWidth={2} aria-hidden="true" />
+          )}
         </div>
       </button>
     </>
@@ -183,8 +198,12 @@ export function ProjectPicker(props: ProjectPickerProps) {
         aria-expanded={open}
         onClick={() => (open ? closeMenu() : setOpen(true))}
       >
-        <Folder className="mode-icon" />
-        {selected ? selected.name : "选择项目"}
+        {selected ? (
+          <Folder className="mode-icon" />
+        ) : (
+          <FolderX className="mode-icon" />
+        )}
+        {selected ? selected.name : "无项目"}
         <ChevronDown className="mode-caret" />
       </button>
       <Popover

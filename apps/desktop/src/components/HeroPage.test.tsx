@@ -142,7 +142,7 @@ it("keeps draft examples usable without a project", () => {
   expect(
     screen.getByRole("heading", { name: "今天想完成什么？" }),
   ).toBeTruthy();
-  expect(screen.getByRole("button", { name: "选择项目" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "无项目" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /分析一份表格/ }));
   expect(screen.getByRole<HTMLTextAreaElement>("textbox").value).toContain(
     "CSV 或 Excel",

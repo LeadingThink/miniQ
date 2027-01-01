@@ -25,8 +25,8 @@ it("keeps project browsing available before a session has a plan or deliveries",
     client: { mode: "local", call },
     catalog: {
       currentSessionId: "session",
-      currentSession: { title: "新任务" },
-      currentWorkspacePaths: [],
+      currentSession: { title: "新任务", workingDirectory: "/project" },
+      currentWorkspacePaths: ["/project"],
     },
     feed: { artifacts: [], plan: [], nextCursor: null },
     preview: { canReopenClosedTab: false },
@@ -51,4 +51,22 @@ it("keeps project browsing available before a session has a plan or deliveries",
     sessionId: "session",
     path: "",
   });
+});
+
+it("hides project browsing for a no-workspace session", () => {
+  const call = vi.fn();
+  const app = {
+    client: { mode: "local", call },
+    catalog: {
+      currentSessionId: "recent",
+      currentSession: { title: "最近会话", workspaceId: "", workingDirectory: "" },
+      currentWorkspace: null,
+      currentWorkspacePaths: [],
+    },
+    feed: { artifacts: [], plan: [], nextCursor: null },
+    preview: { canReopenClosedTab: false },
+  } as unknown as MiniqAppController;
+  render(<WorkbenchOverview app={app} onOpenFile={vi.fn()} />);
+  expect(screen.queryByRole("button", { name: "浏览项目文件" })).toBeNull();
+  expect(call).not.toHaveBeenCalled();
 });

@@ -424,7 +424,10 @@ impl AppState {
             // daemon runtime directory. Keep that location stable so old
             // recent-session artifacts and newly generated files resolve to
             // the same real files on disk.
-            media_dir: data_dir.join("runtime").join(".miniq").join("media"),
+            media_dir: dunce::simplified(&data_dir)
+                .join("runtime")
+                .join(".miniq")
+                .join("media"),
             mcp: crate::mcp::McpManager::new(),
             remote_status: Arc::new(Mutex::new(crate::remote::RemoteRuntimeStatus::default())),
             approval_rules: Arc::new(crate::approval_rules::ApprovalRules::new(Some(&data_dir))),

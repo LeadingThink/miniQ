@@ -53,7 +53,15 @@ export function AppWorkbench({
   const expanded = expandedScope === workbench.scope;
   const active = workbench.active;
   const sessionId = app.catalog.currentSessionId;
-  const showTree = active === "files" && !!sessionId && layout !== "mobile" && treeOpen;
+  const workspacePath =
+    app.catalog.currentSession?.workingDirectory ||
+    app.catalog.currentWorkspace?.path ||
+    "";
+  const hasWorkspace = Boolean(
+    workspacePath || app.catalog.currentWorkspacePaths.some(Boolean),
+  );
+  const showTree =
+    active === "files" && !!sessionId && hasWorkspace && layout !== "mobile" && treeOpen;
   const setTree = (open: boolean) => {
     setTreeOpen(open);
     try {
@@ -66,7 +74,7 @@ export function AppWorkbench({
   const quickOpen = useRef<() => void>(() => {});
   quickOpen.current = () => {
     if (!sessionId) return;
-    if (layout === "mobile") {
+    if (layout === "mobile" || !hasWorkspace) {
       workbench.select("files");
       return;
     }
@@ -103,7 +111,7 @@ export function AppWorkbench({
   if (!active && !workbench.hasBrowsers) return null;
   const remote = app.client.mode === "remote";
   const launcher: WorkbenchLauncherActions = {
-    onOpenFiles: sessionId ? () => quickOpen.current() : undefined,
+    onOpenFiles: sessionId && hasWorkspace ? () => quickOpen.current() : undefined,
     onOpenBrowser: remote
       ? sessionId
         ? () => workbench.select("browser")
@@ -120,9 +128,9 @@ export function AppWorkbench({
         }
       : undefined,
     changes: app.review.data.files.length,
-    onOpenGit: !remote && sessionId ? () => workbench.select("git") : undefined,
+    onOpenGit: !remote && sessionId && hasWorkspace ? () => workbench.select("git") : undefined,
     onOpenTerminal:
-      !remote && sessionId ? () => workbench.select("terminal") : undefined,
+      !remote && sessionId && hasWorkspace ? () => workbench.select("terminal") : undefined,
   };
   const revealInTree = (path: string) => {
     focusTree.current = false;
@@ -155,6 +163,7 @@ export function AppWorkbench({
           changes={app.review.data.files.length}
           remote={app.client.mode === "remote"}
           hasSession={!!app.catalog.currentSessionId}
+          hasWorkspace={hasWorkspace}
           canPreviewFiles={
             !!app.catalog.currentSessionId ||
             (app.client.mode === "local" && !!app.catalog.currentWorkspace)
@@ -165,7 +174,7 @@ export function AppWorkbench({
           onClose={workbench.close}
           onSelect={workbench.select}
           fileTree={
-            active === "files" && sessionId
+            active === "files" && sessionId && hasWorkspace
               ? { open: treeOpen, onToggle: () => setTree(!treeOpen) }
               : undefined
           }
@@ -274,18 +283,33 @@ export function AppWorkbench({
             key={`${workbench.scope}:${active}`}
             app={app}
             onOpenFile={workbench.openFile}
+            hasWorkspace={hasWorkspace}
             launcher={launcher}
           />
         )}
         {active === "git" && sessionId && (
-          <Suspense fallback={<div role="status">正在加载 Git 工作区…</div>}>
-            <GitPanel client={app.client} sessionId={sessionId} />
-          </Suspense>
+          hasWorkspace ? (
+            <Suspense fallback={<div role="status">正在加载 Git 工作区…</div>}>
+              <GitPanel client={app.client} sessionId={sessionId} />
+            </Suspense>
+          ) : (
+            <section className="workbench-overview workbench-empty" aria-label="Git 工作区">
+              <h2>当前会话未关联项目</h2>
+              <p>选择或打开项目文件夹后，可以使用 Git 功能。</p>
+            </section>
+          )
         )}
         {active === "terminal" && sessionId && (
-          <Suspense fallback={<div role="status">正在启动终端…</div>}>
-            <TerminalPanel client={app.client} sessionId={sessionId} />
-          </Suspense>
+          hasWorkspace ? (
+            <Suspense fallback={<div role="status">正在启动终端…</div>}>
+              <TerminalPanel client={app.client} sessionId={sessionId} />
+            </Suspense>
+          ) : (
+            <section className="workbench-overview workbench-empty" aria-label="终端工作区">
+              <h2>当前会话未关联项目</h2>
+              <p>选择或打开项目文件夹后，可以使用内嵌终端。</p>
+            </section>
+          )
         )}
         {active === "files" && (
           <div className={`workbench-files${showTree ? " with-tree" : ""}`}>
@@ -305,11 +329,7 @@ export function AppWorkbench({
                     onCloseAllTabs={app.preview.closeAllTabs}
                     onReopenClosedTab={app.preview.reopenClosedTab}
                     canReopenClosedTab={app.preview.canReopenClosedTab}
-                    workspacePath={
-                      app.catalog.currentSession?.workingDirectory ??
-                      app.catalog.currentWorkspace?.path ??
-                      ""
-                    }
+                    workspacePath={workspacePath}
                     workspacePaths={app.catalog.currentWorkspacePaths}
                     onClose={workbench.close}
                     withinWorkbench
@@ -343,7 +363,7 @@ export function AppWorkbench({
                     }
                     onOpenFile={workbench.openFile}
                     onRevealDirectory={
-                      sessionId && layout !== "mobile" ? revealInTree : undefined
+                      sessionId && hasWorkspace && layout !== "mobile" ? revealInTree : undefined
                     }
                     onAuthorizeFile={(target, chooseReplacement) =>
                       void app.preview.authorizeFile(target, chooseReplacement)
@@ -363,8 +383,9 @@ export function AppWorkbench({
                   onOpenFile={workbench.openFile}
                   filesOnly
                   fileTreeVisible={showTree}
+                  hasWorkspace={hasWorkspace}
                   launcher={
-                    sessionId && layout !== "mobile"
+                    sessionId && hasWorkspace && layout !== "mobile"
                       ? { onOpenFiles: launcher.onOpenFiles }
                       : undefined
                   }
@@ -383,10 +404,7 @@ export function AppWorkbench({
                   }
                   filterRef={treeFilter}
                   reveal={treeReveal}
-                  workspacePath={
-                    app.catalog.currentSession?.workingDirectory ??
-                    app.catalog.currentWorkspace?.path
-                  }
+                  workspacePath={workspacePath}
                   workspacePaths={app.catalog.currentWorkspacePaths}
                   onOpen={(path) =>
                     workbench.openFile({ path, line: null, column: null })

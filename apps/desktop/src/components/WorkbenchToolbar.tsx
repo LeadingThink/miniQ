@@ -23,6 +23,7 @@ export function WorkbenchToolbar(props: {
   changes: number;
   remote: boolean;
   hasSession: boolean;
+  hasWorkspace?: boolean;
   canPreviewFiles?: boolean;
   expanded: boolean;
   mobile?: boolean;
@@ -73,7 +74,7 @@ export function WorkbenchToolbar(props: {
       label: "终端",
       icon: SquareTerminal,
       count: 0,
-      disabled: props.remote || !props.hasSession,
+      disabled: props.remote || !props.hasSession || props.hasWorkspace === false,
     },
   ] as const;
   return (

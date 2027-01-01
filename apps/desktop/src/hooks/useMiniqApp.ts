@@ -140,7 +140,11 @@ function useCatalog(client: RpcClient) {
         : selectedWorkspace,
     [workspaces, currentSession, selectedWorkspace],
   );
-  const workspacePathsJson = JSON.stringify(currentWorkspace ? [currentWorkspace.path, ...currentWorkspace.additionalPaths] : []);
+  const workspacePathsJson = JSON.stringify(
+    currentWorkspace
+      ? [currentWorkspace.path, ...currentWorkspace.additionalPaths].filter(Boolean)
+      : [],
+  );
   const currentWorkspacePaths = useMemo(() => JSON.parse(workspacePathsJson) as string[], [workspacePathsJson]);
 
   return {
@@ -260,10 +264,15 @@ function useNavigationActions(
   );
 
   const selectProject = useCallback(
-    (workspaceId: string) => {
+    (workspaceId: string | null) => {
       resetApprovalMode();
-      setBlankDraft(false);
-      setSelectedWorkspaceId(workspaceId);
+      if (!workspaceId) {
+        setBlankDraft(true);
+        setSelectedWorkspaceId(null);
+      } else {
+        setBlankDraft(false);
+        setSelectedWorkspaceId(workspaceId);
+      }
       setCurrentSessionId(null);
       reset(null);
     },

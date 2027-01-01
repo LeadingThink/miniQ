@@ -80,3 +80,36 @@ it("closes on Escape or outside click, and preserves create/open folder actions"
   fireEvent.click(screen.getByRole("button", { name: "使用现有文件夹" }));
   expect(onOpenFolder).toHaveBeenCalledOnce();
 });
+
+it("defaults to 无项目 when no project exists and allows switching back to 无项目", () => {
+  const onSelect = vi.fn();
+  const { rerender } = render(
+    <ProjectPicker
+      workspaces={[]}
+      selectedId={null}
+      onSelect={onSelect}
+      onCreateBlank={vi.fn()}
+      onOpenFolder={vi.fn()}
+    />,
+  );
+  const trigger = screen.getByRole("button", { name: "无项目" });
+  fireEvent.click(trigger);
+  expect(screen.getByText("暂无项目")).toBeTruthy();
+  const noProject = screen.getByRole("button", { name: "无项目", pressed: true });
+  expect(noProject).toBeTruthy();
+  fireEvent.click(noProject);
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(null);
+
+  rerender(
+    <ProjectPicker
+      workspaces={workspaces}
+      selectedId="project-0"
+      onSelect={onSelect}
+      onCreateBlank={vi.fn()}
+      onOpenFolder={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "项目1" }));
+  fireEvent.click(screen.getByRole("button", { name: "无项目", pressed: false }));
+  expect(onSelect).toHaveBeenLastCalledWith(null);
+});

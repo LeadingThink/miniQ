@@ -162,6 +162,7 @@ it("renders an attachment preview for the selected workspace before a session ex
 it("renders a preview for a 最近 session without a workspace", async () => {
   const props = setup("files");
   props.app.catalog.currentWorkspace = null;
+  props.app.catalog.currentWorkspacePaths = [];
   props.app.catalog.currentSession = {
     id: "session",
     workspaceId: "",
@@ -177,6 +178,11 @@ it("renders a preview for a 最近 session without a workspace", async () => {
   render(layout(props));
 
   expect(await screen.findByRole("button", { name: "讨论选区" })).toBeTruthy();
+  expect(screen.queryByLabelText("树筛选")).toBeNull();
+  expect(screen.queryByRole("button", { name: "隐藏文件树" })).toBeNull();
+  expect(
+    (screen.getByRole("tab", { name: "终端" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
 });
 
 it("offers an explicit mobile return action without changing open file tabs", async () => {

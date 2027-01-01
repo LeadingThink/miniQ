@@ -31,8 +31,8 @@ impl DaemonLifecycle {
             return Err("data migration is paused while installing an update".into());
         }
         let source = data_dir();
-        let target = std::fs::canonicalize(target).map_err(|e| e.to_string())?;
-        let source = std::fs::canonicalize(source).map_err(|e| e.to_string())?;
+        let target = dunce::canonicalize(target).map_err(|e| e.to_string())?;
+        let source = dunce::canonicalize(source).map_err(|e| e.to_string())?;
         if source == target {
             return Ok(());
         }

@@ -115,6 +115,14 @@ pub(crate) fn runtime_context(workspace_path: &Path) -> String {
     #[cfg(not(windows))]
     let platform = "a Unix-like operating system; shell_run executes POSIX sh";
 
+    if workspace_path.as_os_str().is_empty() {
+        return format!(
+            "Runtime environment: {platform}. This conversation has no project workspace directory \
+             attached. Use commands valid for this shell only when needed; do not assume a local \
+             project root exists."
+        );
+    }
+
     format!(
         "Runtime environment: {platform}. The workspace and command working directory is '{}'. \
          Use commands valid for this shell. Prefer native shell commands for ordinary filesystem \
@@ -791,6 +799,14 @@ mod tests {
         assert!(system.contains("Windows PowerShell"));
         #[cfg(not(windows))]
         assert!(system.contains("POSIX sh"));
+    }
+
+    #[test]
+    fn runtime_context_describes_no_project_sessions_without_empty_cwd() {
+        let system = runtime_context(Path::new(""));
+        assert!(system.contains("Runtime environment:"));
+        assert!(system.contains("no project workspace directory attached"));
+        assert!(!system.contains("working directory is ''"));
     }
 
     #[test]

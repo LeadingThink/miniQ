@@ -184,6 +184,10 @@ async fn recent_session_can_preview_registered_artifact_without_workspace_root()
     )
     .await
     .is_err());
+    let list_error = list(&state, Some(json!({"sessionId":session.id,"path":""})))
+        .await
+        .unwrap_err();
+    assert_eq!(list_error.message, "当前会话未关联项目目录");
 }
 
 pub(super) fn attachment_state(project: &Path) -> (AppState, String, String) {

@@ -181,9 +181,23 @@ pub(super) async fn list(state: &AppState, raw: Option<Value>) -> Result<Value, 
 }
 
 fn list_directory(scope: &Scope, input: &ListInput) -> Result<Value, String> {
-    let path =
-        dunce::canonicalize(Path::new(&scope.cwd).join(&input.path)).map_err(|e| e.to_string())?;
     let roots = canonical_roots(scope);
+    if roots.is_empty() {
+        return Err("当前会话未关联项目目录".into());
+    }
+    let normalized = normalize_windows_path(&input.path);
+    let requested = if normalized.is_empty() {
+        if scope.cwd.is_empty() {
+            roots[0].clone()
+        } else {
+            PathBuf::from(&scope.cwd)
+        }
+    } else if Path::new(&normalized).is_absolute() || scope.cwd.is_empty() {
+        PathBuf::from(&normalized)
+    } else {
+        Path::new(&scope.cwd).join(&normalized)
+    };
+    let path = dunce::canonicalize(requested).map_err(|e| e.to_string())?;
     if !path.is_dir() || !roots.iter().any(|root| path.starts_with(root)) {
         return Err("只能浏览当前会话的项目目录".into());
     }
@@ -243,6 +257,9 @@ fn list_directory(scope: &Scope, input: &ListInput) -> Result<Value, String> {
 fn canonical_roots(scope: &Scope) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     for root in std::iter::once(&scope.cwd).chain(scope.roots.iter()) {
+        if root.is_empty() {
+            continue;
+        }
         if let Ok(root) = dunce::canonicalize(root) {
             if root.is_dir() && !roots.contains(&root) {
                 roots.push(root);
